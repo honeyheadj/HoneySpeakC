@@ -1,7 +1,7 @@
 # HoneySpeakC (`मधुवाक्संकलकः` / `madhuvāksaṃkalakaḥ`) — Sovereign Architecture
 
-**Version:** `0.2.0`  
-**Language:** 100% Pure HoneySpeak / Honey V1 (`.hny`, `Deva == IAST` verified 12/12 via `nsa_sounds`, Law L1 `--orders 12`)  
+**Version:** `0.3.0`  
+**Language:** 100% Pure HoneySpeak / Honey V1 (`.hny`, `Deva == IAST` verified 13/13 via `nsa_sounds`, Law L1 `--orders 12`)  
 **Zero Entanglement Mandate:** **ZERO Rust. ZERO C. ZERO LLVM/Cranelift. ZERO Python. ZERO JavaScript.**  
 **Execution Law:** **JUMPS & HOLDINGS, NEVER SLOW STEPPING (`Nothing stepped.`).**
 
@@ -20,11 +20,11 @@ Conventional compilers (GCC, LLVM, `rustc`, Cranelift) lower programs into seque
 
 ---
 
-## 2. Ten-Layer Self-Hosted Compiler Pipeline & Three-Layer Nativity Unifier
+## 2. Eleven-Layer Self-Hosted Compiler Pipeline & Three-Layer Nativity Unifier
 
 ```mermaid
 flowchart TD
-    SRC["HoneySpeak Source (Devanagari / IAST / 126-Lib Ecosystem)"]
+    SRC["HoneySpeak Source (Devanagari / IAST / 127-Lib Ecosystem)"]
     C1["C1 · hsc_ir.hny (hsi_)\nCanonical Jump/Holding IR · Prime-Clock Hashing\nExact NUL-Safe Binary Byte Algebra bytes(n, k)"]
     C2["C2 · hsc_treeshake.hny (hst_)\nDeva == IAST Front-End · Parallel Holding Byte Scan\nReachability Closure via Z/2 Matrix Jump (Tree-Shaker)"]
     C7["C7 · hsc_parser.hny (hsp_)\nParallel Stage-2^8 Lexer · Source -> IR Parser\nZero-Slow-Stepping Classifier · 12-Term Registry"]
@@ -35,6 +35,7 @@ flowchart TD
     C5["C5 · hsc_silicon.hny (hss_)\nDirect x86-64 + AVX2 SIMD Linux ELF-64\n& RISC-V 64GC + RVV 1.0 Vector ELF-64"]
     C6["C6 · hsc_netlist.hny (hsn_)\nDirect Synthesizable Verilog-2001 Systolic RTL (.v)\n1-Cycle Local along() Silicon Netlist"]
     C10["C10 · hsc_epistemic_abi.hny (hse_)\n6-Standing Epistemic Judge ELF (exit 1/2/3/6)\nCycle-Accurate Verilog Equivalence Prover · 3-Layer Unifier"]
+    C11["C11 · hsc_model_physics.hny (hsm_)\nHoney Model v0.90 Electroweak/Alpha/Cyclotomic\nHE-CPE-01 Period-13860 AVX2+SPIR-V · EW+Alpha x86-64 ELF"]
 
     SRC --> C2
     SRC --> C7
@@ -51,15 +52,19 @@ flowchart TD
     C5 --> C9
     C5 --> C10
     C6 --> C10
+    C4 --> C11
+    C5 --> C11
+    C9 --> C11
+    C10 --> C11
 ```
 
 ---
 
-## 3. Canonical Bilingual Sanskrit Vocabulary (`Deva == IAST`, Verified 12/12 via `nsa_sounds`)
+## 3. Canonical Bilingual Sanskrit Vocabulary (`Deva == IAST`, Verified 13/13 via `nsa_sounds`)
 
 | # | Devanagari | IAST | Compiler Layer / Meaning |
 |---|---|---|---|
-| 0 | `मधुवाक्संकलकः` | `madhuvāksaṃkalakaḥ` | HoneySpeakC — 10-Layer Self-Hosted HoneySpeak Compiler |
+| 0 | `मधुवाक्संकलकः` | `madhuvāksaṃkalakaḥ` | HoneySpeakC — 11-Layer Self-Hosted HoneySpeak Compiler |
 | 1 | `संकलकः` | `saṃkalakaḥ` | Master Compiler Pipeline & Self-Hosting Bootstrap |
 | 2 | `वृक्षशोधनम्` | `vṛkṣaśodhanam` | Tree-Shaking (Minimal Symbol Reachability Closure) |
 | 3 | `लङ्घनम्` | `laṅghanam` | Algebraic Jump & Holding Lowering (`after T`, no slow stepping) |
@@ -70,16 +75,17 @@ flowchart TD
 | 8 | `घटिकाचक्रम्` | `ghaṭikācakram` | C8 Multi-Prime NTT Clock Tower & Exact Garner CRT (`HE-OPN-02`) |
 | 9 | `षट्कोणम्` | `ṣaṭkoṇam` | C9 2D `hexagonal(2)`, 31-Plane `HE-PCA-04`, Steel-Bar & `M_7` Silicon |
 | 10 | `प्रमाणपत्रम्` | `pramāṇapatram` | C10 6-Standing Epistemic Judge ELF & Verilog RTL Equivalence Prover |
-| 11 | `एकीकरणम्` | `ekīkaraṇam` | C10 Three-Layer HoneySpeak Nativity Unifier (`45 + 10 + 11 = 66` / `126`) |
+| 11 | `एकीकरणम्` | `ekīkaraṇam` | C10 Three-Layer HoneySpeak Nativity Unifier (`45 + 11 + 11 = 67` / `127`) |
+| 12 | `क्षेत्रगणितम्` | `kṣetragaṇitam` | C11 Honey Model `v0.90` Electroweak, Alpha & Cyclotomic Silicon Compiler |
 
 ---
 
 ## 4. Non-Negotiable Verification Laws
 
 1. **Zero Foreign Compiler Dependencies:** `find . -name '*.rs' -o -name '*.c' -o -name '*.cpp' -o -name '*.py' -o -name '*.js' -o -name '*.mjs'` = **`0` files**.
-2. **Law L1 Order-Independence (`--orders 12`):** Every compiler library (`C1`–`C10`) and every test suite (`t01`–`t10`) must be `ADMITTED` with `0 walls`, `0 choices`, and `--orders 12 --assert-pass`.
-3. **Jump Discipline (`Nothing stepped.`):** Every core algebraic, binary-encoding, reachability-closure, jump-lowering, CRT, geometry, SPIR-V, ELF, epistemic-ABI, and netlist emission pass must be verified under `hny` / `HONEY_TRACE` with **zero unlabelled sequential stepping**.
-4. **Pre-Run Prediction Sheets & Planted Faults:** Every test suite `t01`–`t10` has a pre-run SHA-256 prediction sheet (`tests/0N_*.pred.md` + `.sha256`) hashed *before* running, plus planted-fault tests proving broken SPIR-V / broken ELF / broken CRT / broken RTL / broken tree-shake / unlabelled `until()` are caught!
+2. **Law L1 Order-Independence (`--orders 12`):** Every compiler library (`C1`–`C11`) and every test suite (`t01`–`t12`) must be `ADMITTED` with `0 walls`, `0 choices`, and `--orders 12 --assert-pass`.
+3. **Jump Discipline (`Nothing stepped.`):** Every core algebraic, binary-encoding, reachability-closure, jump-lowering, CRT, geometry, SPIR-V, ELF, epistemic-ABI, model-physics, and netlist emission pass must be verified under `hny` / `HONEY_TRACE` with **zero unlabelled sequential stepping** (`audit_stepping.sh --strict --c7-check`).
+4. **Pre-Run Prediction Sheets & Planted Faults:** Every test suite `t01`–`t12` has a pre-run SHA-256 prediction sheet (`tests/NN_*.pred.md` + `.sha256`) hashed *before* running, plus planted-fault tests proving broken SPIR-V / broken ELF / broken CRT / broken RTL / broken tree-shake / broken cyclotomic sub-period / unlabelled `until()` are caught!
 5. **Real Silicon Validation:**
    - Emitted **x86-64 AVX2 ELF-64** binaries are inspected with `/usr/bin/readelf`, disassembled with `/usr/bin/objdump -d -M intel`, AND **executed natively on this Linux x86-64 CPU** verifying exact mathematical output!
    - Emitted **RISC-V 64GC+RVV ELF-64** binaries are inspected with `/usr/bin/readelf` and decoded word-by-word in pure HoneySpeak.

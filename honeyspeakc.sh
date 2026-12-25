@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v0.2.0 — Sovereign Self-Hosted Compiler CLI
+# HoneySpeakC (`मधुवाक्संकलकः`) v0.3.0 — Sovereign Self-Hosted Compiler CLI
 # Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny`) ONLY.
 # ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JavaScript.
 
@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
 HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
-HSC_VER="v0.2.1"
+HSC_VER="v0.3.0"
 HSC_TMPD=""
 
 cleanup_tmp() {
@@ -27,7 +27,7 @@ make_tmpd() {
 
 usage() {
   cat <<'EOF'
-HoneySpeakC (`मधुवाक्संकलकः`) v0.2.0 — 10-Layer Pure HoneySpeak Self-Hosted Compiler CLI
+HoneySpeakC (`मधुवाक्संकलकः`) v0.3.0 — 11-Layer Pure HoneySpeak Self-Hosted Compiler CLI
 Usage:
   honeyspeakc.sh version
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
@@ -45,6 +45,7 @@ Usage:
   honeyspeakc.sh wheel --k <5|6|7> -o <out.elf>
   honeyspeakc.sh judge-elf --m1 M1 --r1 R1 --m2 M2 --r2 R2 --q Q -o <out.elf>
   honeyspeakc.sh rtl-equiv [--m M --c0 C0 --cr CR --cl CL --seed S]
+  honeyspeakc.sh model-physics --target <hny|cpe-avx2|ew-x86|cpe-spv> [--mode 1..3 --a1 A1 --a2 A2 --p1 P1 --p2 P2 --n N --w W --delta D] [-o out]
   honeyspeakc.sh unify-summary
   honeyspeakc.sh unify-shake "<entry_expr>" -o <out.hny> [--verify]
   honeyspeakc.sh dispatch "<sanskrit_term>" [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S --kind K]
@@ -240,7 +241,7 @@ run_treeshake_awk() {
 
 cmd_version() {
   require_hny
-  printf 'HoneySpeakC %s (मधुवाक्संकलकः — 10 pure HoneySpeak layers C1-C10, 0 Rust/C/Python)\n' "$HSC_VER"
+  printf 'HoneySpeakC %s (मधुवाक्संकलकः — 11 pure HoneySpeak layers C1-C11, 0 Rust/C/Python)\n' "$HSC_VER"
   "$HNY" version
 }
 
@@ -545,9 +546,12 @@ cmd_netlist() {
 cmd_dispatch() {
   require_hny
   require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_spirv.hny"
   require_lib "$ROOT/src/hsc_silicon.hny"
   require_lib "$ROOT/src/hsc_netlist.hny"
+  require_lib "$ROOT/src/hsc_geometry.hny"
   require_lib "$ROOT/src/hsc_epistemic_abi.hny"
+  require_lib "$ROOT/src/hsc_model_physics.hny"
 
   [[ $# -ge 1 ]] || die "usage: honeyspeakc.sh dispatch \"<sanskrit_term>\" [--w W ...]"
   local term="$1"
@@ -578,13 +582,77 @@ cmd_dispatch() {
   local tmpd
   tmpd="$(make_tmpd hsc_disp)"
 
-  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_epistemic_abi.hny" > "$tmpd/prog.hny"
-  printf '\nhsc_cli_ir = hsi_ir_make(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)\nask bytes(hse_dispatch_v2("%s", hsc_cli_ir))\n' \
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_geometry.hny" "$ROOT/src/hsc_epistemic_abi.hny" "$ROOT/src/hsc_model_physics.hny" > "$tmpd/prog.hny"
+  printf '\nhsc_cli_ir = hsi_ir_make(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)\nask bytes(hsm_dispatch_v3("%s", hsc_cli_ir))\n' \
     "$(hny_num "$kind")" "$(hny_num "$w")" "$(hny_num "$h")" "$(hny_num "$m")" "$(hny_num "$ticks")" \
     "$(hny_num "$c0")" "$(hny_num "$cr")" "$(hny_num "$cl")" "$(hny_num "$bias")" "$(hny_num "$seed")" "$term" >> "$tmpd/prog.hny"
 
   "$HNY" run "$tmpd/prog.hny" --bytes
   printf '\n'
+}
+
+cmd_model_physics() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_spirv.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_netlist.hny"
+  require_lib "$ROOT/src/hsc_geometry.hny"
+  require_lib "$ROOT/src/hsc_epistemic_abi.hny"
+  require_lib "$ROOT/src/hsc_model_physics.hny"
+
+  local target="hny" mode=1 a1=3 a2=8 p1=17 p2=5 n_dirac=3 w=64 delta=17 out=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --target) target="$2"; shift 2 ;;
+      --mode)   mode="$2"; shift 2 ;;
+      --a1)     a1="$2"; shift 2 ;;
+      --a2)     a2="$2"; shift 2 ;;
+      --p1)     p1="$2"; shift 2 ;;
+      --p2)     p2="$2"; shift 2 ;;
+      --n)      n_dirac="$2"; shift 2 ;;
+      --w)      w="$2"; shift 2 ;;
+      --delta)  delta="$2"; shift 2 ;;
+      -o|--out) out="$2"; shift 2 ;;
+      *) die "model-physics: unknown option $1" ;;
+    esac
+  done
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_mphys)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_geometry.hny" "$ROOT/src/hsc_epistemic_abi.hny" "$ROOT/src/hsc_model_physics.hny" > "$tmpd/prog.hny"
+
+  case "$target" in
+    hny)
+      printf '\nask bytes(hsm_emit_model_hny(%s, %s, %s))\n' \
+        "$(hny_num "$mode")" "$(hny_num "$a1")" "$(hny_num "$a2")" >> "$tmpd/prog.hny"
+      if [[ -n "$out" ]]; then mkdir -p "$(dirname "$out")"; "$HNY" run "$tmpd/prog.hny" --bytes > "$out"; else "$HNY" run "$tmpd/prog.hny" --bytes; fi
+      ;;
+    cpe-avx2)
+      [[ -n "$out" ]] || die "model-physics --target cpe-avx2 requires -o <out.elf>"
+      printf '\nhsc_m_bin = hsm_emit_cpe_avx2_elf(%s, %s)\nask bytes(hsc_m_bin at [0], hsc_m_bin at [1])\n' \
+        "$(hny_num "$p1")" "$(hny_num "$p2")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      chmod +x "$out"
+      ;;
+    ew-x86)
+      [[ -n "$out" ]] || die "model-physics --target ew-x86 requires -o <out.elf>"
+      printf '\nhsc_m_bin = hsm_emit_ew_x86_elf(%s)\nask bytes(hsc_m_bin at [0], hsc_m_bin at [1])\n' \
+        "$(hny_num "$n_dirac")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      chmod +x "$out"
+      ;;
+    cpe-spv)
+      [[ -n "$out" ]] || die "model-physics --target cpe-spv requires -o <out.spv>"
+      printf '\nhsc_m_bin = hsm_emit_cpe_spv(%s, %s)\nask bytes(hsc_m_bin at [0], hsc_m_bin at [1])\n' \
+        "$(hny_num "$w")" "$(hny_num "$delta")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      ;;
+    *) die "model-physics: --target must be hny|cpe-avx2|ew-x86|cpe-spv" ;;
+  esac
 }
 
 cmd_parse() {
@@ -961,7 +1029,7 @@ cmd_unify_shake() {
       fi
     done < "$HS_ROOT/libs.list"
   fi
-  # Load Layer 2: all 10 HoneySpeakC v0.2.0 compiler layers (C1..C10)
+  # Load Layer 2: all 11 HoneySpeakC v0.3.0 compiler layers (C1..C11)
   while IFS= read -r ln; do
     ln="${ln%$'\r'}"
     [[ -z "$ln" || "$ln" == \#* ]] && continue
@@ -1111,6 +1179,7 @@ main() {
     wheel)                cmd_wheel "$@" ;;
     judge-elf)            cmd_judge_elf "$@" ;;
     rtl-equiv)            cmd_rtl_equiv "$@" ;;
+    model-physics)        cmd_model_physics "$@" ;;
     unify-summary)        cmd_unify_summary "$@" ;;
     unify-shake)          cmd_unify_shake "$@" ;;
     dispatch)             cmd_dispatch "$@" ;;

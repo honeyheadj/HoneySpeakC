@@ -8,12 +8,12 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HSC_CLI="$ROOT/honeyspeakc.sh"
 HSC_GATE="$ROOT/hsc_gate.sh"
 
-INSTRUCTIONS="HoneySpeakC v0.2.0 (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 10-layer (C1-C10) self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.). Use hsc_treeshake to eliminate multi-MiB source concatenation (>99% reduction, bit-exact), hsc_parse to parse raw HoneySpeak/Sanskrit directly into IR or classify slow stepping, hsc_jump to lower IR to O(log T) after-T jump-only .hny, hsc_spirv for direct SPIR-V 1.3 GPU binaries (1D stencil/gate, 2-clock CRT, 2D hexagonal), hsc_silicon for native Linux x86-64/AVX2/CRT/PCA31/M5-M7 wheel/6-standing Epistemic Judge & RISC-V RVV ELF-64 binaries, hsc_netlist for 1D/2D hex Verilog-2001 systolic RTL + cycle-accurate RTL equivalence proofs, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 12/12 Deva==IAST Sanskrit commands, and hsc_self_host for Stage 1 == Stage 2 SHA-256 verification."
+INSTRUCTIONS="HoneySpeakC v0.3.0 (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 11-layer (C1-C11) self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.). Use hsc_treeshake to eliminate multi-MiB source concatenation (>99% reduction, bit-exact), hsc_parse to parse raw HoneySpeak/Sanskrit directly into IR or classify slow stepping, hsc_audit_stepping for C7 stepping audits, hsc_jump to lower IR/CRT/Hex/Steel-Bar/Model v0.90 to standalone .hny, hsc_spirv for direct SPIR-V 1.3 GPU binaries (1D stencil/gate, 2-clock CRT, 2D hex, HE-CPE-01 period-13860), hsc_silicon for native Linux x86-64/AVX2/CRT/PCA31/M5-M7 wheel/6-standing Epistemic Judge/HE-CPE-01/Electroweak+Alpha & RISC-V RVV ELF-64 binaries, hsc_netlist for 1D/2D hex Verilog-2001 systolic RTL + cycle-accurate RTL equivalence proofs, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 13/13 Deva==IAST Sanskrit commands, and hsc_self_host for Stage 1 == Stage 2 SHA-256 verification."
 
 TOOLS_JSON='[
   {
     "name": "hsc_dispatch",
-    "description": "Bilingual Sanskrit compiler dispatch (12/12 Deva == IAST: मधुवाक्संकलकः, संकलकः, वृक्षशोधनम्, लङ्घनम्, कणकूटः, शिलायन्त्रम्, परिपथजालम्, पदविभागः, घटिकाचक्रम्, षट्कोणम्, प्रमाणपत्रम्, एकीकरणम् and IAST equivalents).",
+    "description": "Bilingual Sanskrit compiler dispatch (13/13 Deva == IAST: मधुवाक्संकलकः..एकीकरणम् + क्षेत्रगणितम्/kṣetragaṇitam).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -75,33 +75,34 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_spirv",
-    "description": "Emit a raw SPIR-V 1.3 GPU compute shader binary (.spv) directly from pure HoneySpeak bytes(n, k): mode=1d (default), crt (2-clock parallel), or hex (2D 6-neighbor LocalSize 8x8x1).",
+    "description": "Emit a raw SPIR-V 1.3 GPU compute shader binary (.spv) directly from pure HoneySpeak bytes(n, k): mode=1d (default), crt (2-clock parallel), hex (2D 6-neighbor LocalSize 8x8x1), or cpe (HE-CPE-01 period-13860).",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "mode": { "type": "string", "enum": ["1d", "crt", "hex"] },
-        "w":    { "type": "integer" },
-        "h":    { "type": "integer" },
-        "m":    { "type": "integer" },
-        "p1":   { "type": "integer" },
-        "p2":   { "type": "integer" },
-        "c0":   { "type": "integer" },
-        "cr":   { "type": "integer" },
-        "cn":   { "type": "integer" },
-        "bias": { "type": "integer" },
-        "kind": { "type": "integer", "description": "1=stencil (default) or 3=zero choice gate (for mode=1d)" },
-        "out":  { "type": "string", "description": "Output .spv path." }
+        "mode":  { "type": "string", "enum": ["1d", "crt", "hex", "cpe"] },
+        "w":     { "type": "integer" },
+        "h":     { "type": "integer" },
+        "m":     { "type": "integer" },
+        "p1":    { "type": "integer" },
+        "p2":    { "type": "integer" },
+        "c0":    { "type": "integer" },
+        "cr":    { "type": "integer" },
+        "cn":    { "type": "integer" },
+        "bias":  { "type": "integer" },
+        "delta": { "type": "integer" },
+        "kind":  { "type": "integer", "description": "1=stencil (default) or 3=zero choice gate (for mode=1d)" },
+        "out":   { "type": "string", "description": "Output .spv path." }
       },
       "required": ["out"]
     }
   },
   {
     "name": "hsc_silicon",
-    "description": "Emit a native silicon ELF-64 binary directly from pure HoneySpeak bytes(n, k): x86, avx2, riscv, crt-x86 (3-prime 10^12-tick CRT), pca31 (31-plane HE-PCA-04 AVX2), wheel (M5/M6/M7 AVX2), or judge (6-standing Epistemic Judge).",
+    "description": "Emit a native silicon ELF-64 binary directly from pure HoneySpeak bytes(n, k): x86, avx2, riscv, crt-x86, pca31, wheel, judge, cpe-avx2 (HE-CPE-01 period-13860 AVX2), or ew-x86 (HE-RMC-04 + HE-MSB-02).",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "target": { "type": "string", "enum": ["x86", "avx2", "riscv", "crt-x86", "pca31", "wheel", "judge"] },
+        "target": { "type": "string", "enum": ["x86", "avx2", "riscv", "crt-x86", "pca31", "wheel", "judge", "cpe-avx2", "ew-x86"] },
         "w":      { "type": "integer" },
         "m":      { "type": "integer" },
         "ticks":  { "type": "integer" },
@@ -116,6 +117,7 @@ TOOLS_JSON='[
         "hex":    { "type": "integer" },
         "ten":    { "type": "integer" },
         "k":      { "type": "integer", "description": "Wheel index 5, 6, or 7." },
+        "n":      { "type": "integer", "description": "Dirac fermion count N for ew-x86." },
         "m1":     { "type": "integer" },
         "r1":     { "type": "integer" },
         "m2":     { "type": "integer" },
@@ -326,7 +328,7 @@ run_tool() {
       reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
       ;;
     hsc_spirv)
-      local mode w h m p1 p2 c0 cr cn bias kind outp
+      local mode w h m p1 p2 c0 cr cn bias delta kind outp
       mode="$(jq -r '.mode // "1d"' <<< "$args_json")"
       w="$(jq -r '.w // empty' <<< "$args_json")"
       h="$(jq -r '.h // empty' <<< "$args_json")"
@@ -337,6 +339,7 @@ run_tool() {
       cr="$(jq -r '.cr // empty' <<< "$args_json")"
       cn="$(jq -r '.cn // empty' <<< "$args_json")"
       bias="$(jq -r '.bias // empty' <<< "$args_json")"
+      delta="$(jq -r '.delta // empty' <<< "$args_json")"
       kind="$(jq -r '.kind // empty' <<< "$args_json")"
       outp="$(jq -r '.out // empty' <<< "$args_json")"
       is_safe_path "$outp" || { reply_tool "$id_json" true "hsc_spirv requires valid out path"; return; }
@@ -368,7 +371,12 @@ run_tool() {
           [[ -n "$c0" ]] && cmd+=(--c0 "$c0")
           [[ -n "$cn" ]] && cmd+=(--cn "$cn")
           ;;
-        *) reply_tool "$id_json" true "hsc_spirv mode must be 1d|crt|hex"; return ;;
+        cpe)
+          cmd=("$HSC_CLI" model-physics --target cpe-spv -o "$outp")
+          [[ -n "$w" ]]     && cmd+=(--w "$w")
+          [[ -n "$delta" ]] && cmd+=(--delta "$delta")
+          ;;
+        *) reply_tool "$id_json" true "hsc_spirv mode must be 1d|crt|hex|cpe"; return ;;
       esac
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       if (( rc == 0 )) && [[ -f "$outp" ]]; then
@@ -454,7 +462,18 @@ run_tool() {
           [[ -n "$r2" ]] && cmd+=(--r2 "$r2")
           [[ -n "$q" ]]  && cmd+=(--q "$q")
           ;;
-        *) reply_tool "$id_json" true "hsc_silicon target must be x86|avx2|riscv|crt-x86|pca31|wheel|judge"; return ;;
+        cpe-avx2)
+          cmd=("$HSC_CLI" model-physics --target cpe-avx2 -o "$outp")
+          [[ -n "$p1" ]] && cmd+=(--p1 "$p1")
+          [[ -n "$p2" ]] && cmd+=(--p2 "$p2")
+          ;;
+        ew-x86)
+          local nd
+          nd="$(jq -r '.n // empty' <<< "$args_json")"
+          cmd=("$HSC_CLI" model-physics --target ew-x86 -o "$outp")
+          [[ -n "$nd" ]] && cmd+=(--n "$nd")
+          ;;
+        *) reply_tool "$id_json" true "hsc_silicon target must be x86|avx2|riscv|crt-x86|pca31|wheel|judge|cpe-avx2|ew-x86"; return ;;
       esac
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       if (( rc == 0 )) && [[ -f "$outp" ]]; then
@@ -582,7 +601,7 @@ while IFS= read -r line; do
     initialize)
       proto="$(jq -r '.params.protocolVersion // "2024-11-05"' <<< "$line")"
       res="$(jq -cn --arg pv "$proto" --arg ins "$INSTRUCTIONS" \
-        '{protocolVersion:$pv, capabilities:{tools:{}}, serverInfo:{name:"honeyspeakc", version:"0.2.1"}, instructions:$ins}')"
+        '{protocolVersion:$pv, capabilities:{tools:{}}, serverInfo:{name:"honeyspeakc", version:"0.3.0"}, instructions:$ins}')"
       reply_ok "$id_json" "$res"
       ;;
     ping)

@@ -1,0 +1,96 @@
+-- TEST 12: C11 HONEY MODEL v0.90 EXACT PHYSICS & CYCLOTOMIC SILICON ARCHITECT
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t12_model_physics.hny
+-- Gate: ./hsc_gate.sh tests/t12_model_physics.hny --libs 10 --extra src/hsc_model_physics.hny --orders 12 --assert-pass
+-- ZERO `until` loops (`Nothing stepped.`), zero backslash escapes, strict `t12_` prefix.
+
+-- =============================================================================
+-- 1. CYCLOTOMIC (`HE-AMA-05`, `HE-GFC-01`, `HE-GFC-04`, `HE-CPE-01`) + PLANTED FAULTS
+-- =============================================================================
+t12_consts_ok = (HSM_VERSION == "v0.3.0") * (HSM_CPE_PERIOD == 13860) * (HSM_CPE_PLANES == 14) * ((HSM_CPE_BLOCKS at [0]) == 4) * ((HSM_CPE_BLOCKS at [1]) == 5) * ((HSM_CPE_BLOCKS at [2]) == 7) * ((HSM_CPE_BLOCKS at [3]) == 9) * ((HSM_CPE_BLOCKS at [4]) == 11)
+
+t12_phi_ok = (hsm_totient(1) == 1) * (hsm_totient(2) == 1) * (hsm_totient(3) == 2) * (hsm_totient(4) == 2) * (hsm_totient(5) == 4) * (hsm_totient(6) == 2) * (hsm_totient(7) == 6) * (hsm_totient(8) == 4) * (hsm_totient(9) == 6) * (hsm_totient(11) == 10) * (hsm_totient(12) == 4) * (hsm_totient(17) == 16) * (hsm_totient(20) == 8) * (hsm_totient(25) == 20) * (hsm_totient(169) == 156) * (hsm_totient(251) == 250) * (hsm_totient(256) == 128) * (hsm_totient(0) == 0) * (hsm_totient(257) == 0)
+
+t12_ama_ok = (hsm_cyclo_resultant(4, 8) == 4) * (hsm_cyclo_resultant(8, 4) == 4) * (hsm_cyclo_resultant(3, 9) == 9) * (hsm_cyclo_resultant(6, 12) == 4) * (hsm_cyclo_resultant(4, 6) == 1) * (hsm_cyclo_resultant(5, 7) == 1) * (hsm_cyclo_resultant(5, 25) == 625) * (hsm_cyclo_resultant(2, 4) == 2) * (hsm_cyclo_resultant(1, 5) == 5) * (hsm_cyclo_resultant(1, 6) == 1) * (hsm_cyclo_resultant(4, 16) == 4) * (hsm_cyclo_resultant(17, 34) == 65536)
+t12_ama_fault_ok = (hsm_cyclo_resultant(4, 4) == 0) * (hsm_cyclo_resultant(0, 4) == 0) * (hsm_cyclo_resultant(4, 257) == 0)
+
+t12_gfc_ord_ok = (hsm_gfc_order(1) == 1) * (hsm_gfc_order(4) == 8) * (hsm_gfc_order(5) == 5) * (hsm_gfc_order(6) == 72) * (hsm_gfc_order(8) == 128) * (hsm_gfc_order(9) == 81) * (hsm_gfc_order(12) == 41472) * (hsm_gfc_order(17) == 17) * (hsm_gfc_order(20) == 20480000) * (hsm_gfc_order(0) == 0) * (hsm_gfc_order(257) == 0)
+t12_gfc_dual_ok = (hsm_gfc_dual_index(5) == 25) * (hsm_gfc_dual_index(8) == 16384) * (hsm_gfc_dual_index(9) == 6561) * (hsm_gfc_dual_index(12) == 1719926784) * (hsm_gfc_dual_index(20) == 419430400000000)
+
+t12_cpe_17_5 = hsm_cpe_phases(17, 5)
+t12_cpe_exp  = [0, 2, 4, 5, 3, 1, 3, 6, 3, 1, 2, 3, 4, 5]
+t12_cpe_ok   = hsm_cpe_eq14(t12_cpe_17_5, t12_cpe_exp) * hsm_cpe_period_ok(17, 5) * hsm_cpe_period_ok(0, 19)
+t12_cpe_fault_ok = (hsm_cpe_eq14(hsm_cpe_phases(17 + 1260, 5), t12_cpe_17_5) == 0) * (hsm_cpe_eq14(hsm_cpe_phases(17 + 6930, 5), t12_cpe_17_5) == 0)
+
+ask ["T12_CYCLOTOMIC_PASS", t12_consts_ok * t12_phi_ok * t12_ama_ok * t12_ama_fault_ok * t12_gfc_ord_ok * t12_gfc_dual_ok * t12_cpe_ok * t12_cpe_fault_ok]
+
+-- =============================================================================
+-- 2. ELECTROWEAK (`HE-U2E-06`, `HE-RMC-04`, `HE-CCT-01`) + PLANTED FAULTS
+-- =============================================================================
+t12_gauss_ok = hsm_g_eq(hsm_g_add([2, 3], [5, 0 - 7]), [7, 0 - 4]) * hsm_g_eq(hsm_g_sub([2, 3], [5, 0 - 7]), [0 - 3, 10]) * hsm_g_eq(hsm_g_mul([2, 3], [5, 0 - 7]), [31, 1]) * hsm_g_eq(hsm_g_conj([2, 3]), [2, 0 - 3]) * (hsm_g_norm([3, 4]) == 25)
+
+t12_bad_su2 = hsm_m2g_scale([2, 0], HSM_M2G_ID)
+t12_ew_ok = hsm_prove_u2e06 * hsm_prove_rmc04 * hsm_prove_cct01
+t12_ew_fault_ok = (hsm_check_u2e06(HSM_G_I, t12_bad_su2, 1, 1, 0 - 1, 1) == 0) * (hsm_check_u2e06(HSM_G_I, HSM_SU2_S, 1, 0, 0 - 1, 0) == 0) * (hsm_check_rmc04([2, 3], [5, 0 - 7], HSM_E11, HSM_E22) == 0) * (hsm_check_cct01(HSM_M2G_ID) == 0)
+
+ask ["T12_ELECTROWEAK_PASS", t12_gauss_ok * t12_ew_ok * t12_ew_fault_ok]
+
+-- =============================================================================
+-- 3. ALPHA (`HE-AIC-04`, `HE-MSB-02`) + PLANTED FAULTS
+-- =============================================================================
+t12_aic_ok = hsm_prove_aic04(1, 2, 3, 5, 7, 11) * (hsm_aic04_q0_num(1, 2, 3, 5) == 17) * (hsm_aic04_num(3, 5, 7) == 420) * (hsm_aic04_num(3, 5, 77) == 4620)
+t12_aic_fault_ok = (hsm_prove_aic04(0, 0, 3, 5, 7, 11) == 0) * (hsm_prove_aic04(1, 2, 0, 5, 7, 11) == 0) * (hsm_prove_aic04(1, 2, 3, 0 - 5, 7, 11) == 0) * (hsm_prove_aic04(1, 2, 3, 5, 0, 11) == 0) * (hsm_prove_aic04(1, 2, 3, 5, 7, 0) == 0)
+
+t12_msb_ok = hsm_prove_msb02(0) * hsm_prove_msb02(3) * hsm_prove_msb02(100)
+t12_msb_fault_ok = (hsm_prove_msb02(0 - 1) == 0) * (hsm_msb02_chiral_ok(3, 1, 0) == 0) * (hsm_msb02_chiral_ok(3, 2, 0 - 1) == 0)
+
+ask ["T12_ALPHA_PASS", t12_aic_ok * t12_aic_fault_ok * t12_msb_ok * t12_msb_fault_ok]
+
+-- =============================================================================
+-- 4. DIRECT SILICON: CPE AVX2 ELF-64 & EW x86-64 ELF-64 + PLANTED FAULTS
+-- =============================================================================
+t12_avx_base = hsm_emit_cpe_avx2_elf(17, 5)
+t12_avx_per  = hsm_emit_cpe_avx2_elf(17 + 13860, 5)
+t12_avx_shf  = hsm_emit_cpe_avx2_elf(17 + 73, 5 + 73)
+t12_avx_sub  = hsm_emit_cpe_avx2_elf(17 + 1260, 5)
+
+t12_avx_ok = (HSM_CPE_AVX2_ELF_LEN == 259) * hsm_verify_cpe_avx2_elf(t12_avx_base) * hsm_verify_cpe_avx2_elf(t12_avx_per) * hsi_bin_eq(t12_avx_base, t12_avx_per) * hsi_bin_eq(t12_avx_base, t12_avx_shf) * (hsi_bin_eq(t12_avx_base, t12_avx_sub) == 0) * (hsm_cpe_avx2_ref_exit(17, 5) == 175) * (hsm_cpe_avx2_ref_exit(17 + 13860, 5) == 175) * (hsm_cpe_avx2_ref_exit(17 + 1260, 5) == 19)
+t12_avx_fault_ok = (hsm_verify_cpe_avx2_elf(hss_corrupt_byte(t12_avx_base, 0, 0)) == 0) * (hsm_verify_cpe_avx2_elf(hss_corrupt_byte(t12_avx_base, 194, 6)) == 0) * (hsm_verify_cpe_avx2_elf(hss_trunc(t12_avx_base, 150)) == 0)
+
+ask ["T12_CPE_AVX2_ELF_PASS", t12_avx_ok * t12_avx_fault_ok]
+
+t12_ew_elf3   = hsm_emit_ew_x86_elf(3)
+t12_ew_elf100 = hsm_emit_ew_x86_elf(100)
+t12_ew_elf_ok = (HSM_EW_ELF_LEN == 243) * hsm_verify_ew_x86_elf(t12_ew_elf3) * hsm_verify_ew_x86_elf(t12_ew_elf100) * (hsi_bin_eq(t12_ew_elf3, t12_ew_elf100) == 0) * (hsm_ew_x86_ref_exit(3) == 5) * (hsm_ew_x86_ref_exit(100) == 102) * (hsm_ew_x86_ref_exit(0) == 2) * (hsm_ew_x86_ref_exit(250) == 1)
+t12_ew_elf_fault_ok = (hsm_verify_ew_x86_elf(hss_corrupt_byte(t12_ew_elf3, 0, 0)) == 0) * (hsm_verify_ew_x86_elf(hss_corrupt_byte(t12_ew_elf3, 242, 6)) == 0) * (hsm_verify_ew_x86_elf(hss_trunc(t12_ew_elf3, 150)) == 0)
+
+ask ["T12_EW_X86_ELF_PASS", t12_ew_elf_ok * t12_ew_elf_fault_ok]
+
+-- =============================================================================
+-- 5. DIRECT SPIR-V 1.3 GPU COMPUTE SHADER & STANDALONE `.hny` WITNESSES
+-- =============================================================================
+t12_spv     = hsm_emit_cpe_spv(64, 17)
+t12_spv_per = hsm_emit_cpe_spv(64, 17 + 13860)
+t12_spv_ok  = (hsi_len(t12_spv) == 844) * hsv_verify_spv(t12_spv) * hsm_verify_cpe_spv(t12_spv, 64, 17) * hsm_verify_cpe_spv(t12_spv, 64, 17 + 13860) * hsi_bin_eq(t12_spv, t12_spv_per) * (hsm_cpe_spv_ref_lane(10000, 3850, 17) == 7)
+t12_spv_fault_ok = (hsm_verify_cpe_spv(t12_spv, 64, 18) == 0) * (hsm_verify_cpe_spv(t12_spv, 65, 17) == 0) * (hsm_verify_cpe_spv(hss_corrupt_byte(t12_spv, 0, 0), 64, 17) == 0) * (hsi_len(hsm_emit_cpe_spv(0, 17)) == 0)
+
+ask ["T12_CPE_SPIRV_PASS", t12_spv_ok * t12_spv_fault_ok]
+
+t12_w1 = hsm_emit_model_hny(1, 2, 3)
+t12_w2 = hsm_emit_model_hny(2, 11, 3)
+t12_w3 = hsm_emit_model_hny(3, 17, 5)
+t12_wit_ok = (length(t12_w1) > 200) * (length(t12_w2) > 200) * (length(t12_w3) > 200) * (hsm_emit_model_hny(0, 1, 1) == "") * (hsm_emit_model_hny(4, 1, 1) == "") * (hsm_emit_model_hny(2, 0, 3) == "")
+
+ask ["T12_MODEL_WITNESS_EMIT_PASS", t12_wit_ok]
+
+-- =============================================================================
+-- 6. 13/13 BILINGUAL SANSKRIT DISPATCH (`क्षेत्रगणितम्` == `kṣetragaṇitam`)
+-- =============================================================================
+t12_ir = hsi_ir_stencil(64, 1, 13860, 1, 1, 1, 0, 17, 1)
+t12_pair_ok(deva, iast, exp_id) = (hsm_cmd_id_v3(deva) == exp_id) * (hsm_cmd_id_v3(iast) == exp_id) * (length(hsm_dispatch_v3(deva, t12_ir)) > 40) * (hsm_dispatch_v3(deva, t12_ir) == hsm_dispatch_v3(iast, t12_ir))
+
+t12_b_0_5  = t12_pair_ok("मधुवाक्संकलकः", "madhuvāksaṃkalakaḥ", 0) * t12_pair_ok("संकलकः", "saṃkalakaḥ", 1) * t12_pair_ok("वृक्षशोधनम्", "vṛkṣaśodhanam", 2) * t12_pair_ok("लङ्घनम्", "laṅghanam", 3) * t12_pair_ok("कणकूटः", "kaṇakūṭaḥ", 4) * t12_pair_ok("शिलायन्त्रम्", "śilāyantram", 5)
+t12_b_6_11 = t12_pair_ok("परिपथजालम्", "paripathajālam", 6) * t12_pair_ok("पदविभागः", "padavibhāgaḥ", 7) * t12_pair_ok("घटिकाचक्रम्", "ghaṭikācakram", 8) * t12_pair_ok("षट्कोणम्", "ṣaṭkoṇam", 9) * t12_pair_ok("प्रमाणपत्रम्", "pramāṇapatram", 10) * t12_pair_ok("एकीकरणम्", "ekīkaraṇam", 11)
+t12_b_12   = (HSM_CMD_COUNT_V3 == 13) * t12_pair_ok("क्षेत्रगणितम्", "kṣetragaṇitam", 12)
+t12_b_unk  = (hsm_cmd_id_v3("अज्ञातम्") == HSI_M1) * (hsm_dispatch_v3("अज्ञातम्", t12_ir) == "") * (hsm_dispatch_v3("क्षेत्रगणितम्", t12_ir) != hsm_dispatch_v3("एकीकरणम्", t12_ir))
+
+ask ["T12_BILINGUAL_13_PASS", t12_b_0_5 * t12_b_6_11 * t12_b_12 * t12_b_unk]

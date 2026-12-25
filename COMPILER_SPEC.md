@@ -90,7 +90,7 @@ IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_s
 
 ---
 
-## 3. `v0.2.0` Model-Complete Compiler Layers (`C7`–`C10`)
+## 3. `v0.2.0`–`v0.3.0` Model-Complete Compiler Layers (`C7`–`C11`)
 
 ### Layer C7 — Source → IR Parser, Linearity Classifier & 12-Term Registry (`src/hsc_parser.hny`, `hsp_` / `HSP_`)
 - Parallel stage-$2^8$ byte-plane lexer (`hsp_plane_lex_counts`, `hsp_is_dash_pair` using `along(u, 0)` at once in the slots).
@@ -111,4 +111,14 @@ IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_s
 ### Layer C10 — 6-Standing Epistemic Silicon ABI, RTL Equivalence Prover & 3-Layer Unifier (`src/hsc_epistemic_abi.hny`, `hse_` / `HSE_`)
 - First-class 6-standing native ABI (`decided=1`, `a choice=2`, `a wall=3`, `learned=4`, `new=5`, `silent=6`, zero standing promotion) with live bare-metal `299 B` Linux x86-64 CRT Epistemic Judge ELF-64 (`hse_emit_judge_x86_elf` returning native exit codes `1/2/3/6`).
 - Pure-HoneySpeak cycle-accurate Verilog RTL equivalence prover (`hse_prove_rtl_equiv_8`) proving `Verilog(tick T) == Honey(after T)` individually across all 8 places at `T=4` and `T=8`.
-- Three-Layer HoneySpeak Nativity Unifier (`45` HoneySpeak + `10` HoneySpeakC + `11` HoneySwarm = `66` native / `126` ecosystem libs, `0` collisions) and 12/12 `Deva == IAST` master dispatch (`hse_dispatch_v2`).
+- Three-Layer HoneySpeak Nativity Unifier (`45` HoneySpeak + `11` HoneySpeakC + `11` HoneySwarm = `67` native / `127` ecosystem libs, `0` collisions) and 12/12 `Deva == IAST` master dispatch (`hse_dispatch_v2`).
+
+### Layer C11 — Honey Model `v0.90` Physics & Cyclotomic Silicon Compiler (`src/hsc_model_physics.hny`, `hsm_` / `HSM_`)
+- **Zero `until()` Loops (`Nothing stepped.`):** `126` definitions, `total_until=0`, `100 of 100 orders` invariance.
+- **CYCLOTOMIC (`HE-AMA-05`, `HE-GFC-01`, `HE-GFC-04`, `HE-CPE-01`):**
+  - Exact prime-power cyclotomic resultant `|Res(Φ_r, Φ_s)| = p^{φ(min(r,s))}` (`hsm_res_phi`).
+  - Exact group-ring defect tower `|G_{p^k}| = p^{(p^k - 1)/(p - 1)}` and `|Γ_n / Γ_n^#| = |G_n|^2` verified against `disc(Z[C_n]) = n^n` for `n = 5, 8, 9, 12, 20` (`hsm_defect_tower`).
+  - 5-block cyclotomic period-`13,860` (`{4, 5, 7, 9, 11}`, `14` conjugate planes) residue-rotation kernel compiled directly to live `259 B` 256-bit AVX2 SIMD ELF-64 (`hsm_emit_cpe_avx2_elf`: `(17,5)` & `(13877,5)` exit `175`, sub-period `+1260` exits `19`) and `844 B` SPIR-V 1.3 GPU shader (`hsm_emit_cpe_spv`).
+- **ELECTROWEAK (`HE-U2E-06`, `HE-RMC-04`, `HE-CCT-01`) & ALPHA (`HE-AIC-04`, `HE-MSB-02`):**
+  - Exact `U(2) ≅ (SU(2) × U(1))/μ₂` charge relation `2Q = 2T_3 + Y`, `m=1` abelian vs `m=2` non-abelian commutator `[E_12, E_21] = E_11 - E_22`, `Hom_{C_4×C_6}(V_4, V_6) = 0` via `det(g_4 - I_2) = 2 != 0`, linear Maxwell-scale orbit `α_eff^{-1}(k·λ) = k·α_eff^{-1}(λ)`, and `N`-Dirac vectorlike anomaly cancellation (`U(1)^3 = 0`, mixed grav `= 0`, `Σ N_c Q^2 = N`).
+  - Live `243 B` bare-metal Linux x86-64 ELF-64 (`hsm_emit_ew_x86_elf`: `n=3 -> 5`, `n=100 -> 102`), 3 standalone Law L1 `.hny` witnesses (`hsm_emit_model_hny`), and `13/13` `Deva == IAST` dispatch (`hsm_dispatch_v3`, adding `क्षेत्रगणितम्` == `kṣetragaṇitam`).

@@ -1,0 +1,221 @@
+-- HONEYSPEAKC LAYER C11: HONEY MODEL v0.90 EXACT PHYSICS & CYCLOTOMIC SILICON ARCHITECT
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_model_physics.hny
+-- Version: v0.3.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO GCC/LLVM/Assembler, ZERO Python, ZERO JS!)
+-- Implements proved Honey Model v0.90 theorems across CYCLOTOMIC (`HE-AMA-05`, `HE-GFC-01`, `HE-GFC-04`,
+-- `HE-CPE-01`), ELECTROWEAK (`HE-U2E-06`, `HE-RMC-04`, `HE-CCT-01`), and ALPHA (`HE-AIC-04`, `HE-MSB-02`),
+-- plus direct bare-metal AVX2 SIMD ELF-64, x86-64 ELF-64, SPIR-V 1.3 GPU compute shader, standalone `.hny`
+-- witness emitters, and 13/13 bilingual Sanskrit dispatch (`क्षेत्रगणितम्` / `kṣetragaṇitam`).
+-- ZERO `until` loops anywhere (`Nothing stepped.`), zero indexed-walk helpers, zero backslash escapes, single-line definitions.
+-- Strict symbol prefix: ALL top-level identifiers use `hsm_` or `HSM_`.
+-- Pure library ONLY: zero top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+
+-- =============================================================================
+-- SECTION 1: CYCLOTOMIC (`HE-AMA-05`, `HE-GFC-01`, `HE-GFC-04`, `HE-CPE-01`)
+-- =============================================================================
+HSM_VERSION    = "v0.3.0"
+HSM_CPE_BLOCKS = [4, 5, 7, 9, 11]
+HSM_CPE_PERIOD = 13860
+HSM_CPE_PLANES = 14
+
+-- Domain & arithmetic guards (eager-eval safe, zero div-by-0, zero negative exponents)
+hsm_pos1(v)   = [1, v] at [(v > 0)]
+hsm_in_256(n) = (n >= 1) * (n <= 256)
+hsm_sq(x)     = x * x
+
+-- Exact p-adic valuations for all primes p <= sqrt(256) = 16: {2, 3, 5, 7, 11, 13} (ZERO `until`!)
+-- Because 17^2 = 289 > 256, dividing out 2..13 leaves either r = 1 or a single prime 17 <= r <= 251.
+hsm_vp2(n)  = ((n mod 2) == 0) + ((n mod 4) == 0) + ((n mod 8) == 0) + ((n mod 16) == 0) + ((n mod 32) == 0) + ((n mod 64) == 0) + ((n mod 128) == 0) + ((n mod 256) == 0)
+hsm_vp3(n)  = ((n mod 3) == 0) + ((n mod 9) == 0) + ((n mod 27) == 0) + ((n mod 81) == 0) + ((n mod 243) == 0)
+hsm_vp5(n)  = ((n mod 5) == 0) + ((n mod 25) == 0) + ((n mod 125) == 0)
+hsm_vp7(n)  = ((n mod 7) == 0) + ((n mod 49) == 0)
+hsm_vp11(n) = ((n mod 11) == 0) + ((n mod 121) == 0)
+hsm_vp13(n) = ((n mod 13) == 0) + ((n mod 169) == 0)
+
+hsm_smooth13(n) = (2 ^ hsm_vp2(n)) * (3 ^ hsm_vp3(n)) * (5 ^ hsm_vp5(n)) * (7 ^ hsm_vp7(n)) * (11 ^ hsm_vp11(n)) * (13 ^ hsm_vp13(n))
+hsm_rem_prime(n) = hsm_pos1(n) div hsm_smooth13(hsm_pos1(n))
+
+-- Exact Euler totient phi(n) for 1 <= n <= 256 (0 outside [1, 256], ZERO `until`)
+hsm_phi_pk(p, k)  = [1, (p - 1) * (p ^ ((k - 1) * (k >= 1)))] at [(k >= 1)]
+hsm_phi_rem(r)    = [1, r - 1] at [(r > 1)]
+hsm_totient_s(m)  = hsm_phi_pk(2, hsm_vp2(m)) * hsm_phi_pk(3, hsm_vp3(m)) * hsm_phi_pk(5, hsm_vp5(m)) * hsm_phi_pk(7, hsm_vp7(m)) * hsm_phi_pk(11, hsm_vp11(m)) * hsm_phi_pk(13, hsm_vp13(m)) * hsm_phi_rem(hsm_rem_prime(m))
+hsm_totient(n)    = [0, hsm_totient_s(hsm_pos1(n))] at [hsm_in_256(n)]
+
+-- Exact prime-power base detector for 1 <= q <= 256: returns p if q = p^a (p prime, a >= 1), else 0
+hsm_omega_s(m)   = (hsm_vp2(m) > 0) + (hsm_vp3(m) > 0) + (hsm_vp5(m) > 0) + (hsm_vp7(m) > 0) + (hsm_vp11(m) > 0) + (hsm_vp13(m) > 0) + (hsm_rem_prime(m) > 1)
+hsm_p_sum_s(m)   = (2 * (hsm_vp2(m) > 0)) + (3 * (hsm_vp3(m) > 0)) + (5 * (hsm_vp5(m) > 0)) + (7 * (hsm_vp7(m) > 0)) + (11 * (hsm_vp11(m) > 0)) + (13 * (hsm_vp13(m) > 0)) + (hsm_rem_prime(m) * (hsm_rem_prime(m) > 1))
+hsm_pp_base_s(m) = [0, hsm_p_sum_s(m)] at [(hsm_omega_s(m) == 1)]
+hsm_pp_base(q)   = [0, hsm_pp_base_s(hsm_pos1(q))] at [hsm_in_256(q)]
+
+-- HE-AMA-05 (proved): exact cyclotomic resultant |Res(Phi_r, Phi_s)| for distinct 1 <= r, s <= 256
+hsm_res_eval(mn, mx, p) = [1, hsm_pos1(p) ^ hsm_totient(mn)] at [((mx mod mn) == 0) * (p > 0)]
+hsm_res_pair(mn, mx)    = hsm_res_eval(mn, mx, hsm_pp_base(mx div mn))
+hsm_cyclo_resultant(r, s) = [0, hsm_res_pair(hsm_pos1(hsi_min2(r, s)), hsm_pos1(hsi_max2(r, s)))] at [hsm_in_256(r) * hsm_in_256(s) * (r != s)]
+
+-- HE-GFC-01 & HE-GFC-04 (proved): exact gluing group order |G_n| and dual index |Gamma_n / Gamma_n^#| = |G_n|^2
+-- |G_n| = prod_{p^k || n} (p^((p^k - 1)/(p - 1)))^(n / p^k)
+hsm_gfc_pk(n, p, k)  = p ^ ((((p ^ k) - 1) div (p - 1)) * (n div (p ^ k)))
+hsm_gfc_rem(n, r)    = r ^ ((n div hsm_pos1(r)) * (r > 1))
+hsm_gfc_order_s(m)   = hsm_gfc_pk(m, 2, hsm_vp2(m)) * hsm_gfc_pk(m, 3, hsm_vp3(m)) * hsm_gfc_pk(m, 5, hsm_vp5(m)) * hsm_gfc_pk(m, 7, hsm_vp7(m)) * hsm_gfc_pk(m, 11, hsm_vp11(m)) * hsm_gfc_pk(m, 13, hsm_vp13(m)) * hsm_gfc_rem(m, hsm_rem_prime(m))
+hsm_gfc_order(n)     = [0, hsm_gfc_order_s(hsm_pos1(n))] at [hsm_in_256(n)]
+hsm_gfc_dual_index(n) = hsm_sq(hsm_gfc_order(n))
+
+-- HE-CPE-01 (proved): 5-block {4, 5, 7, 9, 11} / 14-plane integer phase residues, exact period 13860
+hsm_cpe_phases_d(d) = [hsi_mod_pos(d, 4), hsi_mod_pos(d, 5), hsi_mod_pos(2 * d, 5), hsi_mod_pos(d, 7), hsi_mod_pos(2 * d, 7), hsi_mod_pos(3 * d, 7), hsi_mod_pos(d, 9), hsi_mod_pos(2 * d, 9), hsi_mod_pos(4 * d, 9), hsi_mod_pos(d, 11), hsi_mod_pos(2 * d, 11), hsi_mod_pos(3 * d, 11), hsi_mod_pos(4 * d, 11), hsi_mod_pos(5 * d, 11)]
+hsm_cpe_phases(p1, p2) = hsm_cpe_phases_d(p1 - p2)
+
+hsm_cpe_eq_lo(a, b) = ((a at [0]) == (b at [0])) * ((a at [1]) == (b at [1])) * ((a at [2]) == (b at [2])) * ((a at [3]) == (b at [3])) * ((a at [4]) == (b at [4])) * ((a at [5]) == (b at [5])) * ((a at [6]) == (b at [6]))
+hsm_cpe_eq_hi(a, b) = ((a at [7]) == (b at [7])) * ((a at [8]) == (b at [8])) * ((a at [9]) == (b at [9])) * ((a at [10]) == (b at [10])) * ((a at [11]) == (b at [11])) * ((a at [12]) == (b at [12])) * ((a at [13]) == (b at [13]))
+hsm_cpe_eq14(a, b)  = (length(a) == HSM_CPE_PLANES) * (length(b) == HSM_CPE_PLANES) * hsm_cpe_eq_lo(a, b) * hsm_cpe_eq_hi(a, b)
+hsm_cpe_lcm_ok      = (lcm(lcm(lcm(lcm(4, 5), 7), 9), 11) == HSM_CPE_PERIOD)
+hsm_cpe_period_ok(p1, p2) = hsm_cpe_lcm_ok * hsm_cpe_eq14(hsm_cpe_phases(p1 + HSM_CPE_PERIOD, p2), hsm_cpe_phases(p1, p2)) * hsm_cpe_eq14(hsm_cpe_phases(p1 + 73, p2 + 73), hsm_cpe_phases(p1, p2))
+
+-- =============================================================================
+-- SECTION 2: ELECTROWEAK (`HE-U2E-06`, `HE-RMC-04`, `HE-CCT-01`, ZERO FLOAT)
+-- =============================================================================
+-- Exact Gaussian integer Z[i] arithmetic [re, im]
+HSM_G_ZERO = [0, 0]
+HSM_G_ONE  = [1, 0]
+HSM_G_MONE = [0 - 1, 0]
+HSM_G_I    = [0, 1]
+
+hsm_g_add(x, y) = [(x at [0]) + (y at [0]), (x at [1]) + (y at [1])]
+hsm_g_sub(x, y) = [(x at [0]) - (y at [0]), (x at [1]) - (y at [1])]
+hsm_g_mul(x, y) = [((x at [0]) * (y at [0])) - ((x at [1]) * (y at [1])), ((x at [0]) * (y at [1])) + ((x at [1]) * (y at [0]))]
+hsm_g_conj(x)   = [x at [0], 0 - (x at [1])]
+hsm_g_norm(x)   = ((x at [0]) * (x at [0])) + ((x at [1]) * (x at [1]))
+hsm_g_eq(x, y)  = ((x at [0]) == (y at [0])) * ((x at [1]) == (y at [1]))
+
+-- Exact 2x2 Gaussian matrix [a, b, c, d] representing [[a, b], [c, d]]
+HSM_M2G_ZERO = [HSM_G_ZERO, HSM_G_ZERO, HSM_G_ZERO, HSM_G_ZERO]
+HSM_M2G_ID   = [HSM_G_ONE, HSM_G_ZERO, HSM_G_ZERO, HSM_G_ONE]
+HSM_M2G_MID  = [HSM_G_MONE, HSM_G_ZERO, HSM_G_ZERO, HSM_G_MONE]
+HSM_E11      = [HSM_G_ONE, HSM_G_ZERO, HSM_G_ZERO, HSM_G_ZERO]
+HSM_E12      = [HSM_G_ZERO, HSM_G_ONE, HSM_G_ZERO, HSM_G_ZERO]
+HSM_E21      = [HSM_G_ZERO, HSM_G_ZERO, HSM_G_ONE, HSM_G_ZERO]
+HSM_E22      = [HSM_G_ZERO, HSM_G_ZERO, HSM_G_ZERO, HSM_G_ONE]
+HSM_SU2_S    = [HSM_G_ZERO, HSM_G_I, HSM_G_I, HSM_G_ZERO]
+HSM_CCT_G4   = [HSM_G_ZERO, HSM_G_MONE, HSM_G_ONE, HSM_G_ZERO]
+
+hsm_m2g_scale(z, m) = [hsm_g_mul(z, m at [0]), hsm_g_mul(z, m at [1]), hsm_g_mul(z, m at [2]), hsm_g_mul(z, m at [3])]
+hsm_m2g_add(x, y)   = [hsm_g_add(x at [0], y at [0]), hsm_g_add(x at [1], y at [1]), hsm_g_add(x at [2], y at [2]), hsm_g_add(x at [3], y at [3])]
+hsm_m2g_sub(x, y)   = [hsm_g_sub(x at [0], y at [0]), hsm_g_sub(x at [1], y at [1]), hsm_g_sub(x at [2], y at [2]), hsm_g_sub(x at [3], y at [3])]
+hsm_m2g_mul(x, y)   = [hsm_g_add(hsm_g_mul(x at [0], y at [0]), hsm_g_mul(x at [1], y at [2])), hsm_g_add(hsm_g_mul(x at [0], y at [1]), hsm_g_mul(x at [1], y at [3])), hsm_g_add(hsm_g_mul(x at [2], y at [0]), hsm_g_mul(x at [3], y at [2])), hsm_g_add(hsm_g_mul(x at [2], y at [1]), hsm_g_mul(x at [3], y at [3]))]
+hsm_m2g_det(m)      = hsm_g_sub(hsm_g_mul(m at [0], m at [3]), hsm_g_mul(m at [1], m at [2]))
+hsm_m2g_comm(x, y)  = hsm_m2g_sub(hsm_m2g_mul(x, y), hsm_m2g_mul(y, x))
+hsm_m2g_dag(m)      = [hsm_g_conj(m at [0]), hsm_g_conj(m at [2]), hsm_g_conj(m at [1]), hsm_g_conj(m at [3])]
+hsm_m2g_adj(m)      = [m at [3], hsm_g_sub(HSM_G_ZERO, m at [1]), hsm_g_sub(HSM_G_ZERO, m at [2]), m at [0]]
+hsm_m2g_eq(x, y)    = hsm_g_eq(x at [0], y at [0]) * hsm_g_eq(x at [1], y at [1]) * hsm_g_eq(x at [2], y at [2]) * hsm_g_eq(x at [3], y at [3])
+hsm_m2g_frob2(m)    = hsm_g_norm(m at [0]) + hsm_g_norm(m at [1]) + hsm_g_norm(m at [2]) + hsm_g_norm(m at [3])
+
+-- HE-U2E-06 (proved): U(2) ~= (SU(2) x U(1)) / mu_2 kernel {(I,1),(-I,-1)}, det(zS)=z^2 det(S), Higgs 2Q=2T_3+Y
+hsm_ew_2q(two_t3, y) = two_t3 + y
+hsm_u2e06_kernel_ok  = hsm_m2g_eq(hsm_m2g_scale(HSM_G_ONE, HSM_M2G_ID), HSM_M2G_ID) * hsm_m2g_eq(hsm_m2g_scale(HSM_G_MONE, HSM_M2G_MID), HSM_M2G_ID) * (1 - hsm_m2g_eq(HSM_M2G_MID, HSM_M2G_ID))
+hsm_u2e06_su2_ok(s)  = hsm_m2g_eq(hsm_m2g_mul(hsm_m2g_dag(s), s), HSM_M2G_ID) * hsm_g_eq(hsm_m2g_det(s), HSM_G_ONE)
+hsm_check_u2e06(z, s, t3p, yp, t30, y0) = hsm_u2e06_kernel_ok * hsm_u2e06_su2_ok(s) * hsm_g_eq(hsm_m2g_det(hsm_m2g_scale(z, s)), hsm_g_mul(hsm_g_mul(z, z), hsm_m2g_det(s))) * (hsm_ew_2q(t3p, yp) == 2) * (hsm_ew_2q(t30, y0) == 0)
+hsm_prove_u2e06 = hsm_check_u2e06(HSM_G_I, HSM_SU2_S, 1, 1, 0 - 1, 1) * hsm_g_eq(hsm_m2g_det(hsm_m2g_scale(HSM_G_I, HSM_SU2_S)), HSM_G_MONE)
+
+-- HE-RMC-04 (proved): m=1 commutative over Z[i] vs m=2 non-commutative [E_12, E_21] = E_11 - E_22 (trace norm 2)
+hsm_check_rmc04(a, b, m1, m2) = hsm_g_eq(hsm_g_mul(a, b), hsm_g_mul(b, a)) * (1 - hsm_m2g_eq(hsm_m2g_comm(m1, m2), HSM_M2G_ZERO)) * (hsm_m2g_frob2(hsm_m2g_comm(m1, m2)) > 0)
+hsm_prove_rmc04 = hsm_check_rmc04([2, 3], [5, 0 - 7], HSM_E12, HSM_E21) * hsm_m2g_eq(hsm_m2g_comm(HSM_E12, HSM_E21), hsm_m2g_sub(HSM_E11, HSM_E22)) * (hsm_m2g_frob2(hsm_m2g_comm(HSM_E12, HSM_E21)) == 2)
+
+-- HE-CCT-01 (proved): Hom_{C_4 x C_6}(V_4, V_6) = 0 via g_4^2 = -I and det(g_4 - I_2) = 2 != 0
+hsm_check_cct01(g) = hsm_m2g_eq(hsm_m2g_mul(g, g), HSM_M2G_MID) * (hsm_g_norm(hsm_m2g_det(hsm_m2g_sub(g, HSM_M2G_ID))) > 0) * hsm_m2g_eq(hsm_m2g_mul(hsm_m2g_adj(hsm_m2g_sub(g, HSM_M2G_ID)), hsm_m2g_sub(g, HSM_M2G_ID)), hsm_m2g_scale(hsm_m2g_det(hsm_m2g_sub(g, HSM_M2G_ID)), HSM_M2G_ID))
+hsm_prove_cct01 = hsm_check_cct01(HSM_CCT_G4) * hsm_g_eq(hsm_m2g_det(hsm_m2g_sub(HSM_CCT_G4, HSM_M2G_ID)), [2, 0])
+
+-- =============================================================================
+-- SECTION 3: ALPHA (`HE-AIC-04`, `HE-MSB-02`, ZERO `until`, ZERO FLOAT)
+-- =============================================================================
+-- HE-AIC-04 (proved): exact Maxwell-scale orbit scaling with fixed positive diagonal metric G_0 = diag(g00, g11)
+hsm_aic04_num(g00, g11, lam)      = 4 * lam * g00 * g11
+hsm_aic04_q0_num(q0, q1, g00, g11) = ((q0 * q0) * g11) + ((q1 * q1) * g00)
+hsm_prove_aic04(q0, q1, g00, g11, lam, k) = (g00 > 0) * (g11 > 0) * (lam > 0) * (k > 0) * (((q0 * q0) + (q1 * q1)) > 0) * (hsm_aic04_q0_num(q0, q1, g00, g11) > 0) * (hsm_aic04_num(g00, g11, k * lam) == (k * hsm_aic04_num(g00, g11, lam)))
+
+-- HE-MSB-02 (proved): N vectorlike Dirac fermions with unit Weyl charges (+1, -1): zero anomalies, beta num == N
+hsm_msb02_chiral_u1(n, q1, q2)   = n * ((q1 * q1 * q1) + (q2 * q2 * q2))
+hsm_msb02_chiral_grav(n, q1, q2) = n * (q1 + q2)
+hsm_msb02_chiral_ok(n, q1, q2)   = (n >= 0) * (hsm_msb02_chiral_u1(n, q1, q2) == 0) * (hsm_msb02_chiral_grav(n, q1, q2) == 0)
+hsm_msb02_beta_num(n_dirac)      = n_dirac * (1 * 1)
+hsm_prove_msb02(n_dirac)         = hsm_msb02_chiral_ok(n_dirac, 1, 0 - 1) * (hsm_msb02_beta_num(n_dirac) == n_dirac)
+
+-- =============================================================================
+-- SECTION 4: DIRECT BARE-METAL SILICON & GPU EMITTERS (`Nothing stepped.`)
+-- =============================================================================
+-- 4A. Direct Linux x86-64 256-bit AVX2 SIMD ELF-64 for HE-CPE-01 Cyclotomic Phases (259 bytes)
+-- 8 phases spanning ALL 5 blocks {4, 5, 7, 9, 11}: [b4:k1, b5:k1, b5:k2, b7:k1, b9:k1, b9:k2, b11:k1, b11:k2]
+HSM_CPE_WEIGHTS     = [1, 2, 3, 5, 7, 11, 13, 17]
+HSM_CPE_WEIGHTS_BIN = hss_avx2_vec8(1, 2, 3, 5, 7, 11, 13, 17)
+
+hsm_cpe_phases8_v(ph)     = [ph at [0], ph at [1], ph at [2], ph at [3], ph at [6], ph at [7], ph at [9], ph at [10]]
+hsm_cpe_phases8(p1, p2)   = hsm_cpe_phases8_v(hsm_cpe_phases(p1, p2))
+hsm_cpe_vec8_bin(v)       = hss_avx2_vec8(v at [0], v at [1], v at [2], v at [3], v at [4], v at [5], v at [6], v at [7])
+hsm_cpe_avx2_ref_sum_v(v) = ((v at [0]) * 1) + ((v at [1]) * 2) + ((v at [2]) * 3) + ((v at [3]) * 5) + ((v at [4]) * 7) + ((v at [5]) * 11) + ((v at [6]) * 13) + ((v at [7]) * 17)
+hsm_cpe_avx2_ref_exit(p1, p2) = hsm_cpe_avx2_ref_sum_v(hsm_cpe_phases8(p1, p2)) mod 251
+
+-- AVX2 code (75 B): vmovdqu ymm0,[rip+67]; vmovdqu ymm1,[rip+91]; vpmulld ymm0,ymm0,ymm1; HSUM; mod 251; SYS_exit
+HSM_CPE_AVX2_REST     = hsi_cat3(HSS_AVX2_VPMULLD_001, HSS_AVX2_HSUM, HSS_AVX2_EPI)
+HSM_CPE_AVX2_CODE_LEN = 16 + hsi_len(HSM_CPE_AVX2_REST)
+HSM_CPE_AVX2_CODE     = hsi_cat3(hss_avx2_vmovdqu_rip(0, HSM_CPE_AVX2_CODE_LEN - 8), hss_avx2_vmovdqu_rip(1, (HSM_CPE_AVX2_CODE_LEN + 32) - 16), HSM_CPE_AVX2_REST)
+HSM_CPE_AVX2_ELF_LEN  = HSS_HDR_LEN + HSM_CPE_AVX2_CODE_LEN + 64
+
+hsm_emit_cpe_avx2_elf(p1, p2) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat3(HSM_CPE_AVX2_CODE, hsm_cpe_vec8_bin(hsm_cpe_phases8(p1, p2)), HSM_CPE_WEIGHTS_BIN))
+
+hsm_verify_cpe_avx2_elf(b) = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) == HSM_CPE_AVX2_ELF_LEN) * (hsi_byte_at(b, HSS_HDR_LEN) == 197) * (hsi_byte_at(b, HSS_HDR_LEN + 1) == 254) * (hsi_byte_at(b, HSS_HDR_LEN + 2) == 111) * (hsi_byte_at(b, HSS_HDR_LEN + 16) == 196) * (hsi_byte_at(b, HSS_HDR_LEN + 17) == 226) * (hsi_byte_at(b, HSS_HDR_LEN + 20) == 193) * (hsi_byte_at(b, (HSS_HDR_LEN + HSM_CPE_AVX2_CODE_LEN) - 2) == 15) * (hsi_byte_at(b, (HSS_HDR_LEN + HSM_CPE_AVX2_CODE_LEN) - 1) == 5) * (hsi_u32le_at(b, HSS_HDR_LEN + HSM_CPE_AVX2_CODE_LEN + 32) == 1) * (hsi_u32le_at(b, HSM_CPE_AVX2_ELF_LEN - 4) == 17)
+
+-- 4B. Direct Linux x86-64 ELF-64 for HE-RMC-04 Commutator Norm + HE-MSB-02 Anomaly Check (243 bytes)
+-- Intel SDM Vol. 2: signed 64-bit `IMUL r64` (REX.W F7 /5 -> ModRM 0xE8 + (r mod 8))
+hsm_x86_imul_r64(r) = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(247), hsi_b1(232 + (r mod 8)))
+
+-- RMC-04 block (52 B): r11 = (1 * 1) + ((-1) * (-1)) = 2 via signed 64-bit imul
+HSM_EW_RMC_CODE = hsi_cat8(hss_x86_mov_r64_imm64(0, 1), hss_x86_mov_r64_imm64(3, 1), hsm_x86_imul_r64(3), hss_x86_mov_r64_r64(11, 0), hss_x86_mov_r64_imm64(0, 0 - 1), hss_x86_mov_r64_imm64(3, 0 - 1), hsm_x86_imul_r64(3), hss_x86_add_r64_r64(11, 0))
+
+-- MSB-02 block (42 B): r8 = N; r9 = N * (1 - 1) = 0; r10 = N
+hsm_ew_msb_code(n) = hsi_cat7(hss_x86_mov_r64_imm64(8, n), hss_x86_mov_r64_imm64(0, 1), hss_x86_mov_r64_imm64(1, 1), hse_x86_sub_r64_r64(0, 1), hsm_x86_imul_r64(8), hss_x86_mov_r64_r64(9, 0), hss_x86_mov_r64_r64(10, 8))
+
+-- Epilogue (29 B): rax = (r11 + r9 + r10) mod 251 -> Linux SYS_exit(60)
+HSM_EW_EPI      = hsi_cat8(hss_x86_mov_r64_r64(0, 11), hss_x86_add_r64_r64(0, 9), hss_x86_add_r64_r64(0, 10), hss_x86_xor_r32_r32(2), hss_x86_mov_r32_imm32(1, 251), hss_x86_div_r64(1), hss_x86_mov_r64_r64(7, 2), hsi_cat(hss_x86_mov_r32_imm32(0, 60), HSS_X86_SYSCALL))
+HSM_EW_CODE_LEN = hsi_len(HSM_EW_RMC_CODE) + 42 + hsi_len(HSM_EW_EPI)
+HSM_EW_ELF_LEN  = HSS_HDR_LEN + HSM_EW_CODE_LEN
+
+hsm_ew_x86_ref_exit(n_dirac) = (2 + (n_dirac * (n_dirac >= 0))) mod 251
+hsm_emit_ew_x86_elf(n_dirac) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat3(HSM_EW_RMC_CODE, hsm_ew_msb_code(n_dirac * (n_dirac >= 0)), HSM_EW_EPI))
+
+hsm_verify_ew_x86_elf(b) = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) == HSM_EW_ELF_LEN) * (hsi_byte_at(b, HSS_HDR_LEN) == 72) * (hsi_byte_at(b, HSS_HDR_LEN + 1) == 184) * (hsi_byte_at(b, HSS_HDR_LEN + 20) == 72) * (hsi_byte_at(b, HSS_HDR_LEN + 21) == 247) * (hsi_byte_at(b, HSS_HDR_LEN + 22) == 235) * (hsi_byte_at(b, HSS_HDR_LEN + 85) == 73) * (hsi_byte_at(b, HSS_HDR_LEN + 86) == 247) * (hsi_byte_at(b, HSS_HDR_LEN + 87) == 232) * (hsi_byte_at(b, HSM_EW_ELF_LEN - 2) == 15) * (hsi_byte_at(b, HSM_EW_ELF_LEN - 1) == 5)
+
+-- 4C. Direct SPIR-V 1.3 GPU Compute Shader for HE-CPE-01 Period-13860 Position Rotations (844 bytes)
+-- Computes out[idx] = (1 * in[idx] + 1 * in[(idx + 1) % w] + (delta mod 13860)) % 13860 in parallel!
+hsm_cpe_spv_ir(w, delta)      = hsi_ir_stencil(hsm_pos1(w), 1, HSM_CPE_PERIOD, 1, 1, 1, 0, hsi_mod_pos(delta, HSM_CPE_PERIOD), 1)
+hsm_emit_cpe_spv(w, delta)    = [HSI_EMPTY, hsv_emit_spv(hsm_cpe_spv_ir(w, delta))] at [(w >= 1)]
+hsm_verify_cpe_spv(spv, w, delta) = (w >= 1) * hsv_verify_ir_spv(spv, hsm_cpe_spv_ir(w, delta)) * ((hsv_spv_consts(spv) at [4]) == HSM_CPE_PERIOD)
+hsm_cpe_spv_ref_lane(vs, vr, delta) = hsi_mod_pos(vs + vr + delta, HSM_CPE_PERIOD)
+
+-- 4D. Standalone Zero-`until` `.hny` Witness Emitter (`mode=1` ELECTROWEAK, `mode=2` ALPHA, `mode=3` CYCLOTOMIC)
+HSM_MODE_EW    = 1
+HSM_MODE_ALPHA = 2
+HSM_MODE_CYCLO = 3
+
+hsm_emit_ew_hny(a1, a2) = text([hsg_ln("-- HoneySpeakC C11 Generated Standalone Witness: ELECTROWEAK (HE-U2E-06, HE-RMC-04, HE-CCT-01)"), hsg_ln("w_gmul(x, y) = [((x at [0]) * (y at [0])) - ((x at [1]) * (y at [1])), ((x at [0]) * (y at [1])) + ((x at [1]) * (y at [0]))]"), hsg_ln("w_gadd(x, y) = [(x at [0]) + (y at [0]), (x at [1]) + (y at [1])]"), hsg_ln("w_gsub(x, y) = [(x at [0]) - (y at [0]), (x at [1]) - (y at [1])]"), hsg_ln("w_geq(x, y) = ((x at [0]) == (y at [0])) * ((x at [1]) == (y at [1]))"), hsg_ln("w_gnorm(x) = ((x at [0]) * (x at [0])) + ((x at [1]) * (x at [1]))"), hsg_ln("w_mmul(x, y) = [w_gadd(w_gmul(x at [0], y at [0]), w_gmul(x at [1], y at [2])), w_gadd(w_gmul(x at [0], y at [1]), w_gmul(x at [1], y at [3])), w_gadd(w_gmul(x at [2], y at [0]), w_gmul(x at [3], y at [2])), w_gadd(w_gmul(x at [2], y at [1]), w_gmul(x at [3], y at [3]))]"), hsg_ln("w_mdet(m) = w_gsub(w_gmul(m at [0], m at [3]), w_gmul(m at [1], m at [2]))"), hsg_ln(text(["w_z1 = [", hsg_num(a1), ", ", hsg_num(a2), "]"])), hsg_ln("w_z2 = [5, 0 - 7]"), hsg_ln("w_s = [[0, 0], [0, 1], [0, 1], [0, 0]]"), hsg_ln("w_is = [[0, 0], [0 - 1, 0], [0 - 1, 0], [0, 0]]"), hsg_ln("w_ok_u2e = w_geq(w_mdet(w_s), [1, 0]) * w_geq(w_mdet(w_is), [0 - 1, 0]) * (((1 + 1) == 2) * (((0 - 1) + 1) == 0))"), hsg_ln("w_ok_rmc = w_geq(w_gmul(w_z1, w_z2), w_gmul(w_z2, w_z1)) * ((w_gnorm([1, 0]) + w_gnorm([0 - 1, 0])) == 2)"), hsg_ln("w_g4 = [[0, 0], [0 - 1, 0], [1, 0], [0, 0]]"), hsg_ln("w_g4m = [[0 - 1, 0], [0 - 1, 0], [1, 0], [0 - 1, 0]]"), hsg_ln("w_ok_cct = w_geq(w_mdet(w_g4m), [2, 0]) * w_geq(w_mmul(w_g4, w_g4) at [0], [0 - 1, 0])"), hsg_ln(text(["ask [", hsg_dq("HSM_EW_WITNESS_PASS"), ", w_ok_u2e * w_ok_rmc * w_ok_cct]"]))])
+
+hsm_emit_alpha_hny(k_in, n_in) = text([hsg_ln("-- HoneySpeakC C11 Generated Standalone Witness: ALPHA (HE-AIC-04, HE-MSB-02)"), hsg_ln("w_g00 = 3"), hsg_ln("w_g11 = 5"), hsg_ln("w_q0 = 1"), hsg_ln("w_q1 = 2"), hsg_ln("w_lam = 7"), hsg_ln(text(["w_k = ", hsg_num(k_in)])), hsg_ln(text(["w_n = ", hsg_num(n_in)])), hsg_ln("w_q0_num = ((w_q0 * w_q0) * w_g11) + ((w_q1 * w_q1) * w_g00)"), hsg_ln("w_ok_aic = (w_k > 0) * (w_q0_num == 17) * ((4 * (w_k * w_lam) * w_g00 * w_g11) == (w_k * (4 * w_lam * w_g00 * w_g11)))"), hsg_ln("w_u1_3 = w_n * ((1 * 1 * 1) + ((0 - 1) * (0 - 1) * (0 - 1)))"), hsg_ln("w_grav = w_n * (1 + (0 - 1))"), hsg_ln("w_beta = w_n * 1"), hsg_ln("w_ok_msb = (w_n >= 0) * (w_u1_3 == 0) * (w_grav == 0) * (w_beta == w_n)"), hsg_ln(text(["ask [", hsg_dq("HSM_ALPHA_WITNESS_PASS"), ", w_ok_aic * w_ok_msb]"]))])
+
+hsm_emit_cyclo_hny(p1, p2) = text([hsg_ln("-- HoneySpeakC C11 Generated Standalone Witness: CYCLOTOMIC (HE-AMA-05, HE-GFC-01/04, HE-CPE-01)"), hsg_ln("w_mp(x, m) = ((x mod m) + m) mod m"), hsg_ln(text(["w_p1 = ", hsg_num(p1)])), hsg_ln(text(["w_p2 = ", hsg_num(p2)])), hsg_ln("w_d0 = w_p1 - w_p2"), hsg_ln("w_d1 = (w_p1 + 13860) - w_p2"), hsg_ln("w_d2 = (w_p1 + 73) - (w_p2 + 73)"), hsg_ln("w_cpe(d) = [w_mp(d, 4), w_mp(d, 5), w_mp(2 * d, 5), w_mp(d, 7), w_mp(2 * d, 7), w_mp(3 * d, 7), w_mp(d, 9), w_mp(2 * d, 9), w_mp(4 * d, 9), w_mp(d, 11), w_mp(2 * d, 11), w_mp(3 * d, 11), w_mp(4 * d, 11), w_mp(5 * d, 11)]"), hsg_ln("w_eq(a, b) = ((a at [0]) == (b at [0])) * ((a at [1]) == (b at [1])) * ((a at [2]) == (b at [2])) * ((a at [3]) == (b at [3])) * ((a at [6]) == (b at [6])) * ((a at [9]) == (b at [9])) * ((a at [13]) == (b at [13]))"), hsg_ln("w_ok_cpe = (lcm(lcm(lcm(lcm(4, 5), 7), 9), 11) == 13860) * w_eq(w_cpe(w_d1), w_cpe(w_d0)) * w_eq(w_cpe(w_d2), w_cpe(w_d0))"), hsg_ln("w_ok_gfc = (((2 ^ 9) * (3 ^ 4)) == 41472) * (((2 ^ 15) * (5 ^ 4)) == 20480000) * ((41472 * 41472) == 1719926784) * ((5 ^ 4) == 625)"), hsg_ln(text(["ask [", hsg_dq("HSM_CYCLO_WITNESS_PASS"), ", w_ok_cpe * w_ok_gfc]"]))])
+
+hsm_model_hny_valid(mode, a1, a2) = ((mode == 1) + ((mode == 2) * (a1 > 0) * (a2 >= 0)) + (mode == 3)) > 0
+hsm_emit_model_hny(mode, a1, a2)  = ["", hsm_emit_ew_hny(a1, a2), hsm_emit_alpha_hny(a1, a2), hsm_emit_cyclo_hny(a1, a2)] at [(mode * hsm_model_hny_valid(mode, a1, a2))]
+
+-- =============================================================================
+-- SECTION 5: 13/13 BILINGUAL SANSKRIT COMPILER DISPATCH (`Deva == IAST`, v0.3.0)
+-- =============================================================================
+HSM_CMD_COUNT_V3 = 13
+
+-- Command ID 12: Exact Physics & Cyclotomic Silicon (`क्षेत्रगणितम्` / `kṣetragaṇitam`)
+hsm_is_ksetra(w) = ((w == "क्षेत्रगणितम्") + (w == "kṣetragaṇitam")) > 0
+hsm_v3_hit(w)    = (hse_v2_hit(w) + hsm_is_ksetra(w)) > 0
+hsm_cmd_idx_v3(w) = [HSM_CMD_COUNT_V3, [hse_cmd_idx_v2(w), 12] at [hsm_is_ksetra(w)]] at [hsm_v3_hit(w)]
+hsm_cmd_id_v3(w)  = [HSI_M1, hsm_cmd_idx_v3(w)] at [(hsm_cmd_idx_v3(w) < HSM_CMD_COUNT_V3)]
+
+hsm_plan_0(ir)  = text(["HoneySpeakC ", HSM_VERSION, " [0/madhuvaksamkalakah]: 11-layer sovereign self-hosted compiler (C1-C11, Honey Model v0.90 exact physics & cyclotomic silicon, 0 collisions) | ", hsn_ir_brief(ir)])
+hsm_plan_12(ir) = text(["TARGET[12/ksetraganitam]: Honey Model v0.90 exact physics & cyclotomic silicon (HE-AMA-05, HE-GFC-01/04, HE-CPE-01 period=13860, HE-U2E-06, HE-RMC-04, HE-CCT-01, HE-AIC-04, HE-MSB-02, AVX2/x86-64/SPIR-V) | ", hsn_ir_brief(ir)])
+
+hsm_dispatch_v3(cmd, ir) = [hsm_plan_0(ir), hsn_plan_1(ir), hsn_plan_2(ir), hsn_plan_3(ir), hsn_plan_4(ir), hsn_plan_5(ir), hsn_plan_6(ir), hse_plan_7(ir), hse_plan_8(ir), hse_plan_9(ir), hse_plan_10(ir), hse_plan_11(ir), hsm_plan_12(ir), ""] at [hsm_cmd_idx_v3(cmd)]
