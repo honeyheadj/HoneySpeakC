@@ -4,8 +4,8 @@
 # Builds a schema-exact Graphify v1 node-link graph (`graphify-out/graph.json`)
 # unifying:
 #   - AGDEV/honeyspeak   (45 unified libs L1..L12 + 22 examples + CLI scripts, read-only)
-#   - AGDEV/honeyspeakc  (11 pure compiler layers C1..C11 + tests + CLI/MCP)
-#   - AGDEV/HoneySwarm   (11 pure swarm libs #106..#116 + tests + CLI scripts, read-only)
+#   - AGDEV/honeyspeakc  (12 pure compiler layers C1..C12 + tests + CLI/MCP)
+#   - AGDEV/HoneySwarm   (pure swarm libs #106+ + tests + CLI scripts, read-only)
 #
 # Usage: ./build_graphify.sh [OUT_JSON]
 
@@ -59,7 +59,7 @@ if [[ -f "$HS_ROOT/libs.list" ]]; then
   add_entry "$HS_ROOT/honeyspeak_gate.sh" "honeyspeak" "honeyspeak/honeyspeak_gate.sh" "cli" "HS CLI & Gate" 21 "bash"
 fi
 
-# 2. HoneySpeakC (11 self-hosted compiler layers + tests + CLI/MCP)
+# 2. HoneySpeakC (12 self-hosted compiler layers + tests + CLI/MCP)
 if [[ -f "$ROOT/libs.list" ]]; then
   while IFS= read -r ln; do
     ln="${ln%$'\r'}"
@@ -77,33 +77,34 @@ if [[ -f "$ROOT/libs.list" ]]; then
       src/hsc_geometry.hny)      layer="HSC C9 Hexagonal, 31-Plane & M7 Silicon"; comm=38 ;;
       src/hsc_epistemic_abi.hny) layer="HSC C10 Epistemic ABI, RTL Prover & Unifier"; comm=39 ;;
       src/hsc_model_physics.hny) layer="HSC C11 Honey Model v0.90 Physics & Cyclotomic Silicon"; comm=40 ;;
+      src/hsc_scout_silicon.hny) layer="HSC C12 Native Silicon Batch Scout (x86-64/AVX2/SPIR-V)"; comm=41 ;;
     esac
     add_entry "$ROOT/$ln" "honeyspeakc" "honeyspeakc/$ln" "library" "$layer" "$comm" "honey"
   done < "$ROOT/libs.list"
   for tf in "$ROOT"/tests/t[0-9]*.hny; do
     [[ -f "$tf" ]] || continue
     bn="$(basename "$tf")"
-    add_entry "$tf" "honeyspeakc" "honeyspeakc/tests/$bn" "test" "HSC Tests" 41 "honey"
+    add_entry "$tf" "honeyspeakc" "honeyspeakc/tests/$bn" "test" "HSC Tests" 42 "honey"
   done
   for sc in honeyspeakc.sh hsc_gate.sh mcp_server.sh verify_all.sh build_graphify.sh audit_stepping.sh; do
-    add_entry "$ROOT/$sc" "honeyspeakc" "honeyspeakc/$sc" "cli" "HSC CLI & MCP" 42 "bash"
+    add_entry "$ROOT/$sc" "honeyspeakc" "honeyspeakc/$sc" "cli" "HSC CLI & MCP" 43 "bash"
   done
 fi
 
-# 3. HoneySwarm (11 pure swarm layers + tests + CLI) — strictly read-only
+# 3. HoneySwarm (pure swarm layers + tests + CLI) — strictly read-only
 if [[ -d "$HSW_ROOT/src" ]]; then
   for sf in "$HSW_ROOT"/src/hsw_*.hny; do
     [[ -f "$sf" ]] || continue
     bn="$(basename "$sf")"
-    add_entry "$sf" "HoneySwarm" "HoneySwarm/src/$bn" "library" "HoneySwarm Pure Libs" 43 "honey"
+    add_entry "$sf" "HoneySwarm" "HoneySwarm/src/$bn" "library" "HoneySwarm Pure Libs" 44 "honey"
   done
   for tf in "$HSW_ROOT"/tests/t[0-9]*.hny; do
     [[ -f "$tf" ]] || continue
     bn="$(basename "$tf")"
-    add_entry "$tf" "HoneySwarm" "HoneySwarm/tests/$bn" "test" "HoneySwarm Tests" 44 "honey"
+    add_entry "$tf" "HoneySwarm" "HoneySwarm/tests/$bn" "test" "HoneySwarm Tests" 45 "honey"
   done
   for sc in honeyswarm.sh swarm_improve.sh swarm_gate.sh curriculum_ingest.sh lib_manifest.sh lib_lock.sh gpu_talk_worker.sh carry_federate.sh inbox_audit.sh verify_all.sh; do
-    add_entry "$HSW_ROOT/$sc" "HoneySwarm" "HoneySwarm/$sc" "cli" "HoneySwarm CLI & Engine" 45 "bash"
+    add_entry "$HSW_ROOT/$sc" "HoneySwarm" "HoneySwarm/$sc" "cli" "HoneySwarm CLI & Engine" 46 "bash"
   done
 fi
 

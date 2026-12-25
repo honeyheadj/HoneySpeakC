@@ -90,7 +90,7 @@ IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_s
 
 ---
 
-## 3. `v0.2.0`–`v0.3.0` Model-Complete Compiler Layers (`C7`–`C11`)
+## 3. `v0.2.0`–`v0.3.1` Model-Complete Compiler Layers (`C7`–`C12`)
 
 ### Layer C7 — Source → IR Parser, Linearity Classifier & 12-Term Registry (`src/hsc_parser.hny`, `hsp_` / `HSP_`)
 - Parallel stage-$2^8$ byte-plane lexer (`hsp_plane_lex_counts`, `hsp_is_dash_pair` using `along(u, 0)` at once in the slots).
@@ -122,3 +122,9 @@ IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_s
 - **ELECTROWEAK (`HE-U2E-06`, `HE-RMC-04`, `HE-CCT-01`) & ALPHA (`HE-AIC-04`, `HE-MSB-02`):**
   - Exact `U(2) ≅ (SU(2) × U(1))/μ₂` charge relation `2Q = 2T_3 + Y`, `m=1` abelian vs `m=2` non-abelian commutator `[E_12, E_21] = E_11 - E_22`, `Hom_{C_4×C_6}(V_4, V_6) = 0` via `det(g_4 - I_2) = 2 != 0`, linear Maxwell-scale orbit `α_eff^{-1}(k·λ) = k·α_eff^{-1}(λ)`, and `N`-Dirac vectorlike anomaly cancellation (`U(1)^3 = 0`, mixed grav `= 0`, `Σ N_c Q^2 = N`).
   - Live `243 B` bare-metal Linux x86-64 ELF-64 (`hsm_emit_ew_x86_elf`: `n=3 -> 5`, `n=100 -> 102`), 3 standalone Law L1 `.hny` witnesses (`hsm_emit_model_hny`), and `13/13` `Deva == IAST` dispatch (`hsm_dispatch_v3`, adding `क्षेत्रगणितम्` == `kṣetragaṇitam`).
+
+### Layer C12 — Native Silicon Batch Scout Compiler (`src/hsc_scout_silicon.hny`, `hsk_` / `HSK_`)
+- **Zero `until()` Loops (`Nothing stepped.`):** `95` definitions, `total_until=0`, `100 of 100 orders` invariance.
+- **Bare-Metal Linux x86-64 Batch Fermat Base-2 Scout ELF-64 (`hsk_emit_fermat_batch_x86_elf`, `301 B`):** Sweeps `1..256` consecutive odd integers up to `2^{31}-1` using native 64-bit `mul`/`div` modular exponentiation, writes exact `'P'/'C'` stream directly via Linux `sys_write`, and exits with `hits mod 251` (`256` moduli near `10^9` in `0.274 ms`, `~184 ns/modulus`).
+- **256-Bit AVX2 8-Lane Coprime-30 Wheel Sieve ELF-64 (`hsk_emit_wheel_sieve_avx2_elf`, `341 B`):** Executes real `vmovdqu`/`vpbroadcastd`/`vpcmpeqd`/`vpor`/`vmovmskps`/`vzeroupper` returning exact 8-bit survivor mask (`base_odd=101 -> 91`).
+- **Khronos SPIR-V 1.3 Batch Scout GPU Shader (`hsk_emit_scout_spv`, `960 B`, `57` insts, `LocalSize 64 1 1`):** `hsv_verify_spv == 1`, plus `14/14` `hsk_dispatch_v4` (`शिलावेगः` == `śilāvegaḥ`).

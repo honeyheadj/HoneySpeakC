@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v0.3.0 — Sovereign Self-Hosted Compiler CLI
+# HoneySpeakC (`मधुवाक्संकलकः`) v0.3.1 — Sovereign Self-Hosted Compiler CLI
 # Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny`) ONLY.
 # ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JavaScript.
 
@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
 HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
-HSC_VER="v0.3.0"
+HSC_VER="v0.3.1"
 HSC_TMPD=""
 
 cleanup_tmp() {
@@ -27,7 +27,7 @@ make_tmpd() {
 
 usage() {
   cat <<'EOF'
-HoneySpeakC (`मधुवाक्संकलकः`) v0.3.0 — 11-Layer Pure HoneySpeak Self-Hosted Compiler CLI
+HoneySpeakC (`मधुवाक्संकलकः`) v0.3.1 — 12-Layer Pure HoneySpeak Self-Hosted Compiler CLI
 Usage:
   honeyspeakc.sh version
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
@@ -46,6 +46,7 @@ Usage:
   honeyspeakc.sh judge-elf --m1 M1 --r1 R1 --m2 M2 --r2 R2 --q Q -o <out.elf>
   honeyspeakc.sh rtl-equiv [--m M --c0 C0 --cr CR --cl CL --seed S]
   honeyspeakc.sh model-physics --target <hny|cpe-avx2|ew-x86|cpe-spv> [--mode 1..3 --a1 A1 --a2 A2 --p1 P1 --p2 P2 --n N --w W --delta D] [-o out]
+  honeyspeakc.sh scout-silicon --target <fermat-x86|wheel-avx2|scout-spv> [--base N --count C --w W] -o <out>
   honeyspeakc.sh unify-summary
   honeyspeakc.sh unify-shake "<entry_expr>" -o <out.hny> [--verify]
   honeyspeakc.sh dispatch "<sanskrit_term>" [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S --kind K]
@@ -241,7 +242,7 @@ run_treeshake_awk() {
 
 cmd_version() {
   require_hny
-  printf 'HoneySpeakC %s (मधुवाक्संकलकः — 11 pure HoneySpeak layers C1-C11, 0 Rust/C/Python)\n' "$HSC_VER"
+  printf 'HoneySpeakC %s (मधुवाक्संकलकः — 12 pure HoneySpeak layers C1-C12, 0 Rust/C/Python)\n' "$HSC_VER"
   "$HNY" version
 }
 
@@ -552,6 +553,7 @@ cmd_dispatch() {
   require_lib "$ROOT/src/hsc_geometry.hny"
   require_lib "$ROOT/src/hsc_epistemic_abi.hny"
   require_lib "$ROOT/src/hsc_model_physics.hny"
+  require_lib "$ROOT/src/hsc_scout_silicon.hny"
 
   [[ $# -ge 1 ]] || die "usage: honeyspeakc.sh dispatch \"<sanskrit_term>\" [--w W ...]"
   local term="$1"
@@ -582,8 +584,8 @@ cmd_dispatch() {
   local tmpd
   tmpd="$(make_tmpd hsc_disp)"
 
-  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_geometry.hny" "$ROOT/src/hsc_epistemic_abi.hny" "$ROOT/src/hsc_model_physics.hny" > "$tmpd/prog.hny"
-  printf '\nhsc_cli_ir = hsi_ir_make(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)\nask bytes(hsm_dispatch_v3("%s", hsc_cli_ir))\n' \
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_geometry.hny" "$ROOT/src/hsc_epistemic_abi.hny" "$ROOT/src/hsc_model_physics.hny" "$ROOT/src/hsc_scout_silicon.hny" > "$tmpd/prog.hny"
+  printf '\nhsc_cli_ir = hsi_ir_make(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)\nask bytes(hsk_dispatch_v4("%s", hsc_cli_ir))\n' \
     "$(hny_num "$kind")" "$(hny_num "$w")" "$(hny_num "$h")" "$(hny_num "$m")" "$(hny_num "$ticks")" \
     "$(hny_num "$c0")" "$(hny_num "$cr")" "$(hny_num "$cl")" "$(hny_num "$bias")" "$(hny_num "$seed")" "$term" >> "$tmpd/prog.hny"
 
@@ -652,6 +654,59 @@ cmd_model_physics() {
       "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
       ;;
     *) die "model-physics: --target must be hny|cpe-avx2|ew-x86|cpe-spv" ;;
+  esac
+}
+
+cmd_scout_silicon() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_spirv.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_netlist.hny"
+  require_lib "$ROOT/src/hsc_geometry.hny"
+  require_lib "$ROOT/src/hsc_epistemic_abi.hny"
+  require_lib "$ROOT/src/hsc_model_physics.hny"
+  require_lib "$ROOT/src/hsc_scout_silicon.hny"
+
+  local target="fermat-x86" base_odd=101 count=64 w=64 out=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --target) target="$2"; shift 2 ;;
+      --base)   base_odd="$2"; shift 2 ;;
+      --count)  count="$2"; shift 2 ;;
+      --w)      w="$2"; shift 2 ;;
+      -o|--out) out="$2"; shift 2 ;;
+      *) die "scout-silicon: unknown option $1" ;;
+    esac
+  done
+  [[ -n "$out" ]] || die "scout-silicon: -o <out> is required"
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_scout)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_geometry.hny" "$ROOT/src/hsc_epistemic_abi.hny" "$ROOT/src/hsc_model_physics.hny" "$ROOT/src/hsc_scout_silicon.hny" > "$tmpd/prog.hny"
+
+  case "$target" in
+    fermat-x86)
+      printf '\nhsc_sk_bin = hsk_emit_fermat_batch_x86_elf(%s, %s)\nask bytes(hsc_sk_bin at [0], hsc_sk_bin at [1])\n' \
+        "$(hny_num "$base_odd")" "$(hny_num "$count")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      chmod +x "$out"
+      ;;
+    wheel-avx2)
+      printf '\nhsc_sk_bin = hsk_emit_wheel_sieve_avx2_elf(%s)\nask bytes(hsc_sk_bin at [0], hsc_sk_bin at [1])\n' \
+        "$(hny_num "$base_odd")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      chmod +x "$out"
+      ;;
+    scout-spv)
+      printf '\nhsc_sk_bin = hsk_emit_scout_spv(%s, %s)\nask bytes(hsc_sk_bin at [0], hsc_sk_bin at [1])\n' \
+        "$(hny_num "$w")" "$(hny_num "$base_odd")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      ;;
+    *) die "scout-silicon: --target must be fermat-x86|wheel-avx2|scout-spv" ;;
   esac
 }
 
@@ -1015,8 +1070,12 @@ cmd_unify_shake() {
   : > "$bundle"
   local l_base=0 l_hsc=0 ln
 
-  # Load complete closed Layer-1+3 stack (116 unified HoneySpeak+HoneyMind+HoneySwarm libs via lib_manifest.sh)
-  if [[ -f "$HSW_ROOT/state/compiled/swarm116.hny" ]]; then
+  # Load complete closed Layer-1+3 stack (117/116 unified HoneySpeak+HoneyMind+HoneySwarm libs via lib_manifest.sh)
+  if [[ -f "$HSW_ROOT/state/compiled/swarm117.hny" ]]; then
+    cat "$HSW_ROOT/state/compiled/swarm117.hny" >> "$bundle"
+    printf '\n' >> "$bundle"
+    l_base=117
+  elif [[ -f "$HSW_ROOT/state/compiled/swarm116.hny" ]]; then
     cat "$HSW_ROOT/state/compiled/swarm116.hny" >> "$bundle"
     printf '\n' >> "$bundle"
     l_base=116
@@ -1029,7 +1088,7 @@ cmd_unify_shake() {
       fi
     done < "$HS_ROOT/libs.list"
   fi
-  # Load Layer 2: all 11 HoneySpeakC v0.3.0 compiler layers (C1..C11)
+  # Load Layer 2: all 12 HoneySpeakC v0.3.1 compiler layers (C1..C12)
   while IFS= read -r ln; do
     ln="${ln%$'\r'}"
     [[ -z "$ln" || "$ln" == \#* ]] && continue
@@ -1180,6 +1239,7 @@ main() {
     judge-elf)            cmd_judge_elf "$@" ;;
     rtl-equiv)            cmd_rtl_equiv "$@" ;;
     model-physics)        cmd_model_physics "$@" ;;
+    scout-silicon)        cmd_scout_silicon "$@" ;;
     unify-summary)        cmd_unify_summary "$@" ;;
     unify-shake)          cmd_unify_shake "$@" ;;
     dispatch)             cmd_dispatch "$@" ;;

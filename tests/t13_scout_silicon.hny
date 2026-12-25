@@ -1,0 +1,78 @@
+-- TEST 13: C12 NATIVE BARE-METAL SCOUT SILICON COMPILER (`शिलावेगः` / `śilāvegaḥ`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t13_scout_silicon.hny
+-- Gate: ./hsc_gate.sh tests/t13_scout_silicon.hny --libs 11 --extra src/hsc_scout_silicon.hny --orders 12 --assert-pass
+-- ZERO `until` loops (`Nothing stepped.`), zero backslash escapes, strict `t13_` prefix.
+
+-- =============================================================================
+-- 1. PURE-HONEYSPEAK EXACT SCOUT ORACLE (`hsk_pow2_mod`, `hsk_fermat_*`, `hsk_wheel_*`)
+-- =============================================================================
+t13_meta_ok = (HSK_VERSION == "v0.3.1") * (hsk_version == "v0.3.1") * (HSK_CMD_SCOUT_SILICON == 13) * (HSK_CMD_COUNT_V4 == 14) * (HSK_BATCH_MAX == 256) * (length(hsk_summary) > 100)
+
+t13_norm_ok = (hsk_clamp_count(0) == 1) * (hsk_clamp_count(0 - 7) == 1) * (hsk_clamp_count(16) == 16) * (hsk_clamp_count(256) == 256) * (hsk_clamp_count(999) == 256) * (hsk_norm_base(0) == 5) * (hsk_norm_base(4) == 5) * (hsk_norm_base(5) == 5) * (hsk_norm_base(100) == 101) * (hsk_norm_base(101) == 101) * (hsk_norm_base(998244347) == 998244347)
+
+t13_pow_ok = (hsk_pow2_mod(0, 101) == 1) * (hsk_pow2_mod(10, 1000) == 24) * (hsk_pow2_mod(100, 101) == 1) * (hsk_pow2_mod(998244352, 998244353) == 1) * (hsk_pow2_mod(2147483646, 2147483647) == 1) * (hsk_pow2_mod(5, 0) == 0) * (hsk_pow2_mod(5, 1) == 0) * (hsk_pow2_mod(0 - 1, 7) == 0)
+
+t13_ferm_ok = (hsk_fermat_pass(101) == 1) * (hsk_fermat_pass(105) == 0) * (hsk_fermat_pass(341) == 1) * (hsk_fermat_pass(998244353) == 1) * (hsk_fermat_pass(998244347) == 0) * (hsk_fermat_pass(2147483647) == 1) * (hsk_fermat_pass(2) == 0) * (hsk_fermat_pass(1) == 0) * (hsk_fermat_pass(100) == 0)
+
+t13_win_ok = (hsk_fermat_str_16(101) == "PPCPPCPCCCCCCPCP") * (hsk_fermat_count_8(101) == 5) * (hsk_fermat_count_8(117) == 2) * ((hsk_fermat_count_8(101) + hsk_fermat_count_8(117)) == 7) * (hsk_fermat_str_8(998244347) == "CCCPCCCC") * (hsk_fermat_count_8(998244347) == 1)
+
+t13_wh_ref_ok = (hsk_wheel_ref_mask(101) == 91) * (hsk_wheel_ref_mask(998244347) == 203) * (hsk_wheel_ref_mask(5) == 218) * (hsk_wheel_ref_mask(100) == 0)
+
+ask ["T13_SCOUT_ORACLE_PASS", t13_meta_ok * t13_norm_ok * t13_pow_ok * t13_ferm_ok * t13_win_ok * t13_wh_ref_ok]
+
+-- =============================================================================
+-- 2. BARE-METAL LINUX x86-64 BATCH FERMAT BASE-2 SCOUT ELF-64 (301 B) + FAULTS
+-- =============================================================================
+t13_fb_low  = hsk_emit_fermat_batch_x86_elf(101, 16)
+t13_fb_even = hsk_emit_fermat_batch_x86_elf(100, 16)
+t13_fb_998m = hsk_emit_fermat_batch_x86_elf(998244347, 8)
+t13_fb_clmp = hsk_emit_fermat_batch_x86_elf(2, 500)
+t13_fb_refc = hsk_emit_fermat_batch_x86_elf(5, 256)
+t13_fb_minc = hsk_emit_fermat_batch_x86_elf(101, 0)
+t13_fb_one  = hsk_emit_fermat_batch_x86_elf(101, 1)
+
+t13_fb_ok = (HSK_FB_ELF_LEN == 301) * (HSK_FB_CODE_LEN == 181) * hsk_verify_fermat_batch_x86_elf(t13_fb_low) * hsk_verify_fermat_batch_x86_elf(t13_fb_998m) * hsk_verify_fermat_batch_x86_elf(t13_fb_clmp) * (hsi_u64le_at(t13_fb_low, 129) == 101) * (hsi_u64le_at(t13_fb_low, 139) == 16) * (hsi_u64le_at(t13_fb_998m, 129) == 998244347) * (hsi_u64le_at(t13_fb_998m, 139) == 8) * hsi_bin_eq(t13_fb_even, t13_fb_low) * hsi_bin_eq(t13_fb_clmp, t13_fb_refc) * hsi_bin_eq(t13_fb_minc, t13_fb_one) * (hsi_bin_eq(t13_fb_low, t13_fb_998m) == 0)
+
+t13_fb_fault_ok = (hsk_verify_fermat_batch_x86_elf(hss_corrupt_byte(t13_fb_low, 0, 0)) == 0) * (hsk_verify_fermat_batch_x86_elf(hss_corrupt_byte(t13_fb_low, 300, 6)) == 0) * (hsk_verify_fermat_batch_x86_elf(hss_corrupt_byte(t13_fb_low, 120, 0)) == 0) * (hsk_verify_fermat_batch_x86_elf(hss_trunc(t13_fb_low, 150)) == 0)
+
+ask ["T13_FERMAT_BATCH_X86_ELF_PASS", t13_fb_ok * t13_fb_fault_ok]
+
+-- =============================================================================
+-- 3. DIRECT 256-BIT AVX2 SIMD 8-LANE COPRIME-30 WHEEL SIEVE ELF-64 (341 B) + FAULTS
+-- =============================================================================
+t13_wh_101  = hsk_emit_wheel_sieve_avx2_elf(101)
+t13_wh_131  = hsk_emit_wheel_sieve_avx2_elf(131)
+t13_wh_998m = hsk_emit_wheel_sieve_avx2_elf(998244347)
+t13_wh_even = hsk_emit_wheel_sieve_avx2_elf(100)
+
+t13_wh_ok = (HSK_WH_ELF_LEN == 341) * (HSK_WH_CODE_LEN == 157) * (hsi_len(HSK_WH_CODE) == 157) * hsk_verify_wheel_sieve_avx2_elf(t13_wh_101) * hsk_verify_wheel_sieve_avx2_elf(t13_wh_998m) * hsk_verify_wheel_sieve_avx2_elf(t13_wh_even) * hsi_bin_eq(t13_wh_101, t13_wh_131) * (hsi_bin_eq(t13_wh_101, t13_wh_998m) == 0) * (hsi_u32le_at(t13_wh_101, 277) == 11) * (hsi_u32le_at(t13_wh_101, 305) == 25) * (hsi_u32le_at(t13_wh_998m, 277) == 17) * (hsi_u32le_at(t13_wh_998m, 305) == 1)
+
+t13_wh_fault_ok = (hsk_verify_wheel_sieve_avx2_elf(hss_corrupt_byte(t13_wh_101, 0, 0)) == 0) * (hsk_verify_wheel_sieve_avx2_elf(hss_corrupt_byte(t13_wh_101, 128, 0)) == 0) * (hsk_verify_wheel_sieve_avx2_elf(hss_corrupt_byte(t13_wh_101, 262, 0)) == 0) * (hsk_verify_wheel_sieve_avx2_elf(hss_corrupt_byte(t13_wh_101, 276, 6)) == 0) * (hsk_verify_wheel_sieve_avx2_elf(hss_trunc(t13_wh_101, 200)) == 0)
+
+ask ["T13_WHEEL_AVX2_ELF_PASS", t13_wh_ok * t13_wh_fault_ok]
+
+-- =============================================================================
+-- 4. DIRECT SPIR-V 1.3 BATCH SCOUT GPU COMPUTE SHADER (960 B) + PLANTED FAULTS
+-- =============================================================================
+t13_spv_998m = hsk_emit_scout_spv(256, 998244347)
+t13_spv_101  = hsk_emit_scout_spv(64, 101)
+t13_spv_100  = hsk_emit_scout_spv(64, 100)
+
+t13_spv_ok = (hsi_len(t13_spv_998m) == 960) * hsv_verify_spv(t13_spv_998m) * hsv_verify_gate_spv(t13_spv_998m) * hsk_verify_scout_spv(t13_spv_998m, 256, 998244347) * hsk_verify_scout_spv(t13_spv_101, 64, 101) * hsi_bin_eq(t13_spv_100, t13_spv_101) * (hsk_scout_spv_ref_lane(64, 101, 0) == 1) * (hsk_scout_spv_ref_lane(64, 101, 2) == 0) * (hsk_scout_spv_ref_lane(64, 101, 64) == 1) * (hsk_scout_spv_ref_lane(64, 998244347, 3) == 1) * (hsk_scout_spv_ref_lane(64, 998244347, 4) == 0)
+
+t13_spv_fault_ok = (hsi_len(hsk_emit_scout_spv(0, 101)) == 0) * (hsk_verify_scout_spv(t13_spv_998m, 255, 998244347) == 0) * (hsk_verify_scout_spv(t13_spv_998m, 256, 998244349) == 0) * (hsk_verify_scout_spv(hss_corrupt_byte(t13_spv_998m, 0, 0), 256, 998244347) == 0) * (hsk_verify_scout_spv(HSI_EMPTY, 0, 101) == 0)
+
+ask ["T13_SCOUT_SPIRV_PASS", t13_spv_ok * t13_spv_fault_ok]
+
+-- =============================================================================
+-- 5. 14/14 BILINGUAL SANSKRIT DISPATCH (`शिलावेगः` == `śilāvegaḥ`, ID = 13)
+-- =============================================================================
+t13_ir = hsi_ir_stencil(256, 1, 30, 1, 2, 3, 0, 998244347, 1)
+t13_pair_ok(deva, iast, exp_id) = (hsk_cmd_id_v4(deva) == exp_id) * (hsk_cmd_id_v4(iast) == exp_id) * (length(hsk_dispatch_v4(deva, t13_ir)) > 40) * (hsk_dispatch_v4(deva, t13_ir) == hsk_dispatch_v4(iast, t13_ir))
+
+t13_b_0_6  = t13_pair_ok("मधुवाक्संकलकः", "madhuvāksaṃkalakaḥ", 0) * t13_pair_ok("संकलकः", "saṃkalakaḥ", 1) * t13_pair_ok("वृक्षशोधनम्", "vṛkṣaśodhanam", 2) * t13_pair_ok("लङ्घनम्", "laṅghanam", 3) * t13_pair_ok("कणकूटः", "kaṇakūṭaḥ", 4) * t13_pair_ok("शिलायन्त्रम्", "śilāyantram", 5) * t13_pair_ok("परिपथजालम्", "paripathajālam", 6)
+t13_b_7_12 = t13_pair_ok("पदविभागः", "padavibhāgaḥ", 7) * t13_pair_ok("घटिकाचक्रम्", "ghaṭikācakram", 8) * t13_pair_ok("षट्कोणम्", "ṣaṭkoṇam", 9) * t13_pair_ok("प्रमाणपत्रम्", "pramāṇapatram", 10) * t13_pair_ok("एकीकरणम्", "ekīkaraṇam", 11) * t13_pair_ok("क्षेत्रगणितम्", "kṣetragaṇitam", 12)
+t13_b_13   = t13_pair_ok("शिलावेगः", "śilāvegaḥ", 13)
+t13_b_unk  = (hsk_cmd_id_v4("अज्ञातम्") == HSI_M1) * (hsk_dispatch_v4("अज्ञातम्", t13_ir) == "") * (hsk_dispatch_v4("शिलावेगः", t13_ir) != hsk_dispatch_v4("क्षेत्रगणितम्", t13_ir))
+
+ask ["T13_BILINGUAL_14_PASS", t13_b_0_6 * t13_b_7_12 * t13_b_13 * t13_b_unk]

@@ -8,12 +8,12 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HSC_CLI="$ROOT/honeyspeakc.sh"
 HSC_GATE="$ROOT/hsc_gate.sh"
 
-INSTRUCTIONS="HoneySpeakC v0.3.0 (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 11-layer (C1-C11) self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.). Use hsc_treeshake to eliminate multi-MiB source concatenation (>99% reduction, bit-exact), hsc_parse to parse raw HoneySpeak/Sanskrit directly into IR or classify slow stepping, hsc_audit_stepping for C7 stepping audits, hsc_jump to lower IR/CRT/Hex/Steel-Bar/Model v0.90 to standalone .hny, hsc_spirv for direct SPIR-V 1.3 GPU binaries (1D stencil/gate, 2-clock CRT, 2D hex, HE-CPE-01 period-13860), hsc_silicon for native Linux x86-64/AVX2/CRT/PCA31/M5-M7 wheel/6-standing Epistemic Judge/HE-CPE-01/Electroweak+Alpha & RISC-V RVV ELF-64 binaries, hsc_netlist for 1D/2D hex Verilog-2001 systolic RTL + cycle-accurate RTL equivalence proofs, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 13/13 Deva==IAST Sanskrit commands, and hsc_self_host for Stage 1 == Stage 2 SHA-256 verification."
+INSTRUCTIONS="HoneySpeakC v0.3.1 (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 12-layer (C1-C12) self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.). Use hsc_treeshake to eliminate multi-MiB source concatenation (>99% reduction, bit-exact), hsc_parse to parse raw HoneySpeak/Sanskrit directly into IR or classify slow stepping, hsc_audit_stepping for C7 stepping audits, hsc_jump to lower IR/CRT/Hex/Steel-Bar/Model v0.90 to standalone .hny, hsc_spirv for direct SPIR-V 1.3 GPU binaries (1D stencil/gate, 2-clock CRT, 2D hex, HE-CPE-01 period-13860, C12 batch scout), hsc_silicon for native Linux x86-64/AVX2/CRT/PCA31/M5-M7 wheel/6-standing Epistemic Judge/HE-CPE-01/Electroweak+Alpha/C12 Fermat batch & AVX2 wheel-sieve & RISC-V RVV ELF-64 binaries, hsc_netlist for 1D/2D hex Verilog-2001 systolic RTL + cycle-accurate RTL equivalence proofs, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 14/14 Deva==IAST Sanskrit commands, and hsc_self_host for Stage 1 == Stage 2 SHA-256 verification."
 
 TOOLS_JSON='[
   {
     "name": "hsc_dispatch",
-    "description": "Bilingual Sanskrit compiler dispatch (13/13 Deva == IAST: मधुवाक्संकलकः..एकीकरणम् + क्षेत्रगणितम्/kṣetragaṇitam).",
+    "description": "Bilingual Sanskrit compiler dispatch (14/14 Deva == IAST: मधुवाक्संकलकः..क्षेत्रगणितम् + शिलावेगः/śilāvegaḥ).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -75,11 +75,11 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_spirv",
-    "description": "Emit a raw SPIR-V 1.3 GPU compute shader binary (.spv) directly from pure HoneySpeak bytes(n, k): mode=1d (default), crt (2-clock parallel), hex (2D 6-neighbor LocalSize 8x8x1), or cpe (HE-CPE-01 period-13860).",
+    "description": "Emit a raw SPIR-V 1.3 GPU compute shader binary (.spv) directly from pure HoneySpeak bytes(n, k): mode=1d (default), crt (2-clock parallel), hex (2D 6-neighbor LocalSize 8x8x1), cpe (HE-CPE-01 period-13860), or scout (C12 batch odd-candidate coprime-30 scout).",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "mode":  { "type": "string", "enum": ["1d", "crt", "hex", "cpe"] },
+        "mode":  { "type": "string", "enum": ["1d", "crt", "hex", "cpe", "scout"] },
         "w":     { "type": "integer" },
         "h":     { "type": "integer" },
         "m":     { "type": "integer" },
@@ -90,6 +90,7 @@ TOOLS_JSON='[
         "cn":    { "type": "integer" },
         "bias":  { "type": "integer" },
         "delta": { "type": "integer" },
+        "base":  { "type": "integer", "description": "Starting odd candidate for mode=scout." },
         "kind":  { "type": "integer", "description": "1=stencil (default) or 3=zero choice gate (for mode=1d)" },
         "out":   { "type": "string", "description": "Output .spv path." }
       },
@@ -98,17 +99,19 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_silicon",
-    "description": "Emit a native silicon ELF-64 binary directly from pure HoneySpeak bytes(n, k): x86, avx2, riscv, crt-x86, pca31, wheel, judge, cpe-avx2 (HE-CPE-01 period-13860 AVX2), or ew-x86 (HE-RMC-04 + HE-MSB-02).",
+    "description": "Emit a native silicon ELF-64 binary directly from pure HoneySpeak bytes(n, k): x86, avx2, riscv, crt-x86, pca31, wheel, judge, cpe-avx2 (HE-CPE-01 period-13860 AVX2), ew-x86 (HE-RMC-04 + HE-MSB-02), fermat-x86 (C12 batch Fermat base-2 scout), or wheel-avx2 (C12 256-bit AVX2 coprime-30 pre-sieve).",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "target": { "type": "string", "enum": ["x86", "avx2", "riscv", "crt-x86", "pca31", "wheel", "judge", "cpe-avx2", "ew-x86"] },
+        "target": { "type": "string", "enum": ["x86", "avx2", "riscv", "crt-x86", "pca31", "wheel", "judge", "cpe-avx2", "ew-x86", "fermat-x86", "wheel-avx2"] },
         "w":      { "type": "integer" },
         "m":      { "type": "integer" },
         "ticks":  { "type": "integer" },
         "c0":     { "type": "integer" },
         "bias":   { "type": "integer" },
         "seed":   { "type": "integer" },
+        "base":   { "type": "integer", "description": "Starting odd candidate for fermat-x86 / wheel-avx2." },
+        "count":  { "type": "integer", "description": "Odd candidate batch size (1..256) for fermat-x86." },
         "lanes":  { "type": "string", "description": "Comma-separated 8 u32 lanes for avx2." },
         "p1":     { "type": "integer" },
         "p2":     { "type": "integer" },
@@ -376,7 +379,14 @@ run_tool() {
           [[ -n "$w" ]]     && cmd+=(--w "$w")
           [[ -n "$delta" ]] && cmd+=(--delta "$delta")
           ;;
-        *) reply_tool "$id_json" true "hsc_spirv mode must be 1d|crt|hex|cpe"; return ;;
+        scout)
+          local sbase
+          sbase="$(jq -r '.base // empty' <<< "$args_json")"
+          cmd=("$HSC_CLI" scout-silicon --target scout-spv -o "$outp")
+          [[ -n "$w" ]]     && cmd+=(--w "$w")
+          [[ -n "$sbase" ]] && cmd+=(--base "$sbase")
+          ;;
+        *) reply_tool "$id_json" true "hsc_spirv mode must be 1d|crt|hex|cpe|scout"; return ;;
       esac
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       if (( rc == 0 )) && [[ -f "$outp" ]]; then
@@ -473,7 +483,21 @@ run_tool() {
           cmd=("$HSC_CLI" model-physics --target ew-x86 -o "$outp")
           [[ -n "$nd" ]] && cmd+=(--n "$nd")
           ;;
-        *) reply_tool "$id_json" true "hsc_silicon target must be x86|avx2|riscv|crt-x86|pca31|wheel|judge|cpe-avx2|ew-x86"; return ;;
+        fermat-x86)
+          local sbase scnt
+          sbase="$(jq -r '.base // empty' <<< "$args_json")"
+          scnt="$(jq -r '.count // empty' <<< "$args_json")"
+          cmd=("$HSC_CLI" scout-silicon --target fermat-x86 -o "$outp")
+          [[ -n "$sbase" ]] && cmd+=(--base "$sbase")
+          [[ -n "$scnt" ]]  && cmd+=(--count "$scnt")
+          ;;
+        wheel-avx2)
+          local sbase
+          sbase="$(jq -r '.base // empty' <<< "$args_json")"
+          cmd=("$HSC_CLI" scout-silicon --target wheel-avx2 -o "$outp")
+          [[ -n "$sbase" ]] && cmd+=(--base "$sbase")
+          ;;
+        *) reply_tool "$id_json" true "hsc_silicon target must be x86|avx2|riscv|crt-x86|pca31|wheel|judge|cpe-avx2|ew-x86|fermat-x86|wheel-avx2"; return ;;
       esac
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       if (( rc == 0 )) && [[ -f "$outp" ]]; then
@@ -601,7 +625,7 @@ while IFS= read -r line; do
     initialize)
       proto="$(jq -r '.params.protocolVersion // "2024-11-05"' <<< "$line")"
       res="$(jq -cn --arg pv "$proto" --arg ins "$INSTRUCTIONS" \
-        '{protocolVersion:$pv, capabilities:{tools:{}}, serverInfo:{name:"honeyspeakc", version:"0.3.0"}, instructions:$ins}')"
+        '{protocolVersion:$pv, capabilities:{tools:{}}, serverInfo:{name:"honeyspeakc", version:"0.3.1"}, instructions:$ins}')"
       reply_ok "$id_json" "$res"
       ;;
     ping)

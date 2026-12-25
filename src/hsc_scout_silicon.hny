@@ -1,0 +1,189 @@
+-- HONEYSPEAKC LAYER C12: NATIVE BARE-METAL SCOUT SILICON COMPILER (`शिलावेगः` / `śilāvegaḥ`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_scout_silicon.hny
+-- Version: v0.3.1
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO C++, ZERO GCC/LLVM/Assembler, ZERO Python, ZERO JS!)
+-- Emits bare-metal silicon & GPU binaries for HoneySwarm Role-0 scouting directly via C1 byte-stream algebra:
+--   1. Linux x86-64 Batch Fermat Base-2 Scout ELF-64 (301 B: sweeps 1..256 odd moduli, prints 'P'/'C' + LF, exits hits mod 251)
+--   2. Linux x86-64 256-bit AVX2 SIMD 8-Lane Coprime-30 Wheel Pre-Sieve ELF-64 (341 B: vmovdqu/vpbroadcastd/vpcmpeqd/vpor/vmovmskps)
+--   3. Direct Khronos SPIR-V 1.3 Batch Scout GPU Compute Shader (960 B, 57 insts, Bound=43, LocalSize 64x1x1)
+--   4. Exact Pure-HoneySpeak 32-bit Unrolled Fermat Oracle (ZERO `until`!) + 14/14 Bilingual Sanskrit Dispatch (`शिलावेगः` == `śilāvegaḥ`)
+-- ZERO `until` loops anywhere (`Nothing stepped.`), zero `at0` walks, zero backslash escapes, single-line definitions.
+-- Strict symbol prefix: ALL top-level identifiers use `hsk_` or `HSK_`.
+-- Pure library ONLY: zero top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+
+-- =============================================================================
+-- SECTION 1: VERSION, CONSTANTS & PURE-HONEYSPEAK EXACT SCOUT ORACLE (0 `until`)
+-- =============================================================================
+HSK_VERSION           = "v0.3.1"
+hsk_version           = HSK_VERSION
+HSK_CMD_SCOUT_SILICON = 13
+HSK_CMD_COUNT_V4      = 14
+HSK_BATCH_MAX         = 256
+
+-- Safe domain normalizers & guards (eager-eval safe, zero div-by-0)
+hsk_pos1(v)        = [1, v] at [(v > 0)]
+hsk_pos2(v)        = [2, v] at [(v >= 2)]
+hsk_clamp_count(c) = [hsi_min2(c, HSK_BATCH_MAX), 1] at [(c < 1)]
+hsk_norm_base(b)   = [b + (1 - hsi_mod_pos(b, 2)), 5] at [(b < 5)]
+hsk_spv_base(b)    = hsi_mod_pos(b + (1 - hsi_mod_pos(b, 2)), 4294967296)
+
+-- Exact 32-bit unrolled binary modular exponentiation `2^e mod m` (ZERO `until`, covers all e < 2^32!)
+hsk_pm_step(acc, b, e, m) = [[acc, (acc * b) mod m] at [(e mod 2)], (b * b) mod m, e div 2]
+hsk_pm_1(st, m)  = hsk_pm_step(st at [0], st at [1], st at [2], m)
+hsk_pm_2(st, m)  = hsk_pm_1(hsk_pm_1(st, m), m)
+hsk_pm_4(st, m)  = hsk_pm_2(hsk_pm_2(st, m), m)
+hsk_pm_8(st, m)  = hsk_pm_4(hsk_pm_4(st, m), m)
+hsk_pm_16(st, m) = hsk_pm_8(hsk_pm_8(st, m), m)
+hsk_pm_32(st, m) = hsk_pm_16(hsk_pm_16(st, m), m)
+
+hsk_pow2_mod(e, m) = [0, hsk_pm_32([1 mod hsk_pos2(m), 2 mod hsk_pos2(m), e * (e >= 0)], hsk_pos2(m)) at [0]] at [(m >= 2) * (e >= 0)]
+
+-- Exact Pure-HoneySpeak Fermat Base-2 Oracle (`Nothing stepped.`)
+hsk_fermat_pass(m)  = (m >= 3) * (hsi_mod_pos(m, 2) == 1) * (hsk_pow2_mod(m - 1, m) == 1)
+hsk_fermat_char(m)  = ["C", "P"] at [hsk_fermat_pass(m)]
+
+hsk_fermat_count_8_b(b) = hsk_fermat_pass(b) + hsk_fermat_pass(b + 2) + hsk_fermat_pass(b + 4) + hsk_fermat_pass(b + 6) + hsk_fermat_pass(b + 8) + hsk_fermat_pass(b + 10) + hsk_fermat_pass(b + 12) + hsk_fermat_pass(b + 14)
+hsk_fermat_count_8(base_odd) = hsk_fermat_count_8_b(hsk_norm_base(base_odd))
+
+hsk_fermat_str_8_b(b) = text([hsk_fermat_char(b), hsk_fermat_char(b + 2), hsk_fermat_char(b + 4), hsk_fermat_char(b + 6), hsk_fermat_char(b + 8), hsk_fermat_char(b + 10), hsk_fermat_char(b + 12), hsk_fermat_char(b + 14)])
+hsk_fermat_str_8(base_odd)  = hsk_fermat_str_8_b(hsk_norm_base(base_odd))
+hsk_fermat_str_16_b(b)      = text([hsk_fermat_str_8_b(b), hsk_fermat_str_8_b(b + 16)])
+hsk_fermat_str_16(base_odd) = hsk_fermat_str_16_b(hsk_norm_base(base_odd))
+
+-- Exact Coprime-30 Wheel Oracle (`M_3 = 30`, `phi(30) = 8`, `Nothing stepped.`)
+hsk_coprime30(x) = (hsi_mod_pos(x, 2) != 0) * (hsi_mod_pos(x, 3) != 0) * (hsi_mod_pos(x, 5) != 0)
+hsk_wheel_ref_mask(b) = hsk_coprime30(b) + (2 * hsk_coprime30(b + 2)) + (4 * hsk_coprime30(b + 4)) + (8 * hsk_coprime30(b + 6)) + (16 * hsk_coprime30(b + 8)) + (32 * hsk_coprime30(b + 10)) + (64 * hsk_coprime30(b + 12)) + (128 * hsk_coprime30(b + 14))
+
+-- =============================================================================
+-- SECTION 2: BARE-METAL LINUX x86-64 BATCH FERMAT BASE-2 SCOUT ELF-64 (301 B)
+-- =============================================================================
+-- Exact Intel SDM Vol. 2 x86-64 machine-code encoders extending C5 (`hsc_silicon.hny`) & C10 (`hsc_epistemic_abi.hny`)
+hsk_x86_sub_rsp_i32(imm32)    = hsi_cat4(hsi_b1(72), hsi_b1(129), hsi_b1(236), hsi_u32le(imm32))
+hsk_x86_inc_r64(r)            = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(255), hsi_b1(192 + (r mod 8)))
+hsk_x86_dec_r64(r)            = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(255), hsi_b1(200 + (r mod 8)))
+hsk_x86_add_r64_i8(r, imm8)   = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(131), hsi_b1(192 + (r mod 8)), hsi_i8(imm8))
+hsk_x86_cmp_r64_i8(r, imm8)   = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(131), hsi_b1(248 + (r mod 8)), hsi_i8(imm8))
+-- MOV BYTE PTR [rsp + r14*1], imm8: REX.X(0x42) C6 ModRM(0x04=SIB) SIB(0x34=r14*1+rsp) imm8
+hsk_x86_mov_m_rsp_r14_i8(ch)  = hsi_cat5(hsi_b1(66), hsi_b1(198), hsi_b1(4), hsi_b1(52), hsi_b1(ch))
+
+-- Register map: r12=m (odd), r13=remaining, r14=idx, r15=hits, rax=res, rbx=base, rcx=mod, rsi=exp, r8=tmp
+-- Prologue (33 B): sub rsp, 288; mov r12, base_odd; mov r13, count; xor r14d, r14d; xor r15d, r15d
+hsk_fb_init(base_odd, count) = hsi_cat5(hsk_x86_sub_rsp_i32(288), hss_x86_mov_r64_imm64(12, base_odd), hss_x86_mov_r64_imm64(13, count), hss_x86_xor_r32_r32(14), hss_x86_xor_r32_r32(15))
+
+-- Per-candidate init (19 B): rax=1, rbx=2, rcx=r12, rsi=r12-1
+HSK_FB_SETUP = hsi_cat5(hss_x86_mov_r32_imm32(0, 1), hss_x86_mov_r32_imm32(3, 2), hss_x86_mov_r64_r64(1, 12), hss_x86_mov_r64_r64(6, 12), hsk_x86_dec_r64(6))
+
+-- Inner 64-bit binary modular exponentiation `2^(m-1) mod m` (47 B total)
+HSK_FB_MODEXP_MUL   = hsi_cat4(hss_x86_xor_r32_r32(2), hss_x86_mul_r64(3), hss_x86_div_r64(1), hss_x86_mov_r64_r64(0, 2))
+HSK_FB_MODEXP_SQR   = hsi_cat8(hss_x86_mov_r64_r64(8, 0), hss_x86_mov_r64_r64(0, 3), hss_x86_xor_r32_r32(2), hss_x86_mul_r64(3), hss_x86_div_r64(1), hss_x86_mov_r64_r64(3, 2), hss_x86_mov_r64_r64(0, 8), hss_x86_shr_r64_1(6))
+HSK_FB_MODEXP_INNER = hsi_cat4(hss_x86_test_r8hi_i8(6, 1), hss_x86_jz_rel8(hsi_len(HSK_FB_MODEXP_MUL)), HSK_FB_MODEXP_MUL, HSK_FB_MODEXP_SQR)
+HSK_FB_MODEXP_LOOP  = hsi_cat4(hss_x86_test_r64_r64(6), hss_x86_jz_rel8(hsi_len(HSK_FB_MODEXP_INNER) + 2), HSK_FB_MODEXP_INNER, hss_x86_jmp_rel8(0 - (7 + hsi_len(HSK_FB_MODEXP_INNER))))
+
+-- Classify rax == 1 -> 'P' (0x50=80) & inc r15 else 'C' (0x43=67) (21 B)
+HSK_FB_BRANCH_C = hsk_x86_mov_m_rsp_r14_i8(67)
+HSK_FB_BRANCH_P = hsi_cat3(hsk_x86_mov_m_rsp_r14_i8(80), hsk_x86_inc_r64(15), hss_x86_jmp_rel8(hsi_len(HSK_FB_BRANCH_C)))
+HSK_FB_CHECK    = hsi_cat4(hsk_x86_cmp_r64_i8(0, 1), hse_x86_jnz_rel8(hsi_len(HSK_FB_BRANCH_P)), HSK_FB_BRANCH_P, HSK_FB_BRANCH_C)
+
+-- Outer loop advance (10 B) & back-edge (2 B) -> 99 B total outer loop
+HSK_FB_ADV        = hsi_cat3(hsk_x86_inc_r64(14), hsk_x86_add_r64_i8(12, 2), hsk_x86_dec_r64(13))
+HSK_FB_OUTER_BODY = hsi_cat4(HSK_FB_SETUP, HSK_FB_MODEXP_LOOP, HSK_FB_CHECK, HSK_FB_ADV)
+HSK_FB_OUTER_LOOP = hsi_cat(HSK_FB_OUTER_BODY, hse_x86_jnz_rel8(0 - (hsi_len(HSK_FB_OUTER_BODY) + 2)))
+
+-- Epilogue (49 B): append LF (0x0a), SYS_write(1, rsp, r14), exit(r15 mod 251)
+HSK_FB_WRITE = hsi_cat7(hsk_x86_mov_m_rsp_r14_i8(10), hsk_x86_inc_r64(14), hss_x86_mov_r32_imm32(0, 1), hss_x86_mov_r32_imm32(7, 1), hss_x86_mov_r64_r64(6, 4), hss_x86_mov_r64_r64(2, 14), HSS_X86_SYSCALL)
+HSK_FB_EXIT  = hsi_cat7(hss_x86_mov_r64_r64(0, 15), hss_x86_xor_r32_r32(2), hss_x86_mov_r32_imm32(1, 251), hss_x86_div_r64(1), hss_x86_mov_r64_r64(7, 2), hss_x86_mov_r32_imm32(0, 60), HSS_X86_SYSCALL)
+HSK_FB_TAIL  = hsi_cat3(HSK_FB_OUTER_LOOP, HSK_FB_WRITE, HSK_FB_EXIT)
+
+HSK_FB_CODE_LEN = 33 + hsi_len(HSK_FB_TAIL)
+HSK_FB_ELF_LEN  = HSS_HDR_LEN + HSK_FB_CODE_LEN
+
+-- Public Bare-Metal Batch Fermat Base-2 ELF-64 Emitter & Verifier (301 bytes)
+hsk_emit_fermat_batch_x86_elf(base_odd, count) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat(hsk_fb_init(hsk_norm_base(base_odd), hsk_clamp_count(count)), HSK_FB_TAIL))
+
+hsk_verify_fermat_batch_x86_elf(b) = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) == HSK_FB_ELF_LEN) * (hsi_byte_at(b, HSS_HDR_LEN) == 72) * (hsi_byte_at(b, HSS_HDR_LEN + 1) == 129) * (hsi_byte_at(b, HSS_HDR_LEN + 2) == 236) * (hsi_u32le_at(b, HSS_HDR_LEN + 3) == 288) * (hsi_byte_at(b, HSS_HDR_LEN + 7) == 73) * (hsi_byte_at(b, HSS_HDR_LEN + 8) == 188) * (hsi_byte_at(b, HSK_FB_ELF_LEN - 2) == 15) * (hsi_byte_at(b, HSK_FB_ELF_LEN - 1) == 5)
+
+-- =============================================================================
+-- SECTION 3: DIRECT 256-BIT AVX2 SIMD 8-LANE COPRIME-30 WHEEL SIEVE ELF-64 (341 B)
+-- =============================================================================
+-- Exact Intel SDM Vol. 2 VEX-encoded 256-bit AVX2 instructions (`Nothing stepped.`)
+-- VPBROADCASTD ymm1, DWORD PTR [rip + disp32]: VEX.256.66.0F38.W0 58 /r -> c4 e2 7d 58 0d <disp32> (9 B)
+hsk_avx2_vpbroadcastd_y1_rip(disp) = hsi_cat6(hsi_b1(196), hsi_b1(226), hsi_b1(125), hsi_b1(88), hsi_b1(13), hsi_i32le(disp))
+-- VPCMPEQD ymm_dst, ymm0, ymm1: VEX.256.66.0F.WIG 76 /r -> c5 fd 76 (0xc1 + 8*dst) (4 B)
+HSK_AVX2_VPCMPEQD_201 = hsi_cat4(hsi_b1(197), hsi_b1(253), hsi_b1(118), hsi_b1(209))
+HSK_AVX2_VPCMPEQD_101 = hsi_cat4(hsi_b1(197), hsi_b1(253), hsi_b1(118), hsi_b1(201))
+-- VPOR ymm2, ymm2, ymm1: VEX.256.66.0F.WIG EB /r -> c5 ed eb d1 (4 B)
+HSK_AVX2_VPOR_221     = hsi_cat4(hsi_b1(197), hsi_b1(237), hsi_b1(235), hsi_b1(209))
+-- VMOVMSKPS eax, ymm2: VEX.256.0F.WIG 50 /r -> c5 fc 50 c2 (4 B)
+HSK_AVX2_VMOVMSKPS_02 = hsi_cat4(hsi_b1(197), hsi_b1(252), hsi_b1(80), hsi_b1(194))
+
+-- Code layout (157 B total): vmovdqu(8) + round0(13) + 7*roundk(119) + epilogue(17)
+HSK_WH_CODE_LEN = 157
+hsk_wh_round(k) = hsi_cat3(hsk_avx2_vpbroadcastd_y1_rip((HSK_WH_CODE_LEN + 19) - (13 * k)), HSK_AVX2_VPCMPEQD_101, HSK_AVX2_VPOR_221)
+HSK_WH_ROUND0   = hsi_cat(hsk_avx2_vpbroadcastd_y1_rip(HSK_WH_CODE_LEN + 15), HSK_AVX2_VPCMPEQD_201)
+HSK_WH_ROUNDS17 = hsi_cat7(hsk_wh_round(1), hsk_wh_round(2), hsk_wh_round(3), hsk_wh_round(4), hsk_wh_round(5), hsk_wh_round(6), hsk_wh_round(7))
+HSK_WH_EPI      = hsi_cat5(HSK_AVX2_VMOVMSKPS_02, HSS_AVX2_VZEROUPPER, hss_x86_mov_r64_r64(7, 0), hss_x86_mov_r32_imm32(0, 60), HSS_X86_SYSCALL)
+HSK_WH_CODE     = hsi_cat4(hss_avx2_vmovdqu_rip(0, HSK_WH_CODE_LEN - 8), HSK_WH_ROUND0, HSK_WH_ROUNDS17, HSK_WH_EPI)
+
+-- 64 B SIMD data: 8 lane residues (base_odd + 2*i) mod 30 + the 8 coprime spokes of M_3 = 30
+HSK_WH_COPRIME_VEC = hss_avx2_vec8(1, 7, 11, 13, 17, 19, 23, 29)
+hsk_wh_res_vec(b)  = hss_avx2_vec8(hsi_mod_pos(b, 30), hsi_mod_pos(b + 2, 30), hsi_mod_pos(b + 4, 30), hsi_mod_pos(b + 6, 30), hsi_mod_pos(b + 8, 30), hsi_mod_pos(b + 10, 30), hsi_mod_pos(b + 12, 30), hsi_mod_pos(b + 14, 30))
+
+HSK_WH_ELF_LEN = HSS_HDR_LEN + HSK_WH_CODE_LEN + 64
+
+-- Public 256-bit AVX2 SIMD Coprime-30 Wheel Pre-Sieve ELF-64 Emitter & Verifier (341 bytes)
+hsk_emit_wheel_sieve_avx2_elf(base_odd) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat3(HSK_WH_CODE, hsk_wh_res_vec(base_odd), HSK_WH_COPRIME_VEC))
+
+hsk_verify_wheel_sieve_avx2_elf(b) = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) == HSK_WH_ELF_LEN) * (hsi_byte_at(b, 120) == 197) * (hsi_byte_at(b, 121) == 254) * (hsi_byte_at(b, 122) == 111) * (hsi_byte_at(b, 128) == 196) * (hsi_byte_at(b, 129) == 226) * (hsi_byte_at(b, 130) == 125) * (hsi_byte_at(b, 131) == 88) * (hsi_byte_at(b, 137) == 197) * (hsi_byte_at(b, 138) == 253) * (hsi_byte_at(b, 139) == 118) * (hsi_byte_at(b, 154) == 197) * (hsi_byte_at(b, 155) == 237) * (hsi_byte_at(b, 156) == 235) * (hsi_byte_at(b, 260) == 197) * (hsi_byte_at(b, 261) == 252) * (hsi_byte_at(b, 262) == 80) * (hsi_byte_at(b, 264) == 197) * (hsi_byte_at(b, 265) == 248) * (hsi_byte_at(b, 266) == 119) * (hsi_byte_at(b, 275) == 15) * (hsi_byte_at(b, 276) == 5) * (hsi_u32le_at(b, 309) == 1) * (hsi_u32le_at(b, 337) == 29)
+
+-- =============================================================================
+-- SECTION 4: DIRECT SPIR-V 1.3 BATCH SCOUT GPU COMPUTE SHADER (960 B, 57 INSTS)
+-- =============================================================================
+-- Parallel odd-candidate coprime-30 residue scout: cand = base_odd + 2 * (gid % w);
+-- evaluates (cand%2 != 0) * (cand%3 != 0) * (cand%5 != 0) branchlessly via OpUMod+OpIEqual+OpSelect+OpIMul!
+-- 100% compliant with `hsv_verify_spv` AND `hsv_verify_gate_spv` (LocalSize 64x1x1, Bound=43, 57 insts, 960 B).
+HSK_SPV_BOUND  = 43
+HSK_SPV_NWORDS = 240
+HSK_SPV_NBYTES = 960
+HSK_SPV_NINSTS = 57
+HSK_ID_C_5     = 23
+
+-- 8 constants (32 words): C_0=0, C_1=1, C_W=w, C_C0=2, C_CR=3, C_BIAS=base_odd, C_M=30, C_5=5
+hsk_spv_sec_consts(w, b) = hsi_cat8(hsv_const_u32(HSV_ID_C_0, 0), hsv_const_u32(HSV_ID_C_1, 1), hsv_const_u32(HSV_ID_C_W, w), hsv_const_u32(HSV_ID_C_C0, 2), hsv_const_u32(HSV_ID_C_CR, 3), hsv_const_u32(HSV_ID_C_BIAS, b), hsv_const_u32(HSV_ID_C_M, 30), hsv_const_u32(HSK_ID_C_5, 5))
+
+-- SPIR-V 1.3 `%main` body (23 instructions, 105 words; avoids ID 37 = HSV_ID_T_BOOL)
+hsk_spv_alu(opc, rid, a, b) = hsi_w5(hsv_op(5, opc), HSV_ID_T_U32, rid, a, b)
+hsk_spv_eq0(rid, a)         = hsi_w5(hsv_op(5, HSV_OP_IEQUAL), HSV_ID_T_BOOL, rid, a, HSV_ID_C_0)
+hsk_spv_nz(rid, cond)       = hsi_w6(hsv_op(6, HSV_OP_SELECT), HSV_ID_T_U32, rid, cond, HSV_ID_C_0, HSV_ID_C_1)
+
+HSK_SPV_FN_A = hsi_cat8(hsv_fn_01, hsv_fn_02, hsi_w5(hsv_op(5, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_IN_U32, 24, HSV_ID_GL_GID, HSV_ID_C_0), hsi_w4(hsv_op(4, HSV_OP_LOAD), HSV_ID_T_U32, 25, 24), hsk_spv_alu(HSV_OP_UMOD, 26, 25, HSV_ID_C_W), hsk_spv_alu(HSV_OP_IMUL, 27, HSV_ID_C_C0, 26), hsk_spv_alu(HSV_OP_IADD, 28, HSV_ID_C_BIAS, 27), hsk_spv_alu(HSV_OP_UMOD, 29, 28, HSV_ID_C_M))
+
+HSK_SPV_FN_B = hsi_cat8(hsk_spv_alu(HSV_OP_UMOD, 30, 29, HSV_ID_C_C0), hsk_spv_alu(HSV_OP_UMOD, 31, 29, HSV_ID_C_CR), hsk_spv_alu(HSV_OP_UMOD, 32, 29, HSK_ID_C_5), hsk_spv_eq0(33, 30), hsk_spv_nz(34, 33), hsk_spv_eq0(35, 31), hsk_spv_nz(36, 35), hsk_spv_eq0(38, 32))
+
+HSK_SPV_FN_C = hsi_cat7(hsk_spv_nz(39, 38), hsk_spv_alu(HSV_OP_IMUL, 40, 34, 36), hsk_spv_alu(HSV_OP_IMUL, 41, 40, 39), hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_SB_U32, 42, HSV_ID_V_OUT, HSV_ID_C_0, 26), hsi_w3(hsv_op(3, HSV_OP_STORE), 42, 41), hsv_fn_ret, hsv_fn_end)
+
+HSK_SPV_FN_SCOUT = hsi_cat3(HSK_SPV_FN_A, HSK_SPV_FN_B, HSK_SPV_FN_C)
+
+-- Public SPIR-V 1.3 Batch Scout Compute Shader Emitter, Verifier & Exact Lane Oracle (`Nothing stepped.`)
+hsk_emit_scout_spv_s(w, b) = hsi_cat7(hsv_header(HSK_SPV_BOUND), hsv_sec_prologue, hsv_sec_annot, hsv_sec_types_gate, hsk_spv_sec_consts(w, b), hsv_sec_globals, HSK_SPV_FN_SCOUT)
+hsk_emit_scout_spv(w, base_odd) = [HSI_EMPTY, hsk_emit_scout_spv_s(hsk_pos1(w), hsk_spv_base(base_odd))] at [(w >= 1)]
+
+hsk_verify_scout_spv_c(spv, w, b, cs) = ((cs at [0]) == hsi_mod_pos(w, 4294967296)) * ((cs at [1]) == 2) * ((cs at [2]) == 3) * ((cs at [3]) == hsk_spv_base(b)) * ((cs at [4]) == 30)
+hsk_verify_scout_spv(spv, w, base_odd) = (w >= 1) * (hsi_len(spv) == HSK_SPV_NBYTES) * hsv_verify_spv(spv) * hsv_verify_gate_spv(spv) * (hsv_spv_bound(spv) == HSK_SPV_BOUND) * (hsv_spv_inst_count(spv) == HSK_SPV_NINSTS) * hsk_verify_scout_spv_c(spv, w, base_odd, hsv_spv_consts(spv))
+hsk_scout_spv_ref_lane(w, base_odd, gid) = (w >= 1) * hsk_coprime30(hsk_spv_base(base_odd) + (2 * hsi_mod_pos(gid, hsk_pos1(w))))
+
+-- =============================================================================
+-- SECTION 5: 14/14 BILINGUAL SANSKRIT COMPILER DISPATCH (`शिलावेगः` == `śilāvegaḥ`)
+-- =============================================================================
+-- Verified `nsa_sounds("शिलावेगः") == nsa_sounds("śilāvegaḥ")` (`1682281695945986945120`, decided 1).
+hsk_is_silavega(w) = ((w == "शिलावेगः") + (w == "śilāvegaḥ")) > 0
+hsk_v4_hit(w)      = (hsm_v3_hit(w) + hsk_is_silavega(w)) > 0
+hsk_cmd_idx_v4(w)  = [HSK_CMD_COUNT_V4, [hsm_cmd_idx_v3(w), HSK_CMD_SCOUT_SILICON] at [hsk_is_silavega(w)]] at [hsk_v4_hit(w)]
+hsk_cmd_id_v4(term) = [HSI_M1, hsk_cmd_idx_v4(term)] at [(hsk_cmd_idx_v4(term) < HSK_CMD_COUNT_V4)]
+
+hsk_plan_0(ir)  = text(["HoneySpeakC ", HSK_VERSION, " [0/madhuvaksamkalakah]: 12-layer sovereign self-hosted compiler (C1-C12, bare-metal x86-64 Fermat batch scout, AVX2 coprime-30 wheel sieve & SPIR-V 1.3 GPU scout, 0 collisions) | ", hsn_ir_brief(ir)])
+hsk_plan_13(ir) = text(["TARGET[13/silavegah]: native bare-metal scout silicon (x86-64 batch Fermat base-2 ELF-64 301B, AVX2 8-lane coprime-30 wheel sieve ELF-64 341B, SPIR-V 1.3 GPU batch scout 960B, 0 until) | ", hsn_ir_brief(ir)])
+
+hsk_dispatch_v4(term, ir) = [hsk_plan_0(ir), hsn_plan_1(ir), hsn_plan_2(ir), hsn_plan_3(ir), hsn_plan_4(ir), hsn_plan_5(ir), hsn_plan_6(ir), hse_plan_7(ir), hse_plan_8(ir), hse_plan_9(ir), hse_plan_10(ir), hse_plan_11(ir), hsm_plan_12(ir), hsk_plan_13(ir), ""] at [hsk_cmd_idx_v4(term)]
+
+hsk_summary = text(["{", hsn_kv_str("layer", "C12"), ",", hsn_kv_str("version", HSK_VERSION), ",", hsn_kv_str("cmd", "silavegah"), ",", hsn_kv_num("cmd_id", HSK_CMD_SCOUT_SILICON), ",", hsn_kv_num("commands", HSK_CMD_COUNT_V4), ",", hsn_kv_num("fermat_elf_bytes", HSK_FB_ELF_LEN), ",", hsn_kv_num("wheel_avx2_elf_bytes", HSK_WH_ELF_LEN), ",", hsn_kv_num("scout_spv_bytes", HSK_SPV_NBYTES), ",", hsn_kv_num("until_loops", 0), "}", HSI_NL])
