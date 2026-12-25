@@ -26,8 +26,8 @@ fi
 echo "[OK] Zero Rust / C / C++ / Python / JS / TS files anywhere in honeyspeakc"
 
 # 2. Bash syntax check
-bash -n "$ROOT/hsc_gate.sh" "$ROOT/honeyspeakc.sh" "$ROOT/verify_all.sh"
-echo "[OK] Pure Bash scripts syntax-checked"
+bash -n "$ROOT/hsc_gate.sh" "$ROOT/honeyspeakc.sh" "$ROOT/mcp_server.sh" "$ROOT/verify_all.sh"
+echo "[OK] Pure Bash scripts syntax-checked (including native mcp_server.sh)"
 
 # 3. Pure-library, zero-at0, zero-backslash-escape & zero-collision check across C1..C6 (+ 45 HoneySpeak v1.6.0 libs!)
 HSC_LIBS=()
@@ -179,6 +179,26 @@ if [[ -f "$SWARM_116" ]]; then
   echo "$TS_OUT"
   grep -q 'TREESHAKE_OK:' <<< "$TS_OUT"
   grep -q 'bit_exact=1' <<< "$TS_OUT"
+fi
+
+# 7j. Native Zero-Python/Zero-Rust/Zero-Node MCP Stdio Server (`mcp_server.sh`) Smoke Test
+if command -v jq >/dev/null 2>&1; then
+  MCP_REQ=$(printf '%s\n' \
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}' \
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"hsc_dispatch","arguments":{"term":"मधुवाक्संकलकः"}}}' \
+    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"hsc_dispatch","arguments":{"term":"madhuvāksaṃkalakaḥ"}}}' \
+    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_spirv\",\"arguments\":{\"w\":256,\"m\":997,\"c0\":3,\"cr\":5,\"bias\":7,\"out\":\"$_VT/mcp_k.spv\"}}}")
+  MCP_OUT=$(printf '%s\n' "$MCP_REQ" | "$ROOT/mcp_server.sh")
+  [[ $(printf '%s\n' "$MCP_OUT" | wc -l) -eq 5 ]] || { echo "FAIL: unexpected MCP reply count"; printf '%s\n' "$MCP_OUT"; exit 1; }
+  printf '%s\n' "$MCP_OUT" | sed -n '1p' | jq -e '.result.serverInfo.name == "honeyspeakc"' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '2p' | jq -e '(.result.tools | length) == 8' >/dev/null
+  M_DEVA=$(printf '%s\n' "$MCP_OUT" | sed -n '3p' | jq -r '.result.content[0].text')
+  M_IAST=$(printf '%s\n' "$MCP_OUT" | sed -n '4p' | jq -r '.result.content[0].text')
+  [[ -n "$M_DEVA" && "$M_DEVA" == "$M_IAST" ]] || { echo "FAIL: MCP Deva != IAST"; exit 1; }
+  printf '%s\n' "$MCP_OUT" | sed -n '5p' | jq -e '.result.content[0].text | contains("bytes=844")' >/dev/null
+  echo "[OK] Native zero-Python/zero-Rust/zero-Node honeyspeakc MCP stdio server verified (8 tools, Deva==IAST, 844 B SPIR-V)"
 fi
 
 echo "================================================================"
