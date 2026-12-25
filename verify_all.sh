@@ -26,8 +26,8 @@ fi
 echo "[OK] Zero Rust / C / C++ / Python / JS / TS files anywhere in honeyspeakc"
 
 # 2. Bash syntax check
-bash -n "$ROOT/hsc_gate.sh" "$ROOT/honeyspeakc.sh" "$ROOT/mcp_server.sh" "$ROOT/verify_all.sh"
-echo "[OK] Pure Bash scripts syntax-checked (including native mcp_server.sh)"
+bash -n "$ROOT/hsc_gate.sh" "$ROOT/honeyspeakc.sh" "$ROOT/mcp_server.sh" "$ROOT/build_graphify.sh" "$ROOT/verify_all.sh"
+echo "[OK] Pure Bash scripts syntax-checked (including native mcp_server.sh & build_graphify.sh)"
 
 # 3. Pure-library, zero-at0, zero-backslash-escape & zero-collision check across C1..C6 (+ 45 HoneySpeak v1.6.0 libs!)
 HSC_LIBS=()
@@ -199,6 +199,15 @@ if command -v jq >/dev/null 2>&1; then
   [[ -n "$M_DEVA" && "$M_DEVA" == "$M_IAST" ]] || { echo "FAIL: MCP Deva != IAST"; exit 1; }
   printf '%s\n' "$MCP_OUT" | sed -n '5p' | jq -e '.result.content[0].text | contains("bytes=844")' >/dev/null
   echo "[OK] Native zero-Python/zero-Rust/zero-Node honeyspeakc MCP stdio server verified (8 tools, Deva==IAST, 844 B SPIR-V)"
+fi
+
+# 7k. Zero-Python Unified HoneySpeak Ecosystem Graphify Builder (`build_graphify.sh`) Verification
+if command -v jq >/dev/null 2>&1; then
+  GF_OUT=$("$ROOT/build_graphify.sh" "$_VT/graph.json")
+  echo "$GF_OUT"
+  grep -q 'GRAPHIFY_BUILT_OK:' <<< "$GF_OUT"
+  jq -e '(.nodes | length) > 8000 and (.links | length) > 20000 and .graph.ecosystem == "honeyspeak+honeyspeakc+honeyswarm"' "$_VT/graph.json" >/dev/null
+  echo "[OK] Unified zero-Python HoneySpeak Graphify graph verified (>8k nodes, >20k edges across honeyspeak+honeyspeakc+HoneySwarm)"
 fi
 
 echo "================================================================"

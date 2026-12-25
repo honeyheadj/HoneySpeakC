@@ -37,6 +37,7 @@ Usage:
   honeyspeakc.sh netlist [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S --kind K] [-o out.v] [--summary]
   honeyspeakc.sh dispatch "<sanskrit_term>" [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S --kind K]
   honeyspeakc.sh self-host
+  honeyspeakc.sh graphify [out_graph.json]
 EOF
 }
 
@@ -660,6 +661,7 @@ main() {
     netlist)              cmd_netlist "$@" ;;
     dispatch)             cmd_dispatch "$@" ;;
     self-host)            cmd_self_host "$@" ;;
+    graphify)             exec "$ROOT/build_graphify.sh" "$@" ;;
     help|-h|--help)       usage ;;
     *)                    die "unknown subcommand: $cmd (try 'help')" ;;
   esac

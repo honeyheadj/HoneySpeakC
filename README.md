@@ -22,6 +22,7 @@ cd /home/kingchipo/AGDEV/honeyspeakc
 
 ./verify_all.sh 12                                      # Full --orders 12 + native CPU/AVX2 + SPIR-V + RISC-V + Verilog + self-host + MCP suite
 ./mcp_server.sh                                         # Native JSON-RPC 2.0 stdio MCP server (8 compiler tools, 0 Python/Rust/Node)
+./honeyspeakc.sh graphify                               # Build unified zero-Python HoneySpeak+HoneySpeakC+HoneySwarm Graphify graph
 ./honeyspeakc.sh self-host                              # Stage 0 -> Stage 1 == Stage 2 bit-exact SHA-256 self-hosting fixed point
 ./honeyspeakc.sh dispatch "मधुवाक्संकलकः"                # Bilingual Sanskrit dispatch (7/7 Deva == IAST)
 ./honeyspeakc.sh treeshake /home/kingchipo/AGDEV/HoneySwarm/state/compiled/swarm116.hny 'todeva(jn(fromany("इति"), fromany("अपि"), 1))' -o /tmp/sandhi.hny --verify

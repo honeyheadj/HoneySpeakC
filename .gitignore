@@ -1,5 +1,6 @@
 _to_delete/
 out/
+graphify-out/
 *.bin
 *.spv
 *.elf
