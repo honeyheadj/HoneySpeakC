@@ -1,4 +1,4 @@
-# HoneySpeakC (`मधुवाक्संकलकः` / `madhuvāksaṃkalakaḥ`) v0.2.0
+# HoneySpeakC (`मधुवाक्संकलकः` / `madhuvāksaṃkalakaḥ`) v0.2.1
 
 **100% Pure 10-Layer Self-Hosted HoneySpeak Compiler & Three-Layer Nativity Unifier** — parses Devanagari/IAST HoneySpeak source directly into **tree-shaken, jump-and-holding Honey algebra (`Nothing stepped.`)**, **3-prime NTT carry-free CRT clocks (`reach > 5.14×10^{19} > 2^{64}`)**, **2D `hexagonal(2)` 6-neighbor planes**, **raw SPIR-V 1.3 GPU compute binaries (1D stencil, 2-clock CRT, 2D hex `.spv`)**, **11 live bare-metal Linux x86-64 + 256-bit AVX2 SIMD ELF-64 binaries** (`10^{12}`-tick jump, 3-prime CRT jump, 31-plane `HE-PCA-04`, `M_5`/`M_6`/`M_7` wheels, and 6-standing Epistemic Judge), **RISC-V 64GC + RVV 1.0 vector ELF-64 binaries**, and **synthesizable 1D & 2D hexagonal Verilog-2001 systolic RTL with cycle-accurate equivalence proofs** — with **ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JS, and ZERO slow stepping**.
 
@@ -24,8 +24,9 @@ See [ARCHITECTURE.md](file:///home/kingchipo/AGDEV/honeyspeakc/ARCHITECTURE.md) 
 ```bash
 cd /home/kingchipo/AGDEV/honeyspeakc
 
-./verify_all.sh 12                                      # Full --orders 12 + 11 live x86-64/AVX2 ELFs + 3 SPIR-V + RISC-V + Verilog + RTL equiv + self-host + unify-shake + MCP
-./mcp_server.sh                                         # Native JSON-RPC 2.0 stdio MCP server v0.2.0 (9 compiler tools, 0 Python/Rust/Node)
+./verify_all.sh 12                                      # Full --orders 12 + 11 live x86-64/AVX2 ELFs + 3 SPIR-V + RISC-V + Verilog + RTL equiv + self-host + unify-shake + stepping audit + MCP
+./mcp_server.sh                                         # Native JSON-RPC 2.0 stdio MCP server v0.2.1 (10 compiler tools, 0 Python/Rust/Node)
+./honeyspeakc.sh audit-stepping --strict --c7-check     # Zero-slow-stepping linearity audit (0 unlabelled until() in honeyspeakc/src & HoneySwarm/src)
 ./honeyspeakc.sh graphify                               # Rebuild unified zero-Python HoneySpeak+HoneySpeakC+HoneySwarm Graphify graph
 ./honeyspeakc.sh self-host                              # Stage 0 -> Stage 1 == Stage 2 bit-exact SHA-256 self-hosting fixed point (10 layers)
 ./honeyspeakc.sh dispatch "एकीकरणम्"                     # Bilingual Sanskrit dispatch (12/12 Deva == IAST)

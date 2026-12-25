@@ -63,11 +63,13 @@ hsp_sub_lim(src, pat) = ((length(src) - length(pat)) + 1) * (length(pat) > 0) * 
 -- choice hsp_cnt_step: bounded source token scan (collapsed by hny to summed at once)
 hsp_cnt_step(src, pat, mode, lim, i, acc) = [src, pat, mode, lim, i + 1, acc + hsp_match_at(src, pat, mode, i)]
 hsp_cnt_done(src, pat, mode, lim, i, acc) = zero(i - lim)
+-- choice hsp_cnt_lim: bounded source token count scan (collapsed by hny to summed at once)
 hsp_cnt_lim(src, pat, mode, lim) = [0, hsp_match_at(src, pat, mode, 0), until(hsp_cnt_step(src, pat, mode, lim * (lim >= 2), 0, 0), hsp_cnt_done) at 5] at [(lim == 1) + (2 * (lim >= 2))]
 
 -- choice hsp_pos_step: bounded source token index scan (collapsed by hny to summed at once)
 hsp_pos_step(src, pat, mode, lim, i, acc) = [src, pat, mode, lim, i + 1, acc + ((i + 1) * hsp_match_at(src, pat, mode, i))]
 hsp_pos_done(src, pat, mode, lim, i, acc) = zero(i - lim)
+-- choice hsp_pos_sum: bounded source token index scan (collapsed by hny to summed at once)
 hsp_pos_sum(src, pat, mode, lim) = [0, hsp_match_at(src, pat, mode, 0), until(hsp_pos_step(src, pat, mode, lim * (lim >= 2), 0, 0), hsp_pos_done) at 5] at [(lim == 1) + (2 * (lim >= 2))]
 
 -- Unrolled 10-step binary search fallback for duplicate token occurrences (up to 1024 B, 0 ticks when count <= 1)

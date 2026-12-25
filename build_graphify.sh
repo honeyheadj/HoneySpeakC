@@ -84,7 +84,7 @@ if [[ -f "$ROOT/libs.list" ]]; then
     bn="$(basename "$tf")"
     add_entry "$tf" "honeyspeakc" "honeyspeakc/tests/$bn" "test" "HSC Tests" 40 "honey"
   done
-  for sc in honeyspeakc.sh hsc_gate.sh mcp_server.sh verify_all.sh build_graphify.sh; do
+  for sc in honeyspeakc.sh hsc_gate.sh mcp_server.sh verify_all.sh build_graphify.sh audit_stepping.sh; do
     add_entry "$ROOT/$sc" "honeyspeakc" "honeyspeakc/$sc" "cli" "HSC CLI & MCP" 41 "bash"
   done
 fi

@@ -1,0 +1,71 @@
+-- HoneySpeakC Test 11: Zero-Slow-Stepping Linearity Audit, C7 Classifier, C6 hsn_has & 12-Term Bilingual Parity (`t11_stepping_audit.hny`)
+-- Law L1: `./hsc_gate.sh tests/t11_stepping_audit.hny --libs 10 --orders 12 --assert-pass`
+
+supply "HE-JON-01"
+
+t11_ir_eq(a, b) = (length(a) == 10) * (length(b) == 10) * ((a at [0]) == (b at [0])) * ((a at [1]) == (b at [1])) * ((a at [2]) == (b at [2])) * ((a at [3]) == (b at [3])) * ((a at [4]) == (b at [4])) * ((a at [5]) == (b at [5])) * ((a at [6]) == (b at [6])) * ((a at [7]) == (b at [7])) * ((a at [8]) == (b at [8])) * ((a at [9]) == (b at [9]))
+
+-- =============================================================================
+-- 1. C7 `hsp_classify_rule` & `hsp_is_step_clean` ACROSS ALL 5 ROADS + PLANTED FAULTS
+-- =============================================================================
+t11_r0_a = "f(x) = (3 * x + 5) mod 997"
+t11_r0_b = "c(a, b) = (a + b) * (a - b)"
+
+t11_r1_a = "beam(u) = 3 * u + 5 * along(u, 0) -- w=64 m=65537 after 1000000000000 seed=7"
+t11_r1_b = "step_jump = beam(h) after 1000000000000"
+
+t11_r2_a = "dp(u) = zero(u - 45) * zero(along(u, 0) - 45)"
+t11_r2_b = "r = read(holding(square(2), [16, 1], [0..15]), 2, 8)"
+t11_r2_c = "gate_u(u) = (u < 5) * along(u, 0)"
+
+-- Planted unlabelled `until(` faults (MUST classify as Road 3 and `hsp_is_step_clean == 0`!)
+t11_r3_a = "walk(x) = until(step(x), done)"
+t11_r3_b = "bad_scan(s) = until(scan_s(s, 0), scan_d) at 1"
+t11_r3_c = "bad_c(x) = until(f(x), g) -- ordinary note"
+
+-- Properly tagged `until(` steps (both `-- choice` and `-- no jump` -> Road 4, clean == 1)
+t11_r4_a = "walk(x) = until(step(x), done) -- choice step: bounded scan"
+t11_r4_b = "hsn_has(t, p) = (until(hsn_fs_s(t, p, 0, hsn_has_e(t, p), 0), hsn_fs_d) at 4) > 0 -- choice hsn_has: bounded Verilog substring check"
+t11_r4_c = "walk(x) = until(step(x), done) -- no jump step: nonlinear state"
+
+t11_c1_r0 = (HSP_ROAD_PURE_ALGEBRA == 0) * (hsp_classify_rule(t11_r0_a) == 0) * hsp_is_step_clean(t11_r0_a) * (hsp_classify_rule(t11_r0_b) == 0) * hsp_is_step_clean(t11_r0_b)
+t11_c1_r1 = (HSP_ROAD_LINEAR_JUMP == 1) * (hsp_classify_rule(t11_r1_a) == 1) * hsp_is_step_clean(t11_r1_a) * (hsp_classify_rule(t11_r1_b) == 1) * hsp_is_step_clean(t11_r1_b)
+t11_c1_r2 = (HSP_ROAD_HOLDING_CHOICE == 2) * (hsp_classify_rule(t11_r2_a) == 2) * hsp_is_step_clean(t11_r2_a) * (hsp_classify_rule(t11_r2_b) == 2) * hsp_is_step_clean(t11_r2_b) * (hsp_classify_rule(t11_r2_c) == 2) * hsp_is_step_clean(t11_r2_c)
+t11_c1_r3 = (HSP_ROAD_UNLABELLED_STEP == 3) * (hsp_classify_rule(t11_r3_a) == 3) * (1 - hsp_is_step_clean(t11_r3_a)) * (hsp_classify_rule(t11_r3_b) == 3) * (1 - hsp_is_step_clean(t11_r3_b)) * (hsp_classify_rule(t11_r3_c) == 3) * (1 - hsp_is_step_clean(t11_r3_c))
+t11_c1_r4 = (HSP_ROAD_TAGGED_STEP == 4) * (hsp_classify_rule(t11_r4_a) == 4) * hsp_is_step_clean(t11_r4_a) * (hsp_classify_rule(t11_r4_b) == 4) * hsp_is_step_clean(t11_r4_b) * (hsp_classify_rule(t11_r4_c) == 4) * hsp_is_step_clean(t11_r4_c)
+t11_c1_ht = (1 - hsp_has_until(t11_r0_a)) * (1 - hsp_has_until(t11_r1_a)) * hsp_has_until(t11_r3_a) * (1 - hsp_has_step_tag(t11_r3_c)) * hsp_has_step_tag(t11_r4_a) * hsp_has_step_tag(t11_r4_c)
+t11_c1 = t11_c1_r0 * t11_c1_r1 * t11_c1_r2 * t11_c1_r3 * t11_c1_r4 * t11_c1_ht
+
+-- =============================================================================
+-- 2. `hsp_parse_ir` STEPPING GATE: ADMITS LINEAR RULES, REJECTS UNLABELLED `until(`
+-- =============================================================================
+t11_ir_lin  = hsp_parse_ir(t11_r1_a)
+t11_ir_exp  = hsi_ir_stencil(64, 1, 65537, 1000000000000, 3, 5, 0, 0, 7)
+t11_ir_bad1 = hsp_parse_ir("लङ्घनम् w=64 m=997 until(step(x), done)")
+t11_ir_bad2 = hsp_parse_ir("beam(u) = until(s(u), d) -- w=64 m=65537 after 1000")
+t11_ir_bad3 = hsp_parse_ir("laṅghanam w=32 m=97 until(f(x), g)")
+t11_ir_tag  = hsp_parse_ir("लङ्घनम् w=64 m=997 until(step(x), done) -- choice step: bounded")
+
+t11_c2 = hsi_ir_valid(t11_ir_lin) * t11_ir_eq(t11_ir_lin, t11_ir_exp) * (1 - hsi_ir_valid(t11_ir_bad1)) * t11_ir_eq(t11_ir_bad1, HSP_INVALID_IR) * (1 - hsi_ir_valid(t11_ir_bad2)) * t11_ir_eq(t11_ir_bad2, HSP_INVALID_IR) * (1 - hsi_ir_valid(t11_ir_bad3)) * t11_ir_eq(t11_ir_bad3, HSP_INVALID_IR) * hsi_ir_valid(t11_ir_tag) * (hsi_ir_w(t11_ir_tag) == 64) * (hsi_ir_m(t11_ir_tag) == 997)
+
+-- =============================================================================
+-- 3. `hsn_has` POSITIVE & NEGATIVE INTEGRITY AFTER ANNOTATING `src/hsc_netlist.hny`
+-- =============================================================================
+t11_rtl = hsn_emit_verilog(t11_ir_lin)
+t11_c3_pos = hsn_verify_verilog(t11_rtl) * hsn_has(t11_rtl, "module hsc_holding_systolic") * hsn_has(t11_rtl, "place[(i + 1) % W]") * hsn_has(t11_rtl, "endmodule") * hsn_has("abc", "a") * hsn_has("abc", "bc") * hsn_has("abc", "abc")
+t11_c3_neg = (1 - hsn_has(t11_rtl, "global_bus")) * (1 - hsn_has("abc", "abcd")) * (1 - hsn_has("abc", "xyz")) * (1 - hsn_has("", "a")) * (1 - hsn_has("abc", ""))
+t11_c3 = t11_c3_pos * t11_c3_neg
+
+-- =============================================================================
+-- 4. `hse_cmd_id_v2` 12/12 PARITY + `hsp_deva_iast_all_ok == 1`
+-- =============================================================================
+t11_pair_ok(k) = (hse_cmd_id_v2(HSP_ALL_DEVA at [k]) == k) * (hse_cmd_id_v2(HSP_ALL_IAST at [k]) == k) * (hsp_cmd_id(HSP_ALL_DEVA at [k]) == k) * (hsp_cmd_id(HSP_ALL_IAST at [k]) == k)
+t11_c4_12 = (HSE_CMD_COUNT_V2 == 12) * hsp_deva_iast_all_ok * t11_pair_ok(0) * t11_pair_ok(1) * t11_pair_ok(2) * t11_pair_ok(3) * t11_pair_ok(4) * t11_pair_ok(5) * t11_pair_ok(6) * t11_pair_ok(7) * t11_pair_ok(8) * t11_pair_ok(9) * t11_pair_ok(10) * t11_pair_ok(11)
+t11_c4_bad = (hse_cmd_id_v2("unknown") == HSI_M1) * (hse_cmd_id_v2("अज्ञातम्") == HSI_M1) * (hse_cmd_id_v2("") == HSI_M1) * (hsp_cmd_id("unknown") == HSI_M1) * (hsp_cmd_id("अज्ञातम्") == HSI_M1) * (hsp_cmd_id("") == HSI_M1)
+t11_c4 = t11_c4_12 * t11_c4_bad
+
+ask ["T11_C7_FIVE_ROADS_PASS", t11_c1]
+ask ["T11_PARSE_IR_STEP_GATE_PASS", t11_c2]
+ask ["T11_NETLIST_HSN_HAS_PASS", t11_c3]
+ask ["T11_BILINGUAL_12_PARITY_PASS", t11_c4]
+ask ["T11_ALL_PASS", t11_c1 * t11_c2 * t11_c3 * t11_c4]

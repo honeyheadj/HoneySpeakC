@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
 HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
-HSC_VER="v0.2.0"
+HSC_VER="v0.2.1"
 HSC_TMPD=""
 
 cleanup_tmp() {
@@ -49,6 +49,7 @@ Usage:
   honeyspeakc.sh unify-shake "<entry_expr>" -o <out.hny> [--verify]
   honeyspeakc.sh dispatch "<sanskrit_term>" [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S --kind K]
   honeyspeakc.sh self-host
+  honeyspeakc.sh audit-stepping [--strict] [--json] [--c7-check] [--ecosystem] [TARGET...]
   honeyspeakc.sh graphify [out_graph.json]
 EOF
 }
@@ -1114,6 +1115,7 @@ main() {
     unify-shake)          cmd_unify_shake "$@" ;;
     dispatch)             cmd_dispatch "$@" ;;
     self-host)            cmd_self_host "$@" ;;
+    audit-stepping)       exec "$ROOT/audit_stepping.sh" "$@" ;;
     graphify)             exec "$ROOT/build_graphify.sh" "$@" ;;
     help|-h|--help)       usage ;;
     *)                    die "unknown subcommand: $cmd (try 'help')" ;;

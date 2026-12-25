@@ -63,6 +63,7 @@ hsn_emit_gate_summary(ir) = hsn_emit_gate_summary_w(hsi_ir_w(ir), hsi_ir_m(ir))
 hsn_fs_s(t, p, i, e, c) = [t, p, i + 1, e, c + ((t at [i, i + length(p)]) == p)]
 hsn_fs_d(t, p, i, e, c) = zero(i - e)
 hsn_has_e(t, p) = ((length(t) - length(p)) + 1) * (length(p) > 0) * (length(t) >= length(p))
+-- choice hsn_has: bounded Verilog substring check
 hsn_has(t, p) = (until(hsn_fs_s(t, p, 0, hsn_has_e(t, p), 0), hsn_fs_d) at 4) > 0
 
 hsn_verify_verilog_a(rtl) = (length(rtl) > 200) * hsn_has(rtl, "module hsc_holding_systolic") * hsn_has(rtl, "endmodule") * hsn_has(rtl, "always @(posedge clk or posedge rst)")

@@ -170,6 +170,19 @@ TOOLS_JSON='[
       "type": "object",
       "properties": {}
     }
+  },
+  {
+    "name": "hsc_audit_stepping",
+    "description": "Audit .hny libraries for unlabelled until() slow-stepping debt cross-checked by HoneySpeakC Layer C7 (hsp_classify_rule). Supports target path, ecosystem=true (3-layer scan), strict=true, and json=true.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "target":    { "type": "string", "description": "Optional directory or .hny file path (default honeyspeakc/src)." },
+        "ecosystem": { "type": "boolean", "description": "Audit all 3 layers (honeyspeak read-only, honeyspeakc, HoneySwarm)." },
+        "strict":    { "type": "boolean", "description": "Exit non-zero if any unlabelled until() is found." },
+        "json":      { "type": "boolean", "description": "Emit structured JSON report." }
+      }
+    }
   }
 ]'
 
@@ -532,6 +545,24 @@ run_tool() {
       out="$("$HSC_CLI" self-host 2>&1)" || rc=$?
       reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
       ;;
+    hsc_audit_stepping)
+      local target eco strict jout
+      target="$(jq -r '.target // empty' <<< "$args_json")"
+      eco="$(jq -r '.ecosystem // false' <<< "$args_json")"
+      strict="$(jq -r '.strict // false' <<< "$args_json")"
+      jout="$(jq -r '.json // false' <<< "$args_json")"
+      local cmd=("$HSC_CLI" audit-stepping --c7-check)
+      [[ "$strict" == "true" ]] && cmd+=(--strict)
+      [[ "$jout" == "true" ]]   && cmd+=(--json)
+      if [[ "$eco" == "true" ]]; then
+        cmd+=(--ecosystem)
+      elif [[ -n "$target" ]]; then
+        is_safe_path "$target" || { reply_tool "$id_json" true "invalid target path"; return; }
+        cmd+=("$target")
+      fi
+      out="$("${cmd[@]}" 2>&1)" || rc=$?
+      reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
+      ;;
     *)
       reply_tool "$id_json" true "no such tool: $name"
       ;;
@@ -551,7 +582,7 @@ while IFS= read -r line; do
     initialize)
       proto="$(jq -r '.params.protocolVersion // "2024-11-05"' <<< "$line")"
       res="$(jq -cn --arg pv "$proto" --arg ins "$INSTRUCTIONS" \
-        '{protocolVersion:$pv, capabilities:{tools:{}}, serverInfo:{name:"honeyspeakc", version:"0.2.0"}, instructions:$ins}')"
+        '{protocolVersion:$pv, capabilities:{tools:{}}, serverInfo:{name:"honeyspeakc", version:"0.2.1"}, instructions:$ins}')"
       reply_ok "$id_json" "$res"
       ;;
     ping)

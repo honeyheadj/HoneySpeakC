@@ -13,7 +13,7 @@ SWARM_116="$HSW_ROOT/state/compiled/swarm116.hny"
 ORDERS="${1:-12}"
 
 echo "========================================================================"
-echo " HoneySpeakC v0.2.0 Master Verification (orders=$ORDERS, 10 pure layers)"
+echo " HoneySpeakC v0.2.1 Master Verification (orders=$ORDERS, 10 pure layers)"
 echo "========================================================================"
 
 # 1. Zero foreign compiler/runtime source files anywhere in honeyspeakc
@@ -27,8 +27,8 @@ fi
 echo "[OK] Zero Rust / C / C++ / Python / JS / TS files anywhere in honeyspeakc"
 
 # 2. Bash syntax check
-bash -n "$ROOT/hsc_gate.sh" "$ROOT/honeyspeakc.sh" "$ROOT/mcp_server.sh" "$ROOT/build_graphify.sh" "$ROOT/verify_all.sh"
-echo "[OK] Pure Bash scripts syntax-checked (including native mcp_server.sh & build_graphify.sh)"
+bash -n "$ROOT/hsc_gate.sh" "$ROOT/honeyspeakc.sh" "$ROOT/mcp_server.sh" "$ROOT/build_graphify.sh" "$ROOT/audit_stepping.sh" "$ROOT/verify_all.sh"
+echo "[OK] Pure Bash scripts syntax-checked (including mcp_server.sh, build_graphify.sh & audit_stepping.sh)"
 
 # 3. Pure-library, zero-at0 & zero-collision check across C1..C10 + 45 HoneySpeak + 11 HoneySwarm (66 unified native libs!)
 HSC_LIBS=()
@@ -99,11 +99,11 @@ if [[ -f "$SWARM_116" ]]; then
   echo "[OK] 0 symbol collisions across all 126 Unified Ecosystem libs (116 HoneySwarm + 10 HoneySpeakC = $E_UNIQ unique symbols)"
 fi
 
-# 4. Pre-run prediction SHA-256 integrity check (all 10 sheets!)
+# 4. Pre-run prediction SHA-256 integrity check (all 11 sheets!)
 PRED_CNT=$(ls -1 "$ROOT"/tests/*.pred.sha256 | wc -l)
-(( PRED_CNT == 10 )) || { echo "FAIL: expected 10 prediction sheets, found $PRED_CNT"; exit 1; }
+(( PRED_CNT == 11 )) || { echo "FAIL: expected 11 prediction sheets, found $PRED_CNT"; exit 1; }
 ( cd "$ROOT" && sha256sum -c tests/*.pred.sha256 )
-echo "[OK] All 10/10 pre-run prediction SHA-256 sheets verified"
+echo "[OK] All 11/11 pre-run prediction SHA-256 sheets verified"
 
 # 5. Pure-library Law L1 gates (C1..C10 at --orders 12)
 "$ROOT/hsc_gate.sh" "$ROOT/src/hsc_ir.hny"            --standalone --pure-lib --orders "$ORDERS"
@@ -128,6 +128,7 @@ echo "[OK] All 10/10 pre-run prediction SHA-256 sheets verified"
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t08_crt_clocks.hny"       --libs 10 --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t09_geometry_silicon.hny" --libs 10 --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t10_epistemic_unify.hny"  --libs 10 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t11_stepping_audit.hny"   --libs 10 --orders "$ORDERS" --assert-pass
 
 # 7. Real Silicon & End-to-End CLI Pipeline Verification
 _VT="$(mktemp -d "/tmp/hsc_verify_${$}_XXXXXX")"
@@ -165,6 +166,17 @@ if "$ROOT/honeyspeakc.sh" parse "slow(x) = until(step(x), done)" --emit ir >/dev
   exit 1
 fi
 echo "[OK] C7 Source -> IR parser, direct Sanskrit->SPIR-V compilation & unlabelled-until rejection verified"
+
+# 7b2. Ecosystem Zero-Slow-Stepping Linearity Audit (`audit_stepping.sh` + C7 cross-check)
+SA_HSC=$("$ROOT/honeyspeakc.sh" audit-stepping --strict --c7-check "$ROOT/src")
+grep -q 'unlabelled_until=0 c7_verified=1 status=CLEAN' <<< "$SA_HSC"
+if [[ -d "$HSW_ROOT/src" ]]; then
+  SA_HSW=$("$ROOT/honeyspeakc.sh" audit-stepping --strict --c7-check "$HSW_ROOT/src")
+  grep -q 'unlabelled_until=0 c7_verified=1 status=CLEAN' <<< "$SA_HSW"
+  echo "[OK] Stepping audit strict CLEAN across BOTH honeyspeakc/src (0 unlabelled) & HoneySwarm/src (0 unlabelled, C7 verified)"
+else
+  echo "[OK] Stepping audit strict CLEAN across honeyspeakc/src (0 unlabelled, C7 verified)"
+fi
 
 # 7c. Standalone Jump-Only Emitted .hny Programs (C3 Stencil + Affine, C8 3-Prime CRT, C9 2D Hex + Steel-Bar)
 "$ROOT/honeyspeakc.sh" jump --kind 1 --w 64 --h 1 --m 65537 --ticks 1000000000000 --c0 3 --cr 5 --seed 7 -o "$_VT/jmp_stencil.hny"
@@ -292,19 +304,21 @@ if command -v jq >/dev/null 2>&1; then
     '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"hsc_parse","arguments":{"src":"beam(u) = 3 * u + 5 * along(u, 0) -- w=64 m=65537 after 1000 seed=7","emit":"ir"}}}' \
     "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_spirv\",\"arguments\":{\"mode\":\"hex\",\"w\":8,\"h\":8,\"m\":997,\"c0\":3,\"cn\":2,\"out\":\"$_VT/mcp_hex.spv\"}}}" \
     "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_silicon\",\"arguments\":{\"target\":\"judge\",\"m1\":4,\"r1\":1,\"m2\":6,\"r2\":3,\"q\":12,\"out\":\"$_VT/mcp_judge.elf\"}}}" \
-    '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"hsc_netlist","arguments":{"mode":"rtl-equiv","m":997,"c0":3,"cr":5,"cl":2,"seed":11}}}')
+    '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"hsc_netlist","arguments":{"mode":"rtl-equiv","m":997,"c0":3,"cr":5,"cl":2,"seed":11}}}' \
+    '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"hsc_audit_stepping","arguments":{"strict":true}}}')
   MCP_OUT=$(printf '%s\n' "$MCP_REQ" | "$ROOT/mcp_server.sh")
-  [[ $(printf '%s\n' "$MCP_OUT" | wc -l) -eq 8 ]] || { echo "FAIL: unexpected MCP reply count"; printf '%s\n' "$MCP_OUT"; exit 1; }
-  printf '%s\n' "$MCP_OUT" | sed -n '1p' | jq -e '.result.serverInfo.name == "honeyspeakc" and .result.serverInfo.version == "0.2.0"' >/dev/null
-  printf '%s\n' "$MCP_OUT" | sed -n '2p' | jq -e '(.result.tools | length) == 9' >/dev/null
+  [[ $(printf '%s\n' "$MCP_OUT" | wc -l) -eq 9 ]] || { echo "FAIL: unexpected MCP reply count"; printf '%s\n' "$MCP_OUT"; exit 1; }
+  printf '%s\n' "$MCP_OUT" | sed -n '1p' | jq -e '.result.serverInfo.name == "honeyspeakc" and .result.serverInfo.version == "0.2.1"' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '2p' | jq -e '(.result.tools | length) == 10' >/dev/null
   M_DEVA=$(printf '%s\n' "$MCP_OUT" | sed -n '3p' | jq -r '.result.content[0].text')
   M_IAST=$(printf '%s\n' "$MCP_OUT" | sed -n '4p' | jq -r '.result.content[0].text')
-  [[ -n "$M_DEVA" && "$M_DEVA" == "$M_IAST" ]] || { echo "FAIL: MCP v0.2.0 Deva != IAST"; exit 1; }
+  [[ -n "$M_DEVA" && "$M_DEVA" == "$M_IAST" ]] || { echo "FAIL: MCP v0.2.1 Deva != IAST"; exit 1; }
   printf '%s\n' "$MCP_OUT" | sed -n '5p' | jq -e '.result.content[0].text | contains("PARSE_IR:")' >/dev/null
   printf '%s\n' "$MCP_OUT" | sed -n '6p' | jq -e '.result.content[0].text | contains("bytes=1608")' >/dev/null
   printf '%s\n' "$MCP_OUT" | sed -n '7p' | jq -e '.result.content[0].text | contains("bytes=299")' >/dev/null
   printf '%s\n' "$MCP_OUT" | sed -n '8p' | jq -e '.result.content[0].text | contains("equiv=1")' >/dev/null
-  echo "[OK] Native zero-Python/zero-Rust/zero-Node honeyspeakc MCP v0.2.0 verified (9 tools, 12-term Deva==IAST, hsc_parse, 1608 B hex SPIR-V, 299 B Judge ELF, rtl-equiv=1)"
+  printf '%s\n' "$MCP_OUT" | sed -n '9p' | jq -e '.result.content[0].text | contains("status=CLEAN")' >/dev/null
+  echo "[OK] Native zero-Python/zero-Rust/zero-Node honeyspeakc MCP v0.2.1 verified (10 tools, 12-term Deva==IAST, hsc_parse, hsc_audit_stepping, 1608 B hex SPIR-V, 299 B Judge ELF, rtl-equiv=1)"
 fi
 
 # 7k. Zero-Python Unified HoneySpeak Ecosystem Graphify Builder (`build_graphify.sh`) Verification
@@ -317,5 +331,5 @@ if command -v jq >/dev/null 2>&1; then
 fi
 
 echo "========================================================================"
-echo " HONEYSPEAKC v0.2.0 VERIFICATION: ALL CHECKS PASSED (0 FAILURES)"
+echo " HONEYSPEAKC v0.2.1 VERIFICATION: ALL CHECKS PASSED (0 FAILURES)"
 echo "========================================================================"
