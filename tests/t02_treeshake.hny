@@ -1,0 +1,60 @@
+-- HoneySpeakC Test 02: C2 Bilingual Sanskrit Front-End & Z/2 Doubling Tree-Shaker (`t02_treeshake.hny`)
+-- Zero `until` stepping (`Nothing stepped.` / `at once (in the slots)`), `--orders 12 --assert-pass`.
+
+-- 1. Bilingual Sanskrit Compiler Front-End (`Deva == IAST` verified across all 7 terms + planted faults)
+t02_bi_0 = (hst_target_id("मधुवाक्संकलकः") == 0) * (hst_target_id("madhuvāksaṃkalakaḥ") == 0) * (hst_target_name_en(0) == "honeyspeakc")
+t02_bi_1 = (hst_target_id("संकलकः") == 1) * (hst_target_id("saṃkalakaḥ") == 1) * (hst_target_name_en(1) == "master")
+t02_bi_2 = (hst_target_id("वृक्षशोधनम्") == 2) * (hst_target_id("vṛkṣaśodhanam") == 2) * (hst_target_name_en(2) == "treeshake")
+t02_bi_3 = (hst_target_id("लङ्घनम्") == 3) * (hst_target_id("laṅghanam") == 3) * (hst_target_name_en(3) == "jump_lower")
+t02_bi_4 = (hst_target_id("कणकूटः") == 4) * (hst_target_id("kaṇakūṭaḥ") == 4) * (hst_target_name_en(4) == "spirv")
+t02_bi_5 = (hst_target_id("शिलायन्त्रम्") == 5) * (hst_target_id("śilāyantram") == 5) * (hst_target_name_en(5) == "silicon")
+t02_bi_6 = (hst_target_id("परिपथजालम्") == 6) * (hst_target_id("paripathajālam") == 6) * (hst_target_name_en(6) == "netlist")
+t02_bi_fault = (hst_target_id("अज्ञातम्") == (0 - 1)) * (hst_target_id("unknown") == (0 - 1)) * (hst_target_id("") == (0 - 1)) * (hst_target_name_en(0 - 1) == "unknown") * (hst_target_name_en(99) == "unknown")
+t02_c1 = (HST_VERSION == "v0.1.0") * (length(HST_TERMS_DEVA) == 7) * (length(HST_TERMS_IAST) == 7) * hst_bilingual_all_ok * t02_bi_0 * t02_bi_1 * t02_bi_2 * t02_bi_3 * t02_bi_4 * t02_bi_5 * t02_bi_6 * t02_bi_fault
+
+-- 2. Bitmask Algebra & 4-Round Matrix-Squaring Transitive Closure (`hst_reach_16`, `Nothing stepped.`)
+t02_bit_ok = (hst_bor16(43690, 21845) == 65535) * (hst_band16(43690, 21845) == 0) * (hst_bor16(12, 10) == 14) * (hst_band16(12, 10) == 8) * (hst_popcount16(0) == 0) * (hst_popcount16(65535) == 16) * (hst_popcount16(9) == 2) * (hst_popcount16(63) == 6)
+
+-- 16-node chain 0->1->2->...->15 (non-reflexive input tests auto-reflexive closure!)
+t02_chain16 = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 0]
+t02_rch_all  = hst_reach_16(t02_chain16, 1)
+t02_rch_mid  = hst_reach_16(t02_chain16, 256)
+t02_rch_sink = hst_reach_16(t02_chain16, 32768)
+
+-- Planted fault: sever edge 7->8 in the 16-node chain -> node 0 can only reach {0..7} (255)!
+t02_chain_cut = [2, 4, 8, 16, 32, 64, 128, 0, 512, 1024, 2048, 4096, 8192, 16384, 32768, 0]
+t02_rch_cut   = hst_reach_16(t02_chain_cut, 1)
+
+-- Cycle (0->1->2->0) + isolated pair (3->4) + dead nodes (5..15)
+t02_cyc_g = [2, 4, 1, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+t02_cyc_0 = hst_reach_16(t02_cyc_g, 1)
+t02_cyc_3 = hst_reach_16(t02_cyc_g, 8)
+t02_cyc_z = hst_reach_16(t02_cyc_g, 0)
+
+t02_c2 = t02_bit_ok * (t02_rch_all == 65535) * (t02_rch_mid == 65280) * (hst_pruned_count(16, t02_rch_mid) == 8) * (hst_savings_pct(16, t02_rch_mid) == 50) * (t02_rch_sink == 32768) * (hst_pruned_count(16, t02_rch_sink) == 15) * (hst_savings_pct(16, t02_rch_sink) == 93) * (t02_rch_cut == 255) * (t02_cyc_0 == 7) * (t02_cyc_3 == 24) * (t02_cyc_z == 0)
+
+-- 3. Self-Hosting HoneySpeakC 6-Layer Compiler DAG Closure (`HST_SELF_GRAPH`)
+t02_cl_self    = hst_self_closure(HSI_TGT_SELF)
+t02_cl_master  = hst_self_closure(HSI_TGT_MASTER)
+t02_cl_shake   = hst_self_closure(HSI_TGT_SHAKE)
+t02_cl_jump    = hst_self_closure(HSI_TGT_JUMP)
+t02_cl_spirv   = hst_self_closure(HSI_TGT_SPIRV)
+t02_cl_silicon = hst_self_closure(HSI_TGT_SILICON)
+t02_cl_netlist = hst_self_closure(HSI_TGT_NETLIST)
+
+t02_self_num = (t02_cl_self == 63) * (t02_cl_master == 63) * (t02_cl_netlist == 63) * (t02_cl_shake == 3) * (t02_cl_jump == 5) * (t02_cl_spirv == 9) * (t02_cl_silicon == 17)
+t02_self_pct = (hst_popcount16(t02_cl_spirv) == 2) * (hst_pruned_count(6, t02_cl_spirv) == 4) * (hst_savings_pct(6, t02_cl_spirv) == 66) * (hst_savings_pct(6, t02_cl_silicon) == 66) * (hst_savings_pct(6, t02_cl_jump) == 66) * (hst_savings_pct(6, t02_cl_shake) == 66) * (hst_savings_pct(6, t02_cl_netlist) == 0)
+t02_self_bi  = (hst_self_closure_word("कणकूटः") == 9) * (hst_self_closure_word("kaṇakūṭaḥ") == 9) * (hst_self_closure_word("शिलायन्त्रम्") == 17) * (hst_self_closure_word("śilāyantram") == 17) * (hst_self_closure_word("लङ्घनम्") == 5) * (hst_self_closure_word("laṅghanam") == 5) * (hst_self_closure(0 - 1) == 0) * (hst_self_closure_word("bogus") == 0)
+t02_c3 = t02_self_num * t02_self_pct * t02_self_bi
+
+-- 4. Parallel Holding Source Metrics (`hst_plane_stats`, `at once (in the slots)`)
+-- Bytes of: "f(x)=x+1\ng(y)=f(y)\nz=0\n " (24 bytes: 3 newlines=10, 3 '='=61, 3 '('=40)
+t02_src_r = read(holding(square(2), [24, 1], [102, 40, 120, 41, 61, 120, 43, 49, 10, 103, 40, 121, 41, 61, 102, 40, 121, 41, 10, 122, 61, 48, 10, 32]), 2, 8)
+t02_stats = hst_plane_stats(t02_src_r)
+t02_c4 = ((t02_stats at [0]) == 3) * ((t02_stats at [1]) == 3) * ((t02_stats at [2]) == 3)
+
+ask ["T02_BILINGUAL_FRONTEND_PASS", t02_c1]
+ask ["T02_BITMASK_MATRIX_SQUARING_PASS", t02_c2]
+ask ["T02_SELF_HOSTING_CLOSURE_PASS", t02_c3]
+ask ["T02_PARALLEL_PLANE_STATS_PASS", t02_c4]
+ask ["T02_ALL_PASS", t02_c1 * t02_c2 * t02_c3 * t02_c4]

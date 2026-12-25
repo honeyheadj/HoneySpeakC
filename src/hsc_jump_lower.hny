@@ -1,0 +1,100 @@
+-- HONEYSPEAKC LAYER C3: ALGEBRAIC JUMP & HOLDING LOWERING PASS (`लङ्घनम्` / `laṅghanam`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_jump_lower.hny
+-- Version: v0.1.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO Python, ZERO `until` slow stepping!)
+-- Lowers any canonical IR [kind, w, h, m, ticks, c0, cr, cl, bias, seed] into standalone,
+-- executable, ZERO-`until` jump-and-holding Honey V1 `.hny` source text (`O(log T)` / `at once`).
+-- Strict symbol prefix: ALL top-level identifiers use `hsj_` or `HSJ_`.
+-- Depends ONLY on frozen C1 library `src/hsc_ir.hny` (`hsi_` / `HSI_`).
+-- ZERO top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+-- ZERO `at0` walks, ZERO `\` escapes, single-line definitions, positional `L at [i]`.
+
+-- =============================================================================
+-- SECTION 1: VERSION, SAFE FORMATTING & GROUND-TRUTH AFFINE EVALUATOR
+-- =============================================================================
+HSJ_VERSION = "v0.1.0"
+HSJ_DUMMY_IR = [1, 1, 1, 2, 0, 1, 0, 0, 0, 0]
+
+hsj_safe_ir(ir) = [HSJ_DUMMY_IR, ir] at [hsi_ir_valid(ir)]
+hsj_num(n) = [text(n * (n >= 0), 10), text(["(0 - ", text((0 - n) * (n < 0), 10), ")"])] at [(n < 0)]
+hsj_ln(s) = text([s, HSI_NL])
+hsj_dq_str(s) = text([HSI_DQ, s, HSI_DQ])
+hsj_range_lit(n) = [text(["[0..", text((n - 1) * (n > 1), 10), "]"]), "[0]"] at [(n <= 1)]
+hsj_beam_rhs(c0, cr, cl) = [text(["(", hsj_num(c0), " * u) + (", hsj_num(cr), " * along(u, 0))"]), text(["(", hsj_num(c0), " * u) + (", hsj_num(cr), " * along(u, 0)) + (", hsj_num(cl), " * along(u, 2))"])] at [(cl != 0)]
+
+-- Exact O(log T) Ground-Truth Evaluator for Affine IR (`Nothing stepped.`)
+hsj_expected_affine_s(ir) = hsi_affine_jump(hsi_ir_c0(ir), hsi_ir_bias(ir), hsi_ir_seed(ir), hsi_ir_ticks(ir), hsi_ir_m(ir))
+hsj_expected_affine(ir)   = [0, hsj_expected_affine_s(hsj_safe_ir(ir))] at [hsi_ir_valid(ir)]
+
+-- =============================================================================
+-- SECTION 2: KIND 1 — LINEAR-LIGHT STENCIL JUMP EMITTER (`after T` in O(log T))
+-- =============================================================================
+-- Emits standalone `.hny` with prime clock `read(..., m, 1)`, homogeneous linear `hsj_beam(u)`,
+-- full jump `after T` (e.g. T = 10^12), and separate-line alternate-cut `after T1` then `after T2`!
+hsj_stencil_head(w, h, m, seed, c0, cr, cl) = text([hsj_ln("-- HoneySpeakC C3 Generated Linear-Light Stencil Jump Program (kind=1)"), hsj_ln("-- Zero until stepping: O(log T) linear jump + alternate-cut cross-check"), hsj_ln(text(["hsj_idx = holding(square(2), [", hsj_num(w), ", ", hsj_num(h), "], ", hsj_range_lit(w * h), ")"])), hsj_ln(text(["hsj_src(u) = ", hsj_num(seed), " * zero(u)"])), hsj_ln("hsj_s0 = hsj_src(hsj_idx) after 1"), hsj_ln(text(["hsj_p = read(hsj_s0, ", hsj_num(m), ", 1)"])), hsj_ln(text(["hsj_beam(u) = ", hsj_beam_rhs(c0, cr, cl)]))])
+
+hsj_stencil_body(w, m, ticks, t1, t2, xp) = text([hsj_ln(text(["hsj_full = hsj_beam(hsj_p) after ", hsj_num(ticks)])), hsj_ln(text(["hsj_h1 = hsj_beam(hsj_p) after ", hsj_num(t1)])), hsj_ln(text(["hsj_h2 = hsj_beam(hsj_h1) after ", hsj_num(t2)])), hsj_ln(text(["hsj_v_full0 = whole([[", hsj_num(m), ", hsj_full at [0, 0]]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_v_cut0 = whole([[", hsj_num(m), ", hsj_h2 at [0, 0]]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_v_full1 = whole([[", hsj_num(m), ", hsj_full at [", hsj_num(xp), ", 0]]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_v_cut1 = whole([[", hsj_num(m), ", hsj_h2 at [", hsj_num(xp), ", 0]]]) at ", hsj_dq_str("number")]))])
+
+hsj_stencil_tail(m) = text([hsj_ln("hsj_ok0 = hsj_v_full0 == hsj_v_cut0"), hsj_ln("hsj_ok1 = hsj_v_full1 == hsj_v_cut1"), hsj_ln(text(["hsj_ok_rng = (hsj_v_full0 >= 0) * (hsj_v_full0 < ", hsj_num(m), ") * (hsj_v_full1 >= 0) * (hsj_v_full1 < ", hsj_num(m), ")"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_STENCIL_CUT0_PASS"), ", hsj_ok0]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_STENCIL_CUT1_PASS"), ", hsj_ok1]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_STENCIL_RANGE_PASS"), ", hsj_ok_rng]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_STENCIL_ALL_PASS"), ", hsj_ok0 * hsj_ok1 * hsj_ok_rng]"]))])
+
+hsj_emit_stencil_s(ir) = text([hsj_stencil_head(hsi_ir_w(ir), hsi_ir_h(ir), hsi_ir_m(ir), hsi_ir_seed(ir), hsi_ir_c0(ir), hsi_ir_cr(ir), hsi_ir_cl(ir)), hsj_stencil_body(hsi_ir_w(ir), hsi_ir_m(ir), hsi_ir_ticks(ir), hsi_ir_ticks(ir) div 2, hsi_ir_ticks(ir) - (hsi_ir_ticks(ir) div 2), hsi_min2(1, hsi_ir_w(ir) - 1)), hsj_stencil_tail(hsi_ir_m(ir))])
+hsj_emit_stencil_hny(ir) = ["", hsj_emit_stencil_s(hsj_safe_ir(ir))] at [hsi_ir_valid(ir) * (hsi_ir_kind(hsj_safe_ir(ir)) == HSI_KIND_STENCIL)]
+
+-- =============================================================================
+-- SECTION 3: KIND 2 — 44-BIT CLOSED-FORM AFFINE JUMP EMITTER (ZERO `until`)
+-- =============================================================================
+-- Emits standalone `.hny` with unrolled 44-bit affine composition (up to T > 10^12),
+-- zero `until`, plus dual split-cut checks (T/2 + (T - T/2) and T/3 + (T - T/3))!
+HSJ_AFFINE_LIB = text([hsj_ln("-- HoneySpeakC C3 Generated 44-Bit Closed-Form Affine Jump Program (kind=2)"), hsj_ln("-- Zero until stepping: O(log T) binary composition + dual split-cut cross-check"), hsj_ln("hsj_mod_pos(x, m) = ((x mod m) + m) mod m"), hsj_ln("hsj_af_cmp(p, q, m) = [((p at [0]) * (q at [0])) mod m, (((p at [0]) * (q at [1])) + (p at [1])) mod m]"), hsj_ln("hsj_af_sqr(p, m) = hsj_af_cmp(p, p, m)"), hsj_ln("hsj_af_bit(acc, cur, t, m) = [[acc, hsj_af_cmp(cur, acc, m)] at [(t mod 2)], hsj_af_sqr(cur, m), t div 2]"), hsj_ln("hsj_af_1(st, m) = hsj_af_bit(st at [0], st at [1], st at [2], m)"), hsj_ln("hsj_af_2(st, m) = hsj_af_1(hsj_af_1(st, m), m)"), hsj_ln("hsj_af_4(st, m) = hsj_af_2(hsj_af_2(st, m), m)"), hsj_ln("hsj_af_8(st, m) = hsj_af_4(hsj_af_4(st, m), m)"), hsj_ln("hsj_af_16(st, m) = hsj_af_8(hsj_af_8(st, m), m)"), hsj_ln("hsj_af_32(st, m) = hsj_af_16(hsj_af_16(st, m), m)"), hsj_ln("hsj_af_44(st, m) = hsj_af_4(hsj_af_8(hsj_af_32(st, m), m), m)"), hsj_ln("hsj_af_run(a, b, t, m) = hsj_af_44([[1 mod m, 0], [hsj_mod_pos(a, m), hsj_mod_pos(b, m)], t * (t >= 0)], m) at [0]"), hsj_ln("hsj_affine_jump(a, b, x0, t, m) = (((hsj_af_run(a, b, t, m) at [0]) * hsj_mod_pos(x0, m)) + (hsj_af_run(a, b, t, m) at [1])) mod m")])
+
+hsj_affine_params(m, a, b, seed, ticks) = text([hsj_ln(text(["hsj_m = ", hsj_num(m)])), hsj_ln(text(["hsj_a = ", hsj_num(a)])), hsj_ln(text(["hsj_b = ", hsj_num(b)])), hsj_ln(text(["hsj_x0 = ", hsj_num(seed)])), hsj_ln(text(["hsj_t = ", hsj_num(ticks)])), hsj_ln(text(["hsj_t1 = ", hsj_num(ticks div 2)])), hsj_ln(text(["hsj_t2 = ", hsj_num(ticks - (ticks div 2))])), hsj_ln(text(["hsj_t3 = ", hsj_num(ticks div 3)])), hsj_ln(text(["hsj_t4 = ", hsj_num(ticks - (ticks div 3))]))])
+
+hsj_affine_checks(exp_val) = text([hsj_ln("hsj_full = hsj_affine_jump(hsj_a, hsj_b, hsj_x0, hsj_t, hsj_m)"), hsj_ln("hsj_cut1 = hsj_affine_jump(hsj_a, hsj_b, hsj_x0, hsj_t1, hsj_m)"), hsj_ln("hsj_cut2 = hsj_affine_jump(hsj_a, hsj_b, hsj_cut1, hsj_t2, hsj_m)"), hsj_ln("hsj_cut3 = hsj_affine_jump(hsj_a, hsj_b, hsj_x0, hsj_t3, hsj_m)"), hsj_ln("hsj_cut4 = hsj_affine_jump(hsj_a, hsj_b, hsj_cut3, hsj_t4, hsj_m)"), hsj_ln("hsj_id0 = hsj_affine_jump(hsj_a, hsj_b, hsj_x0, 0, hsj_m)"), hsj_ln("hsj_ok_half = hsj_full == hsj_cut2"), hsj_ln("hsj_ok_third = hsj_full == hsj_cut4"), hsj_ln("hsj_ok_id = hsj_id0 == hsj_mod_pos(hsj_x0, hsj_m)"), hsj_ln(text(["hsj_ok_exp = hsj_full == ", hsj_num(exp_val)])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_AFFINE_HALF_CUT_PASS"), ", hsj_ok_half]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_AFFINE_THIRD_CUT_PASS"), ", hsj_ok_third]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_AFFINE_ID0_PASS"), ", hsj_ok_id]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_AFFINE_EXACT_PASS"), ", hsj_ok_exp]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_AFFINE_ALL_PASS"), ", hsj_ok_half * hsj_ok_third * hsj_ok_id * hsj_ok_exp]"]))])
+
+hsj_emit_affine_s(ir) = text([HSJ_AFFINE_LIB, hsj_affine_params(hsi_ir_m(ir), hsi_ir_c0(ir), hsi_ir_bias(ir), hsi_ir_seed(ir), hsi_ir_ticks(ir)), hsj_affine_checks(hsj_expected_affine_s(ir))])
+hsj_emit_affine_hny(ir) = ["", hsj_emit_affine_s(hsj_safe_ir(ir))] at [hsi_ir_valid(ir) * (hsi_ir_kind(hsj_safe_ir(ir)) == HSI_KIND_AFFINE)]
+
+-- =============================================================================
+-- SECTION 4: KIND 3 — ALL-PLACES-AT-ONCE CHOICE-GATE PLANE EMITTER (`zero(...)`)
+-- =============================================================================
+-- Supports both stage 2^8 (`m == 256` -> `read(..., 2, 8)` + `lift(..., 15)`) and prime stages `read(..., m, 1)`.
+hsj_gate_base_p(m) = [m, 2] at [((m == 256) + (m == 2)) > 0]
+hsj_gate_exp_k(m)  = [1, 8] at [(m == 256)]
+hsj_gate_lift_n(m, w) = [[1, 2] at [((m * m) <= w)], [5, 15] at [((m == 256) + (m == 2)) > 0]] at [((m == 256) + (m == 2) + (m < 17)) > 0]
+
+hsj_gate_head(w, m, bp, ek, c0, bias) = text([hsj_ln("-- HoneySpeakC C3 Generated All-Places-at-Once Choice-Gate Plane (kind=3)"), hsj_ln("-- Zero stepping: 1 parallel turn at stage m + lift before total"), hsj_ln(text(["hsj_h0 = holding(square(2), [", hsj_num(w), ", 1], ", hsj_range_lit(w), ")"])), hsj_ln(text(["hsj_p = read(hsj_h0, ", hsj_num(bp), ", ", hsj_num(ek), ")"])), hsj_ln(text(["hsj_gate(u) = zero((", hsj_num(c0), " * u) + ", hsj_num(bias), ")"])), hsj_ln(text(["hsj_gate_nz(u) = 1 - zero((", hsj_num(c0), " * u) + ", hsj_num(bias), ")"])), hsj_ln("hsj_out = hsj_gate(hsj_p) after 1"), hsj_ln("hsj_neg = hsj_gate_nz(hsj_p) after 1")])
+
+hsj_gate_body(w, m, ln, lm, c0, bias) = text([hsj_ln(text(["hsj_cnt = whole([[", hsj_num(lm), ", total(lift(hsj_out, ", hsj_num(ln), "))]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_nz_cnt = whole([[", hsj_num(lm), ", total(lift(hsj_neg, ", hsj_num(ln), "))]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_pt0 = whole([[", hsj_num(m), ", hsj_out at [0, 0]]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_pt_last = whole([[", hsj_num(m), ", hsj_out at [", hsj_num(w - 1), ", 0]]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_exp0 = zero((((", hsj_num(bias), " mod ", hsj_num(m), ") + ", hsj_num(m), ") mod ", hsj_num(m), "))"])), hsj_ln(text(["hsj_exp_last = zero((((((", hsj_num(c0), " * ", hsj_num(w - 1), ") + ", hsj_num(bias), ") mod ", hsj_num(m), ") + ", hsj_num(m), ") mod ", hsj_num(m), "))"]))])
+
+hsj_gate_tail(w) = text([hsj_ln(text(["hsj_ok_part = (hsj_cnt + hsj_nz_cnt) == ", hsj_num(w)])), hsj_ln("hsj_ok_pts = (hsj_pt0 == hsj_exp0) * (hsj_pt_last == hsj_exp_last)"), hsj_ln(text(["hsj_ok_rng = (hsj_cnt >= 0) * (hsj_cnt <= ", hsj_num(w), ")"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_GATE_PARTITION_PASS"), ", hsj_ok_part]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_GATE_POINTS_PASS"), ", hsj_ok_pts]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_GATE_RANGE_PASS"), ", hsj_ok_rng]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_GATE_ALL_PASS"), ", hsj_ok_part * hsj_ok_pts * hsj_ok_rng]"]))])
+
+hsj_emit_gate_w(w, m, c0, bias, bp, ek, ln) = text([hsj_gate_head(w, m, bp, ek, c0, bias), hsj_gate_body(w, m, ln, bp ^ (ek + ln), c0, bias), hsj_gate_tail(w)])
+hsj_emit_gate_s(ir) = hsj_emit_gate_w(hsi_ir_w(ir), hsi_ir_m(ir), hsi_ir_c0(ir), hsi_ir_bias(ir), hsj_gate_base_p(hsi_ir_m(ir)), hsj_gate_exp_k(hsi_ir_m(ir)), hsj_gate_lift_n(hsi_ir_m(ir), hsi_ir_w(ir)))
+hsj_emit_gate_hny(ir) = ["", hsj_emit_gate_s(hsj_safe_ir(ir))] at [hsi_ir_valid(ir) * (hsi_ir_kind(hsj_safe_ir(ir)) == HSI_KIND_GATE)]
+
+-- =============================================================================
+-- SECTION 5: KIND 4 — CHOICE-BETWEEN-JUMPS EMITTER (`honey_shape` ROAD #1!)
+-- =============================================================================
+-- Emits jump(t1) -> 1-tick all-places choice `hsj_cut(u) = u * (1 - zero(u - seed))` -> jump(t1),
+-- cross-checked against BOTH independent whole-number validation (at small ticks) AND alternate-cut!
+hsj_cbj_head(w, h, m, t1, c0, cr, cl, seed) = text([hsj_ln("-- HoneySpeakC C3 Generated Choice-Between-Jumps Program (kind=4, honey_shape Road #1)"), hsj_ln("-- Jump(t1) -> 1-tick all-places choice cut -> Jump(t1) + independent validation"), hsj_ln(text(["hsj_idx = holding(square(2), [", hsj_num(w), ", ", hsj_num(h), "], ", hsj_range_lit(w * h), ")"])), hsj_ln(text(["hsj_src(u) = ", hsj_num(seed), " * zero(u)"])), hsj_ln("hsj_s0 = hsj_src(hsj_idx) after 1"), hsj_ln(text(["hsj_p = read(hsj_s0, ", hsj_num(m), ", 1)"])), hsj_ln(text(["hsj_beam(u) = ", hsj_beam_rhs(c0, cr, cl)])), hsj_ln(text(["hsj_cut(u) = u * (1 - zero(u - ", hsj_num(seed), "))"])), hsj_ln(text(["hsj_j1 = hsj_beam(hsj_p) after ", hsj_num(t1)])), hsj_ln("hsj_c1 = hsj_cut(hsj_j1) after 1"), hsj_ln(text(["hsj_j2 = hsj_beam(hsj_c1) after ", hsj_num(t1)]))])
+
+hsj_cbj_alt(t1a, t1b, m, xm, xl) = text([hsj_ln(text(["hsj_a1 = hsj_beam(hsj_p) after ", hsj_num(t1a)])), hsj_ln(text(["hsj_a2 = hsj_beam(hsj_a1) after ", hsj_num(t1b)])), hsj_ln("hsj_ac = hsj_cut(hsj_a2) after 1"), hsj_ln(text(["hsj_a3 = hsj_beam(hsj_ac) after ", hsj_num(t1a)])), hsj_ln(text(["hsj_a4 = hsj_beam(hsj_a3) after ", hsj_num(t1b)])), hsj_ln(text(["hsj_j2_0 = whole([[", hsj_num(m), ", hsj_j2 at [0, 0]]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_j2_mid = whole([[", hsj_num(m), ", hsj_j2 at [", hsj_num(xm), ", 0]]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_j2_last = whole([[", hsj_num(m), ", hsj_j2 at [", hsj_num(xl), ", 0]]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_a4_0 = whole([[", hsj_num(m), ", hsj_a4 at [0, 0]]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_a4_mid = whole([[", hsj_num(m), ", hsj_a4 at [", hsj_num(xm), ", 0]]]) at ", hsj_dq_str("number")])), hsj_ln(text(["hsj_a4_last = whole([[", hsj_num(m), ", hsj_a4 at [", hsj_num(xl), ", 0]]]) at ", hsj_dq_str("number")])), hsj_ln("hsj_ok_alt = (hsj_j2_0 == hsj_a4_0) * (hsj_j2_mid == hsj_a4_mid) * (hsj_j2_last == hsj_a4_last)")])
+
+hsj_cbj_whole_chk(t1, m, xm, xl) = text([hsj_ln(text(["hsj_w1 = hsj_beam(hsj_s0) after ", hsj_num(t1)])), hsj_ln("hsj_wc = hsj_cut(hsj_w1) after 1"), hsj_ln(text(["hsj_w2 = hsj_beam(hsj_wc) after ", hsj_num(t1)])), hsj_ln(text(["hsj_ok_ref = (hsj_j2_0 == ((((hsj_w2 at [0, 0]) mod ", hsj_num(m), ") + ", hsj_num(m), ") mod ", hsj_num(m), ")) * (hsj_j2_mid == ((((hsj_w2 at [", hsj_num(xm), ", 0]) mod ", hsj_num(m), ") + ", hsj_num(m), ") mod ", hsj_num(m), ")) * (hsj_j2_last == ((((hsj_w2 at [", hsj_num(xl), ", 0]) mod ", hsj_num(m), ") + ", hsj_num(m), ") mod ", hsj_num(m), "))"]))])
+
+hsj_cbj_large_chk = hsj_ln("hsj_ok_ref = hsj_ok_alt")
+
+hsj_cbj_tail = text([hsj_ln(text(["ask [", hsj_dq_str("HSJ_CBJ_ALT_CUT_PASS"), ", hsj_ok_alt]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_CBJ_REF_VALID_PASS"), ", hsj_ok_ref]"])), hsj_ln(text(["ask [", hsj_dq_str("HSJ_CBJ_ALL_PASS"), ", hsj_ok_alt * hsj_ok_ref]"]))])
+
+hsj_cbj_max_est(t1, c0, cr, cl, seed) = seed * ([hsi_max2(1, c0 + cr + cl) ^ (t1 * (t1 <= 6)), ((hsi_max2(1, c0 + cr + cl) ^ (t1 * (t1 <= 6))) div 2) + 1] at [(c0 > 0) * (cr > 0)])
+hsj_cbj_use_whole(t1, m, c0, cr, cl, seed) = (t1 <= 6) * (c0 >= 0) * (cr >= 0) * (cl >= 0) * (seed >= 0) * ((c0 + cr + cl) <= 4) * (hsj_cbj_max_est(t1, c0, cr, cl, seed) < m)
+hsj_emit_cbj_s(ir) = text([hsj_cbj_head(hsi_ir_w(ir), hsi_ir_h(ir), hsi_ir_m(ir), hsi_ir_ticks(ir), hsi_ir_c0(ir), hsi_ir_cr(ir), hsi_ir_cl(ir), hsi_ir_seed(ir)), hsj_cbj_alt(hsi_ir_ticks(ir) div 2, hsi_ir_ticks(ir) - (hsi_ir_ticks(ir) div 2), hsi_ir_m(ir), hsi_ir_w(ir) div 2, hsi_ir_w(ir) - 1), [hsj_cbj_large_chk, hsj_cbj_whole_chk(hsi_ir_ticks(ir), hsi_ir_m(ir), hsi_ir_w(ir) div 2, hsi_ir_w(ir) - 1)] at [hsj_cbj_use_whole(hsi_ir_ticks(ir), hsi_ir_m(ir), hsi_ir_c0(ir), hsi_ir_cr(ir), hsi_ir_cl(ir), hsi_ir_seed(ir))], hsj_cbj_tail])
+hsj_emit_cbj_hny(ir) = ["", hsj_emit_cbj_s(hsj_safe_ir(ir))] at [hsi_ir_valid(ir) * (hsi_ir_kind(hsj_safe_ir(ir)) == HSI_KIND_CBJ)]
+
+-- =============================================================================
+-- SECTION 6: MASTER JUMP-LOWERING DISPATCH (`hsj_emit_hny`)
+-- =============================================================================
+hsj_emit_dispatch_s(ir) = ["", hsj_emit_stencil_s(ir), hsj_emit_affine_s(ir), hsj_emit_gate_s(ir), hsj_emit_cbj_s(ir)] at [hsi_cl(hsi_ir_kind(ir), 4)]
+hsj_emit_hny(ir) = ["", hsj_emit_dispatch_s(hsj_safe_ir(ir))] at [hsi_ir_valid(ir)]

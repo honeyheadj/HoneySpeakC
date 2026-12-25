@@ -1,0 +1,65 @@
+-- HoneySpeakC Test 05: C5 Direct Native Silicon ELF-64 Machine-Code Architect (`t05_silicon_elf.hny`)
+-- Targets: x86-64 O(log T) Jump ELF-64, x86-64 256-bit AVX2 SIMD ELF-64, RISC-V 64GC+RVV 1.0 ELF-64
+-- Zero `until` stepping (`Nothing stepped.`), `--orders 12 --assert-pass`.
+
+supply "HE-JON-01"
+
+-- 1. Shared ELF-64 Container Wrapper (64B Ehdr + 56B PT_LOAD Phdr + payload at offset 120 / 0x78)
+t05_pay = hsi_cat(hsi_b1(144), HSS_X86_SYSCALL)
+t05_w_x86 = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, t05_pay)
+t05_w_rv  = hss_elf64_wrap(HSS_EM_RISCV, 0, HSS_RV_VADDR, hsi_u32le(HSS_RV_ECALL))
+t05_c1 = (HSS_VERSION == "v0.1.0") * (HSS_EM_X86_64 == 62) * (HSS_EM_RISCV == 243) * (hsi_len(t05_w_x86) == 123) * (hsi_len(t05_w_rv) == 124) * hss_verify_elf64(t05_w_x86, HSS_EM_X86_64) * hss_verify_elf64(t05_w_rv, HSS_EM_RISCV) * (hsi_u64le_at(t05_w_x86, 24) == 4194424) * (hsi_u64le_at(t05_w_rv, 24) == 65656) * (hsi_byte_at(t05_w_x86, 120) == 144) * (hsi_byte_at(t05_w_x86, 121) == 15) * (hsi_byte_at(t05_w_x86, 122) == 5) * (hsi_u32le_at(t05_w_rv, 120) == 115)
+
+-- 2. Target 1 — Real Executable Linux x86-64 O(log T) Linear-Jump ELF-64 (4 cases incl. T = 10^12!)
+t05_ir_a = hsi_ir_affine(1000003, 1000000000000, 3, 5, 7)
+t05_ir_b = hsi_ir_affine(1000003, 10, 3, 5, 7)
+t05_ir_c = hsi_ir_affine(1000000007, 1000000000000, 5, 13, 42)
+t05_ir_d = hsi_ir_affine(97, 0, 5, 11, 83)
+
+t05_ja = hss_emit_x86_jump_elf(t05_ir_a)
+t05_jb = hss_emit_x86_jump_elf(t05_ir_b)
+t05_jc = hss_emit_x86_jump_elf(t05_ir_c)
+t05_jd = hss_emit_x86_jump_elf(t05_ir_d)
+
+t05_ja_ok = (hsi_len(t05_ja) == 297) * hss_verify_x86_jump_elf(t05_ja) * hsi_bin_eq(t05_ja, hss_emit_x86_64_elf(t05_ir_a)) * (hsi_u64le_at(t05_ja, 122) == 1000003) * (hsi_u64le_at(t05_ja, 145) == 3) * (hsi_u64le_at(t05_ja, 155) == 5) * (hsi_u64le_at(t05_ja, 165) == 1000000000000) * (hsi_u64le_at(t05_ja, 253) == 7)
+t05_jbr_ok = (hsi_byte_at(t05_ja, 176) == 116) * (hsi_byte_at(t05_ja, 177) == 73) * (hsi_byte_at(t05_ja, 182) == 116) * (hsi_byte_at(t05_ja, 183) == 31) * (hsi_byte_at(t05_ja, 249) == 235) * (hsi_byte_at(t05_ja, 250) == 178)
+t05_jref_ok = (hsi_affine_jump(3, 5, 7, 1000000000000, 1000003) == 767) * (hss_x86_jump_ref_exit(t05_ir_a) == 14) * (hsi_affine_jump(3, 5, 7, 10, 1000003) == 560963) * (hss_x86_jump_ref_exit(t05_ir_b) == 229) * (hsi_affine_jump(5, 13, 42, 1000000000000, 1000000007) == 20949682) * (hss_x86_jump_ref_exit(t05_ir_c) == 218) * (hss_x86_jump_ref_exit(t05_ir_d) == 83)
+t05_c2 = t05_ja_ok * t05_jbr_ok * t05_jref_ok * hss_verify_x86_jump_elf(t05_jb) * hss_verify_x86_jump_elf(t05_jc) * hss_verify_x86_jump_elf(t05_jd) * (hsi_len(t05_jb) == 297) * (hsi_len(t05_jc) == 297) * (hsi_len(t05_jd) == 297)
+
+-- 3. Target 2 — Real Executable Linux x86-64 256-bit AVX2 SIMD Parallel-Lane Holding ELF-64 (3 cases)
+t05_a1 = hss_emit_x86_avx2_elf(3, 5, 1, 2, 3, 4, 5, 6, 7, 8)
+t05_a2 = hss_emit_x86_avx2_elf(17, 29, 101, 202, 303, 404, 505, 606, 707, 808)
+t05_a3 = hss_emit_x86_avx2_elf(100003, 7777, 11, 23, 37, 53, 71, 89, 107, 131)
+
+t05_a1_vex = (hsi_u32le_at(t05_a1, 124) == 79) * (hsi_u32le_at(t05_a1, 132) == 103) * (hsi_u32le_at(t05_a1, 140) == 127) * (hsi_byte_at(t05_a1, 144) == 196) * (hsi_byte_at(t05_a1, 145) == 226) * (hsi_byte_at(t05_a1, 146) == 125) * (hsi_byte_at(t05_a1, 147) == 64) * (hsi_byte_at(t05_a1, 148) == 193) * (hsi_byte_at(t05_a1, 149) == 197) * (hsi_byte_at(t05_a1, 150) == 253) * (hsi_byte_at(t05_a1, 151) == 254) * (hsi_byte_at(t05_a1, 152) == 194) * (hsi_byte_at(t05_a1, 153) == 196) * (hsi_byte_at(t05_a1, 154) == 227) * (hsi_byte_at(t05_a1, 156) == 57) * (hsi_byte_at(t05_a1, 185) == 197) * (hsi_byte_at(t05_a1, 186) == 248) * (hsi_byte_at(t05_a1, 187) == 119)
+t05_a1_vec = (hsi_u32le_at(t05_a1, 207) == 1) * (hsi_u32le_at(t05_a1, 235) == 8) * (hsi_u32le_at(t05_a1, 239) == 3) * (hsi_u32le_at(t05_a1, 267) == 3) * (hsi_u32le_at(t05_a1, 271) == 5) * (hsi_u32le_at(t05_a1, 299) == 5)
+t05_aref_ok = (hss_avx2_ref_exit(3, 5, 1, 2, 3, 4, 5, 6, 7, 8) == 148) * (hss_avx2_ref_exit(17, 29, 101, 202, 303, 404, 505, 606, 707, 808) == 47) * (hss_avx2_ref_exit(100003, 7777, 11, 23, 37, 53, 71, 89, 107, 131) == 60)
+t05_c3 = (hsi_len(t05_a1) == 303) * (hsi_len(t05_a2) == 303) * (hsi_len(t05_a3) == 303) * hss_verify_x86_avx2_elf(t05_a1) * hss_verify_x86_avx2_elf(t05_a2) * hss_verify_x86_avx2_elf(t05_a3) * t05_a1_vex * t05_a1_vec * t05_aref_ok
+
+-- 4. Target 3 — Real RISC-V 64GC + RVV 1.0 Vector Holding ELF-64 (10 golden 32-bit machine words)
+t05_ir_rv1 = hsi_ir_stencil(64, 1, 997, 1000, 3, 1, 0, 5, 7)
+t05_ir_rv2 = hsi_ir_stencil(32, 1, 257, 100, 7, 1, 0, 11, 1)
+t05_rv1 = hss_emit_riscv_rvv_elf(t05_ir_rv1)
+t05_rv2 = hss_emit_riscv_rvv_elf(t05_ir_rv2)
+
+t05_rv_w_a = (hsi_u32le_at(t05_rv1, 120) == 67110163) * (hsi_u32le_at(t05_rv1, 124) == 3147283) * (hsi_u32le_at(t05_rv1, 128) == 5244563) * (hsi_u32le_at(t05_rv1, 132) == 218460887) * (hsi_u32le_at(t05_rv1, 136) == 33939591)
+t05_rv_w_b = (hsi_u32le_at(t05_rv1, 140) == 2518049111) * (hsi_u32le_at(t05_rv1, 144) == 36094295) * (hsi_u32le_at(t05_rv1, 148) == 34038055) * (hsi_u32le_at(t05_rv1, 152) == 97519763) * (hsi_u32le_at(t05_rv1, 156) == 115)
+t05_c4 = (hsi_len(t05_rv1) == 160) * (hsi_len(t05_rv2) == 160) * hss_verify_elf64(t05_rv1, HSS_EM_RISCV) * hss_verify_rvv_words(t05_rv1) * hss_verify_rvv_words(t05_rv2) * t05_rv_w_a * t05_rv_w_b * (hss_rv_imm12(hsi_u32le_at(t05_rv2, 120)) == 32) * (hss_rv_imm12(hsi_u32le_at(t05_rv2, 124)) == 7) * (hss_rv_imm12(hsi_u32le_at(t05_rv2, 128)) == 11)
+
+-- 5. Planted-Fault Detection Suite (8 independent binary corruptions deterministically caught == 0!)
+t05_f1_magic   = hss_corrupt_byte(t05_ja, 0, 126)
+t05_f3_trunc   = hss_trunc(t05_ja, 100)
+t05_f4_filesz  = hss_corrupt_byte(t05_ja, 96, 1)
+t05_f5_ecall   = hss_corrupt_byte(t05_rv1, 156, 0)
+t05_f6_vtype   = hss_corrupt_byte(t05_rv1, 134, 0)
+t05_f7_syscall = hss_corrupt_byte(t05_ja, 296, 144)
+t05_f8_vex     = hss_corrupt_byte(t05_a1, 120, 144)
+
+t05_c5 = (1 - hss_verify_elf64(t05_f1_magic, HSS_EM_X86_64)) * (1 - hss_verify_elf64(t05_ja, HSS_EM_RISCV)) * (1 - hss_verify_elf64(t05_rv1, HSS_EM_X86_64)) * (1 - hss_verify_elf64(t05_f3_trunc, HSS_EM_X86_64)) * (1 - hss_verify_elf64(t05_f4_filesz, HSS_EM_X86_64)) * hss_verify_elf64(t05_f5_ecall, HSS_EM_RISCV) * (1 - hss_verify_rvv_words(t05_f5_ecall)) * (1 - hss_verify_rvv_words(t05_f6_vtype)) * (1 - hss_verify_x86_jump_elf(t05_f7_syscall)) * (1 - hss_verify_x86_avx2_elf(t05_f8_vex))
+
+ask ["T05_ELF64_WRAP_PASS", t05_c1]
+ask ["T05_X86_JUMP_ELF_PASS", t05_c2]
+ask ["T05_X86_AVX2_ELF_PASS", t05_c3]
+ask ["T05_RISCV_RVV_ELF_PASS", t05_c4]
+ask ["T05_PLANTED_FAULTS_PASS", t05_c5]
+ask ["T05_ALL_PASS", t05_c1 * t05_c2 * t05_c3 * t05_c4 * t05_c5]

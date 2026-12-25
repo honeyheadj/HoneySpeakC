@@ -1,0 +1,53 @@
+-- HoneySpeakC Test 03: C3 Algebraic Jump & Holding Lowering Pass (`t03_jump_lower.hny`)
+-- Zero `until` stepping (`Nothing stepped.`), `--orders 12 --assert-pass`.
+
+-- 1. Exact Ground-Truth Affine Evaluator (`hsj_expected_affine`, T = 10^12, zero `until`)
+t03_ir2     = hsi_ir_affine(1000003, 1000000000000, 3, 5, 7)
+t03_ir2_10  = hsi_ir_affine(1000003, 10, 3, 5, 7)
+t03_ir2_0   = hsi_ir_affine(1000003, 0, 3, 5, 7)
+t03_exp_12  = hsj_expected_affine(t03_ir2)
+t03_half1   = hsi_affine_jump(3, 5, 7, 500000000000, 1000003)
+t03_half2   = hsi_affine_jump(3, 5, t03_half1, 500000000000, 1000003)
+t03_c1 = (HSJ_VERSION == "v0.1.0") * (t03_exp_12 == t03_half2) * (t03_exp_12 >= 0) * (t03_exp_12 < 1000003) * (hsj_expected_affine(t03_ir2_10) == 560963) * (hsj_expected_affine(t03_ir2_0) == 7)
+
+-- 2. Emit All 4 Canonical Jump-Only `.hny` Kernel Kinds (`hsj_emit_hny` == direct emitters)
+t03_ir1    = hsi_ir_stencil(64, 1, 65537, 1000000000000, 3, 5, 0, 0, 7)
+t03_ir1_bi = hsi_ir_stencil(64, 1, 65537, 1000000000000, 3, 5, 2, 0, 7)
+t03_ir3a   = hsi_ir_gate(64, 256, 1, 251, 0)
+t03_ir3b   = hsi_ir_gate(64, 97, 1, 0, 1)
+t03_ir4    = hsi_ir_cbj(16, 16, 257, 5, 1, 1, 0, 9)
+t03_ir4_hi = hsi_ir_cbj(64, 1, 65537, 1000000, 1, 1, 0, 9)
+
+t03_s1     = hsj_emit_hny(t03_ir1)
+t03_s1_bi  = hsj_emit_hny(t03_ir1_bi)
+t03_s2     = hsj_emit_hny(t03_ir2)
+t03_s3a    = hsj_emit_hny(t03_ir3a)
+t03_s3b    = hsj_emit_hny(t03_ir3b)
+t03_s4     = hsj_emit_hny(t03_ir4)
+t03_s4_hi  = hsj_emit_hny(t03_ir4_hi)
+
+t03_c2 = (t03_s1 == hsj_emit_stencil_hny(t03_ir1)) * (length(t03_s1) > 400) * (length(t03_s1_bi) > length(t03_s1)) * (t03_s2 == hsj_emit_affine_hny(t03_ir2)) * (length(t03_s2) > 900) * (t03_s3a == hsj_emit_gate_hny(t03_ir3a)) * (t03_s3b == hsj_emit_gate_hny(t03_ir3b)) * (length(t03_s3a) > 400) * (length(t03_s3b) > 400) * (t03_s3a != t03_s3b) * (t03_s4 == hsj_emit_cbj_hny(t03_ir4)) * (length(t03_s4) > 700) * (length(t03_s4_hi) > 600)
+
+-- 3. Planted Fault Rejection: Invalid IRs & Cross-Kind Direct Emitter Mismatches Return ""
+t03_bad_k0 = hsi_ir_make(0, 64, 1, 65537, 10, 1, 1, 0, 0, 1)
+t03_bad_k5 = hsi_ir_make(5, 64, 1, 65537, 10, 1, 1, 0, 0, 1)
+t03_bad_m1 = hsi_ir_make(1, 64, 1, 1, 10, 1, 1, 0, 0, 1)
+t03_bad_w0 = hsi_ir_make(3, 0, 1, 97, 1, 1, 0, 0, 0, 1)
+t03_bad_tn = hsi_ir_make(2, 1, 1, 97, 0 - 1, 3, 0, 0, 5, 7)
+
+t03_bad_ok = (hsj_emit_hny(t03_bad_k0) == "") * (hsj_emit_hny(t03_bad_k5) == "") * (hsj_emit_hny(t03_bad_m1) == "") * (hsj_emit_hny(t03_bad_w0) == "") * (hsj_emit_hny(t03_bad_tn) == "")
+t03_xkind_ok = (hsj_emit_stencil_hny(t03_ir2) == "") * (hsj_emit_affine_hny(t03_ir1) == "") * (hsj_emit_gate_hny(t03_ir4) == "") * (hsj_emit_cbj_hny(t03_ir3a) == "")
+t03_c3 = t03_bad_ok * t03_xkind_ok
+
+-- 4. Cryptographic Determinism Across Emitted Jump Programs (`digest`)
+t03_d1 = digest(t03_s1)
+t03_d2 = digest(t03_s2)
+t03_d3 = digest(t03_s3a)
+t03_d4 = digest(t03_s4)
+t03_c4 = (t03_d1 != t03_d2) * (t03_d1 != t03_d3) * (t03_d1 != t03_d4) * (t03_d2 != t03_d3) * (t03_d2 != t03_d4) * (t03_d3 != t03_d4) * (t03_d1 == digest(hsj_emit_stencil_hny(t03_ir1))) * (t03_d2 == digest(hsj_emit_affine_hny(t03_ir2))) * (t03_d3 == digest(hsj_emit_gate_hny(t03_ir3a))) * (t03_d4 == digest(hsj_emit_cbj_hny(t03_ir4)))
+
+ask ["T03_EXPECTED_AFFINE_PASS", t03_c1]
+ask ["T03_EMIT_ALL_FOUR_KINDS_PASS", t03_c2]
+ask ["T03_PLANTED_FAULT_INVALID_IR_PASS", t03_c3]
+ask ["T03_DETERMINISTIC_DIGEST_PASS", t03_c4]
+ask ["T03_ALL_PASS", t03_c1 * t03_c2 * t03_c3 * t03_c4]

@@ -1,0 +1,99 @@
+-- HONEYSPEAKC LAYER C6: DIRECT VERILOG-2001 SYSTOLIC NETLIST & MASTER BILINGUAL DISPATCH
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_netlist.hny
+-- Version: v0.1.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO Python, ZERO JavaScript).
+-- Strict symbol prefix: ALL top-level identifiers use `hsn_` or `HSN_`.
+-- Pure library ONLY: zero top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+-- Emitters (`hsn_emit_verilog`, `hsn_emit_gate_summary`, `hsn_gate_counts`) & Master Dispatch (`hsn_dispatch`)
+-- are 100% closed-form (`Nothing stepped.`).
+
+-- =============================================================================
+-- SECTION 1: VERSION & PARAMETER FORMATTING HELPERS (ZERO STEPPING)
+-- =============================================================================
+HSN_VERSION = "v0.1.0"
+HSN_IND2    = "  "
+HSN_IND4    = "    "
+HSN_IND6    = "      "
+HSN_IND8    = "        "
+
+-- Format non-negative parameter or modular-normalized negative coefficient as decimal text (`Nothing stepped.`)
+hsn_u(v) = text(v, 10)
+hsn_param_norm(v, m) = [hsi_mod_pos(v, m), v] at [(v >= 0)]
+hsn_param_u(v, m) = hsn_u(hsn_param_norm(v, m))
+hsn_q(s) = text([HSI_DQ, s, HSI_DQ])
+hsn_kv_str(k, v) = text([hsn_q(k), ":", hsn_q(v)])
+hsn_kv_num(k, n) = text([hsn_q(k), ":", hsn_u(n)])
+
+-- =============================================================================
+-- SECTION 2: DIRECT SYNTHESIZABLE VERILOG-2001 SYSTOLIC ARRAY EMITTER (`HE-MOV-06`)
+-- =============================================================================
+-- Compiles any canonical IR `[kind, w, h, m, ticks, c0, cr, cl, bias, seed]`
+-- directly into synthesizable Verilog-2001 RTL (`module hsc_holding_systolic`)
+-- with strictly local `along` neighbour wires (zero global bus) and 1-cycle/tick execution.
+-- 100% closed-form (`Nothing stepped.`).
+hsn_v_banner = text(["// HoneySpeakC (madhuvaksamkalakah) ", HSN_VERSION, " - Direct Synthesizable Verilog-2001 Systolic RTL", HSI_NL, "// Law HE-MOV-06: strictly local along() neighbour wires, zero global bus, 1 cycle/tick", HSI_NL])
+
+hsn_v_hdr(w, m, c0, cr, cl, bias, seed) = text(["module hsc_holding_systolic #(parameter W = ", hsn_u(w), ", parameter STAGE_M = ", hsn_u(m), ", parameter C0 = ", hsn_param_u(c0, m), ", parameter CR = ", hsn_param_u(cr, m), ", parameter CL = ", hsn_param_u(cl, m), ", parameter BIAS = ", hsn_param_u(bias, m), ", parameter SEED = ", hsn_param_u(seed, m), ") (", HSI_NL])
+
+hsn_v_ports = text([HSN_IND2, "input wire clk,", HSI_NL, HSN_IND2, "input wire rst,", HSI_NL, HSN_IND2, "input wire step_en,", HSI_NL, HSN_IND2, "output wire [W-1:0] is_zero,", HSI_NL, HSN_IND2, "output wire [31:0] total_zero,", HSI_NL, HSN_IND2, "output wire [31:0] place0_out", HSI_NL, ");", HSI_NL])
+
+hsn_v_gen_a = text([HSN_IND2, "reg [31:0] place [0:W-1];", HSI_NL, HSN_IND2, "genvar i;", HSI_NL, HSN_IND2, "generate", HSI_NL, HSN_IND4, "for (i = 0; i < W; i = i + 1) begin : g_place", HSI_NL])
+
+hsn_v_gen_w = text([HSN_IND6, "wire [31:0] self_v  = place[i];", HSI_NL, HSN_IND6, "wire [31:0] right_v = place[(i + 1) % W];", HSI_NL, HSN_IND6, "wire [31:0] left_v  = place[(i + W - 1) % W];", HSI_NL, HSN_IND6, "wire [63:0] lin_v   = (C0 * self_v) + (CR * right_v) + (CL * left_v) + BIAS;", HSI_NL, HSN_IND6, "wire [31:0] next_v  = lin_v % STAGE_M;", HSI_NL, HSN_IND6, "assign is_zero[i]   = (place[i] == 32'd0);", HSI_NL])
+
+hsn_v_gen_ff = text([HSN_IND6, "always @(posedge clk or posedge rst) begin", HSI_NL, HSN_IND8, "if (rst) place[i] <= (i == 0) ? (SEED % STAGE_M) : 32'd0;", HSI_NL, HSN_IND8, "else if (step_en) place[i] <= next_v;", HSI_NL, HSN_IND6, "end", HSI_NL, HSN_IND4, "end", HSI_NL, HSN_IND2, "endgenerate", HSI_NL])
+
+hsn_v_reduce = text([HSN_IND2, "integer k;", HSI_NL, HSN_IND2, "reg [31:0] zero_acc;", HSI_NL, HSN_IND2, "always @(*) begin", HSI_NL, HSN_IND4, "zero_acc = 32'd0;", HSI_NL, HSN_IND4, "for (k = 0; k < W; k = k + 1) begin", HSI_NL, HSN_IND6, "zero_acc = zero_acc + {31'd0, is_zero[k]};", HSI_NL, HSN_IND4, "end", HSI_NL, HSN_IND2, "end", HSI_NL, HSN_IND2, "assign total_zero = zero_acc;", HSI_NL, HSN_IND2, "assign place0_out = place[0];", HSI_NL, "endmodule", HSI_NL])
+
+hsn_emit_verilog(ir) = text([hsn_v_banner, hsn_v_hdr(hsi_ir_w(ir), hsi_ir_m(ir), hsi_ir_c0(ir), hsi_ir_cr(ir), hsi_ir_cl(ir), hsi_ir_bias(ir), hsi_ir_seed(ir)), hsn_v_ports, hsn_v_gen_a, hsn_v_gen_w, hsn_v_gen_ff, hsn_v_reduce])
+
+-- Physical Hardware Resource Counts & Structural JSON/Wire-List Descriptor (`Nothing stepped.`)
+-- Returns [places, flip_flops = 32*W, local_along_wires = 2*W, cycles_per_tick = 1]
+hsn_gate_counts(ir) = [hsi_ir_w(ir), hsi_ir_w(ir) * 32, hsi_ir_w(ir) * 2, 1]
+
+hsn_emit_gate_summary_w(w, m) = text(["{", hsn_kv_str("module", "hsc_holding_systolic"), ",", hsn_kv_str("version", HSN_VERSION), ",", hsn_kv_str("law", "HE-MOV-06"), ",", hsn_kv_num("places", w), ",", hsn_kv_num("flip_flops", w * 32), ",", hsn_kv_num("local_along_wires", w * 2), ",", hsn_kv_num("global_bus_wires", 0), ",", hsn_kv_num("cycles_per_tick", 1), ",", hsn_kv_num("stage_m", m), ",", hsn_q("counts"), ":[", hsn_u(w), ",", hsn_u(w * 32), ",", hsn_u(w * 2), ",1]}", HSI_NL])
+hsn_emit_gate_summary(ir) = hsn_emit_gate_summary_w(hsi_ir_w(ir), hsi_ir_m(ir))
+
+-- =============================================================================
+-- SECTION 3: PURE-HONEYSPEAK VERILOG STRUCTURAL & LOCALITY VERIFIER
+-- =============================================================================
+-- Collapses to direct sum (`summed at once`) via exact `zero(i - e)` bound.
+-- choice hsn_fs_s: text substring verification
+hsn_fs_s(t, p, i, e, c) = [t, p, i + 1, e, c + ((t at [i, i + length(p)]) == p)]
+hsn_fs_d(t, p, i, e, c) = zero(i - e)
+hsn_has_e(t, p) = ((length(t) - length(p)) + 1) * (length(p) > 0) * (length(t) >= length(p))
+hsn_has(t, p) = (until(hsn_fs_s(t, p, 0, hsn_has_e(t, p), 0), hsn_fs_d) at 4) > 0
+
+hsn_verify_verilog_a(rtl) = (length(rtl) > 200) * hsn_has(rtl, "module hsc_holding_systolic") * hsn_has(rtl, "endmodule") * hsn_has(rtl, "always @(posedge clk or posedge rst)")
+hsn_verify_verilog_b(rtl) = hsn_has(rtl, "place[(i + 1) % W]") * hsn_has(rtl, "place[(i + W - 1) % W]") * hsn_has(rtl, "assign is_zero[i]") * hsn_has(rtl, "% STAGE_M")
+hsn_verify_verilog_c(rtl) = hsn_has(rtl, "reg [31:0] place [0:W-1];") * hsn_has(rtl, "assign place0_out = place[0];") * hsn_has(rtl, "assign total_zero =")
+hsn_verify_verilog(rtl) = hsn_verify_verilog_a(rtl) * hsn_verify_verilog_b(rtl) * hsn_verify_verilog_c(rtl)
+
+-- =============================================================================
+-- SECTION 4: MASTER BILINGUAL SANSKRIT COMPILER DISPATCH (`Deva == IAST`, 7/7)
+-- =============================================================================
+-- Zero `until` (`Nothing stepped.`). Recognizes all 7 verified Devanagari/IAST pairs identically.
+hsn_is_self(w)    = ((w == "मधुवाक्संकलकः") + (w == "madhuvāksaṃkalakaḥ")) > 0
+hsn_is_master(w)  = ((w == "संकलकः") + (w == "saṃkalakaḥ")) > 0
+hsn_is_shake(w)   = ((w == "वृक्षशोधनम्") + (w == "vṛkṣaśodhanam")) > 0
+hsn_is_jump(w)    = ((w == "लङ्घनम्") + (w == "laṅghanam")) > 0
+hsn_is_spirv(w)   = ((w == "कणकूटः") + (w == "kaṇakūṭaḥ")) > 0
+hsn_is_silicon(w) = ((w == "शिलायन्त्रम्") + (w == "śilāyantram")) > 0
+hsn_is_netlist(w) = ((w == "परिपथजालम्") + (w == "paripathajālam")) > 0
+
+hsn_cmd_hit(w) = hsn_is_self(w) + hsn_is_master(w) + hsn_is_shake(w) + hsn_is_jump(w) + hsn_is_spirv(w) + hsn_is_silicon(w) + hsn_is_netlist(w)
+hsn_cmd_idx(w) = (0 * hsn_is_self(w)) + (1 * hsn_is_master(w)) + (2 * hsn_is_shake(w)) + (3 * hsn_is_jump(w)) + (4 * hsn_is_spirv(w)) + (5 * hsn_is_silicon(w)) + (6 * hsn_is_netlist(w)) + (7 * (1 - hsn_cmd_hit(w)))
+hsn_cmd_id(w)  = [HSI_M1, hsn_cmd_idx(w)] at [(hsn_cmd_idx(w) < 7)]
+
+hsn_ir_brief(ir) = text(["IR[kind=", hsn_u(hsi_ir_kind(ir)), ", W=", hsn_u(hsi_ir_w(ir)), ", H=", hsn_u(hsi_ir_h(ir)), ", M=", hsn_u(hsi_ir_m(ir)), ", T=", hsn_u(hsi_ir_ticks(ir)), ", c0=", hsn_param_u(hsi_ir_c0(ir), hsi_ir_m(ir)), ", cr=", hsn_param_u(hsi_ir_cr(ir), hsi_ir_m(ir)), ", cl=", hsn_param_u(hsi_ir_cl(ir), hsi_ir_m(ir)), ", bias=", hsn_param_u(hsi_ir_bias(ir), hsi_ir_m(ir)), ", seed=", hsn_param_u(hsi_ir_seed(ir), hsi_ir_m(ir)), "]"])
+
+hsn_plan_0(ir) = text(["HoneySpeakC ", HSN_VERSION, " [0/madhuvaksamkalakah]: 6-layer sovereign self-hosted compiler (C1 IR, C2 TreeShake, C3 Jump, C4 SPIR-V, C5 Silicon ELF, C6 Verilog Netlist) | ", hsn_ir_brief(ir)])
+hsn_plan_1(ir) = text(["TARGET[1/samkalakah]: master pipeline & Stage0->Stage1->Stage2 self-hosting fixed-point bootstrap | ", hsn_ir_brief(ir)])
+hsn_plan_2(ir) = text(["TARGET[2/vrksasodhanam]: minimal symbol reachability tree-shaker (Z/2 jump closure, dead-code elimination) | ", hsn_ir_brief(ir)])
+hsn_plan_3(ir) = text(["TARGET[3/langhanam]: algebraic O(log T) linear-light jump & all-places holding lowering (Nothing stepped.) | ", hsn_ir_brief(ir)])
+hsn_plan_4(ir) = text(["TARGET[4/kanakutah]: direct SPIR-V 1.3 GPU compute shader binary emitter (.spv, LocalSize 64x1x1) | ", hsn_ir_brief(ir)])
+hsn_plan_5(ir) = text(["TARGET[5/silayantram]: direct native silicon ELF-64 machine code (x86-64 jump + AVX2 8-lane SIMD + RISC-V 64GC/RVV) | ", hsn_ir_brief(ir)])
+hsn_plan_6(ir) = text(["TARGET[6/paripathajalam]: direct synthesizable Verilog-2001 1-cycle systolic RTL (HE-MOV-06, places=", hsn_u(hsi_ir_w(ir)), ", ff=", hsn_u(hsi_ir_w(ir) * 32), ", local_wires=", hsn_u(hsi_ir_w(ir) * 2), ", cycles=1) | ", hsn_ir_brief(ir)])
+
+hsn_dispatch(cmd, ir) = [hsn_plan_0(ir), hsn_plan_1(ir), hsn_plan_2(ir), hsn_plan_3(ir), hsn_plan_4(ir), hsn_plan_5(ir), hsn_plan_6(ir), ""] at [hsn_cmd_idx(cmd)]

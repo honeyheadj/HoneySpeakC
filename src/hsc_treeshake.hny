@@ -1,0 +1,110 @@
+-- HONEYSPEAKC LAYER C2: BILINGUAL SANSKRIT FRONT-END & Z/2 DOUBLING TREE-SHAKER
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_treeshake.hny
+-- Version: v0.1.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO Python, ZERO `until` slow stepping!)
+-- Transitive dependency reachability via 4-round Boolean matrix squaring (`ceil(log2 16)` jumps, `Nothing stepped.`).
+-- Strict symbol prefix: ALL top-level identifiers use `hst_` or `HST_`.
+-- Depends ONLY on frozen C1 library `src/hsc_ir.hny` (`hsi_` / `HSI_`).
+-- ZERO top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+-- ZERO `at0` walks, ZERO `\` escapes, single-line definitions, positional `L at [i]`.
+
+-- =============================================================================
+-- SECTION 1: VERSION & BILINGUAL SANSKRIT FRONT-END (`Deva == IAST` VERIFIED)
+-- =============================================================================
+HST_VERSION = "v0.1.0"
+
+HST_TERMS_DEVA = ["मधुवाक्संकलकः", "संकलकः", "वृक्षशोधनम्", "लङ्घनम्", "कणकूटः", "शिलायन्त्रम्", "परिपथजालम्"]
+HST_TERMS_IAST = ["madhuvāksaṃkalakaḥ", "saṃkalakaḥ", "vṛkṣaśodhanam", "laṅghanam", "kaṇakūṭaḥ", "śilāyantram", "paripathajālam"]
+HST_TERMS_EN   = ["honeyspeakc", "master", "treeshake", "jump_lower", "spirv", "silicon", "netlist"]
+
+hst_eq_term(w, i) = ((w == (HST_TERMS_DEVA at [i])) + (w == (HST_TERMS_IAST at [i]))) > 0
+hst_target_hits(w) = [hst_eq_term(w, 0), hst_eq_term(w, 1), hst_eq_term(w, 2), hst_eq_term(w, 3), hst_eq_term(w, 4), hst_eq_term(w, 5), hst_eq_term(w, 6)]
+hst_target_id_from(h) = [HSI_M1, (h at [1]) + (2 * (h at [2])) + (3 * (h at [3])) + (4 * (h at [4])) + (5 * (h at [5])) + (6 * (h at [6]))] at [((h at [0]) + (h at [1]) + (h at [2]) + (h at [3]) + (h at [4]) + (h at [5]) + (h at [6])) > 0]
+
+-- Canonical bilingual target classifier: maps Devanagari & IAST identically to 0..6 (or 0 - 1 if unknown), ZERO `until`!
+hst_target_id(w) = hst_target_id_from(hst_target_hits(w))
+
+hst_target_name_en(id) = ["unknown", HST_TERMS_EN at [hsi_cl(id, 6)]] at [(id >= 0) * (id <= 6)]
+hst_target_deva(id)    = ["", HST_TERMS_DEVA at [hsi_cl(id, 6)]] at [(id >= 0) * (id <= 6)]
+hst_target_iast(id)    = ["", HST_TERMS_IAST at [hsi_cl(id, 6)]] at [(id >= 0) * (id <= 6)]
+
+-- Exact O(1) dual prime-clock text fingerprint (HE-NLM-02: a text IS one exact integer, zero byte walk!)
+hst_clock_fp(w) = [w mod HSI_CLOCK_P1, w mod HSI_CLOCK_P2]
+
+hst_bilingual_pair_ok(i) = (hst_target_id(HST_TERMS_DEVA at [i]) == i) * (hst_target_id(HST_TERMS_IAST at [i]) == i)
+hst_bilingual_all_ok = hst_bilingual_pair_ok(0) * hst_bilingual_pair_ok(1) * hst_bilingual_pair_ok(2) * hst_bilingual_pair_ok(3) * hst_bilingual_pair_ok(4) * hst_bilingual_pair_ok(5) * hst_bilingual_pair_ok(6)
+
+-- =============================================================================
+-- SECTION 2: CLOSED-FORM 16-BIT BIT-PARALLEL ALGEBRA (ZERO `until`, `Nothing stepped.`)
+-- =============================================================================
+hst_bit(mask, i) = ((mask * (mask >= 0)) div hsi_pow2(i)) mod 2
+
+hst_bor1(a, b) = (a + b) - (a * b)
+hst_bor2(a, b) = hst_bor1(a mod 2, b mod 2) + (2 * hst_bor1((a div 2) mod 2, (b div 2) mod 2))
+hst_bor4(a, b) = hst_bor2(a mod 4, b mod 4) + (4 * hst_bor2((a div 4) mod 4, (b div 4) mod 4))
+hst_bor8(a, b) = hst_bor4(a mod 16, b mod 16) + (16 * hst_bor4((a div 16) mod 16, (b div 16) mod 16))
+hst_bor16(a, b) = hst_bor8(a mod 256, b mod 256) + (256 * hst_bor8((a div 256) mod 256, (b div 256) mod 256))
+hst_bor16_4(a, b, c, d) = hst_bor16(hst_bor16(a, b), hst_bor16(c, d))
+
+hst_band1(a, b) = a * b
+hst_band2(a, b) = hst_band1(a mod 2, b mod 2) + (2 * hst_band1((a div 2) mod 2, (b div 2) mod 2))
+hst_band4(a, b) = hst_band2(a mod 4, b mod 4) + (4 * hst_band2((a div 4) mod 4, (b div 4) mod 4))
+hst_band8(a, b) = hst_band4(a mod 16, b mod 16) + (16 * hst_band4((a div 16) mod 16, (b div 16) mod 16))
+hst_band16(a, b) = hst_band8(a mod 256, b mod 256) + (256 * hst_band8((a div 256) mod 256, (b div 256) mod 256))
+
+hst_pop2(x) = (x mod 2) + ((x div 2) mod 2)
+hst_pop4(x) = hst_pop2(x mod 4) + hst_pop2((x div 4) mod 4)
+hst_pop8(x) = hst_pop4(x mod 16) + hst_pop4((x div 16) mod 16)
+hst_popcount16(mask) = hst_pop8((mask * (mask >= 0)) mod 256) + hst_pop8(((mask * (mask >= 0)) div 256) mod 256)
+
+hst_pruned_count(total_n, reach_mask) = hsi_max2(0, total_n - hst_popcount16(reach_mask))
+hst_savings_pct(total_n, reach_mask)  = (hst_pruned_count(total_n, reach_mask) * 100) div hsi_max2(1, total_n)
+
+-- =============================================================================
+-- SECTION 3: ZERO-STEPPING TRANSITIVE CLOSURE VIA 4-ROUND MATRIX SQUARING (`hst_reach_16`)
+-- =============================================================================
+-- Graph `g = [m0, ..., m15]`: bit j of `g at [i]` is 1 iff symbol i references symbol j.
+-- `hst_step_mask(g, mask)` unions outgoing edges of all nodes currently set in `mask` in closed form.
+hst_step_mask_u(g, m) = hst_bor16_4(hst_bor16_4((g at [0]) * (m mod 2), (g at [1]) * ((m div 2) mod 2), (g at [2]) * ((m div 4) mod 2), (g at [3]) * ((m div 8) mod 2)), hst_bor16_4((g at [4]) * ((m div 16) mod 2), (g at [5]) * ((m div 32) mod 2), (g at [6]) * ((m div 64) mod 2), (g at [7]) * ((m div 128) mod 2)), hst_bor16_4((g at [8]) * ((m div 256) mod 2), (g at [9]) * ((m div 512) mod 2), (g at [10]) * ((m div 1024) mod 2), (g at [11]) * ((m div 2048) mod 2)), hst_bor16_4((g at [12]) * ((m div 4096) mod 2), (g at [13]) * ((m div 8192) mod 2), (g at [14]) * ((m div 16384) mod 2), (g at [15]) * ((m div 32768) mod 2)))
+hst_step_mask(g, mask) = hst_step_mask_u(g, mask * (mask >= 0))
+
+-- Ensure reflexive bit i in every row i so R^16 = R* captures all paths of length 0..15!
+hst_add_reflexive_16(g) = [hst_bor16(g at [0], 1), hst_bor16(g at [1], 2), hst_bor16(g at [2], 4), hst_bor16(g at [3], 8), hst_bor16(g at [4], 16), hst_bor16(g at [5], 32), hst_bor16(g at [6], 64), hst_bor16(g at [7], 128), hst_bor16(g at [8], 256), hst_bor16(g at [9], 512), hst_bor16(g at [10], 1024), hst_bor16(g at [11], 2048), hst_bor16(g at [12], 4096), hst_bor16(g at [13], 8192), hst_bor16(g at [14], 16384), hst_bor16(g at [15], 32768)]
+
+-- Boolean matrix squaring: (G^2)[i] = union_{k in G[i]} G[k] (`Nothing stepped.`!)
+hst_graph_sq16(g) = [hst_step_mask(g, g at [0]), hst_step_mask(g, g at [1]), hst_step_mask(g, g at [2]), hst_step_mask(g, g at [3]), hst_step_mask(g, g at [4]), hst_step_mask(g, g at [5]), hst_step_mask(g, g at [6]), hst_step_mask(g, g at [7]), hst_step_mask(g, g at [8]), hst_step_mask(g, g at [9]), hst_step_mask(g, g at [10]), hst_step_mask(g, g at [11]), hst_step_mask(g, g at [12]), hst_step_mask(g, g at [13]), hst_step_mask(g, g at [14]), hst_step_mask(g, g at [15])]
+
+-- Exact 4-round doubling closure: G -> G^2 -> G^4 -> G^8 -> G^16 = G* (ceil(log2 16) = 4 jumps!)
+hst_graph_pow4(g)      = hst_graph_sq16(hst_graph_sq16(g))
+hst_graph_closure16(g) = hst_graph_pow4(hst_graph_pow4(hst_add_reflexive_16(g)))
+
+-- Reachability bitmask from `root_mask` over any N <= 16 call graph `g` (`Nothing stepped.`!)
+hst_reach_16(g, root_mask) = hst_step_mask(hst_graph_closure16(g), root_mask)
+
+-- =============================================================================
+-- SECTION 4: SELF-HOSTING HONEYSPEAKC 6-LAYER DEPENDENCY DAG (`HST_SELF_GRAPH`)
+-- =============================================================================
+-- Node 0 (bit 1)  = C1 hsc_ir        : {C1}                  = 1
+-- Node 1 (bit 2)  = C2 hsc_treeshake : {C1, C2}              = 3
+-- Node 2 (bit 4)  = C3 hsc_jump_lower: {C1, C3}              = 5
+-- Node 3 (bit 8)  = C4 hsc_spirv     : {C1, C4}              = 9
+-- Node 4 (bit 16) = C5 hsc_silicon   : {C1, C5}              = 17
+-- Node 5 (bit 32) = C6 hsc_netlist   : {C1, C2, C3, C4, C5, C6} = 63 (master dispatch references C2..C5)
+HST_SELF_TOTAL = 6
+HST_SELF_GRAPH = [1, 3, 5, 9, 17, 63, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768]
+HST_SELF_CLOSURE_G = hst_graph_closure16(HST_SELF_GRAPH)
+
+-- Root layer bitmasks per target_id (0=self, 1=master, 2=treeshake, 3=jump_lower, 4=spirv, 5=silicon, 6=netlist)
+HST_SELF_ROOTS = [63, 32, 2, 4, 8, 16, 32]
+hst_self_root_mask(tid) = [0, HST_SELF_ROOTS at [hsi_cl(tid, 6)]] at [(tid >= 0) * (tid <= 6)]
+
+-- Exact minimal layer closure bitmask for any compiler target ID (0..6) or bilingual Sanskrit word
+hst_self_closure(tid)     = hst_step_mask(HST_SELF_CLOSURE_G, hst_self_root_mask(tid))
+hst_self_closure_word(w)  = hst_self_closure(hst_target_id(w))
+
+-- =============================================================================
+-- SECTION 5: PARALLEL HOLDING SOURCE METRICS (`at once (in the slots)`)
+-- =============================================================================
+-- Given stage-2^8 holding `r = read(file_h, 2, 8)`, counts [lines '\n', defs '=', calls '('] in 1 parallel turn each!
+hst_plane_stats(r) = [hsi_count_byte_plane(r, 10), hsi_count_byte_plane(r, 61), hsi_count_byte_plane(r, 40)]

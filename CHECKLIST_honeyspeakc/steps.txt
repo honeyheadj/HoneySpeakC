@@ -1,0 +1,3 @@
+21	सञ्चिकाः परीक्ष । सर्वे क्रमभेदाः समाः सन्तु ।	sañcikāḥ parīkṣa | sarve kramabhedāḥ samāḥ santu |	Verify all HoneySpeakC libraries, silicon outputs, self-hosting fixed point, and --orders 12 via verify_all.sh.
+22	पूर्वं भविष्यवाक्यं लिख । तस्य मुद्राङ्कं स्थापय ।	pūrvaṃ bhaviṣyavākyaṃ likha | tasya mudrāṅkaṃ sthāpaya |	Write and SHA-256 hash every pre-run prediction sheet before running.
+23	सीमाः रक्ष । किमपि पुरातनं न परिवर्तय ।	sīmāḥ rakṣa | kimapi purātanaṃ na parivartaya |	Preserve read-only boundaries on HoneyDev, honeyspeak, honeymind, and HoneySwarm.

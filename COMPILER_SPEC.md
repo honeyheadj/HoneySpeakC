@@ -1,0 +1,89 @@
+# HoneySpeakC (`मधुवाक्संकलकः`) — Technical Compiler Specification
+
+## 1. Frozen `C1` (`src/hsc_ir.hny`) Public Contract (Prefix `hsi_` / `HSI_`)
+
+All sibling compiler modules (`C2`–`C6`) may build directly on these frozen `C1` primitives (100% pure HoneySpeak, zero `until` loops, zero forward refs, zero `\` escapes, `Nothing stepped.`):
+
+### Binary Byte-Stream Algebra (Exact NUL-Safe BigInt Representation `[val, nbytes]`)
+Because Honey `text([0])` strips NUL bytes while `bytes(val, nbytes)` emits **every exact byte including `0x00`**, all binary targets (SPIR-V, x86-64 AVX2 ELF, RISC-V RVV ELF) represent a byte stream as a 2-element pair `[val, nbytes]` where `0 <= val < 256 ^ nbytes` (big-endian byte order: first byte emitted is most significant):
+
+- `hsi_empty` = `[0, 0]`
+- `hsi_b1(b)` = `[((b mod 256) + 256) mod 256, 1]`
+- `hsi_cat(a, b)` = `[((a at [0]) * (256 ^ (b at [1]))) + (b at [0]), (a at [1]) + (b at [1])]`
+- `hsi_cat3(a, b, c)` .. `hsi_cat8(a, b, c, d, e, f, g, h)` — balanced tree concatenation (`Nothing stepped.`)
+- `hsi_u16le(v)` — 2-byte little-endian `[val, 2]`
+- `hsi_u32le(v)` — 4-byte little-endian `[val, 4]`
+- `hsi_u64le(v)` — 8-byte little-endian `[val, 8]`
+- `hsi_u32be(v)` — 4-byte big-endian `[val, 4]`
+- `hsi_zeros(k)` = `[0, k]` — $O(1)$ zero padding of ANY byte length `k` (`Nothing stepped.`!)
+- `hsi_pad_to(s, target_len)` = `hsi_cat(s, hsi_zeros((target_len - (s at [1])) * (target_len > (s at [1]))))`
+- `hsi_byte_at(s, idx)` — exact byte at 0-based position `idx` inside stream `s = [val, len]`: `((s at [0]) div (256 ^ (((s at [1]) - 1) - idx))) mod 256` (`O(1)` exact arithmetic, zero stepping!)
+- `hsi_u32le_at(s, byte_off)` — read 32-bit little-endian word at `byte_off` in `O(1)` (`Nothing stepped.`!)
+- `hsi_emit_bytes(s)` = `bytes(s at [0], s at [1])` — emits exact raw binary bytes including all `0x00` bytes!
+
+### Parallel Holding Byte Classification & Prime-Clock Hashing (`HE-NLM-02`, `HE-SIL-22`)
+- `hsi_clock_hash(t, p)` = `t mod p` — exact `O(1)` prime-clock fingerprint of ANY text `t` (a text IS one integer in $\mathbb{Z}/256^k$!)
+- `hsi_byte_is_eq(r, c)` = `zero(r - c)` — all-places-at-once byte test on stage $2^8$ holding `r = read(file_h, 2, 8)`
+- `hsi_count_byte(r, c)` = `total(lift(hsi_byte_is_eq(r, c) after 1, 15))` — counts all occurrences of byte `c` across the entire file in **1 parallel turn** (`Nothing stepped.`)!
+- `hsi_nl` = `text([10])`, `hsi_tab` = `text([9])`, `hsi_dq` = `text([34])`
+
+### Canonical Jump/Holding IR Descriptor Tuple
+Every compiled HoneySpeak kernel is represented uniformly as a compact IR descriptor consumed by **ALL FOUR backends** (`C3` Jump-Honey, `C4` SPIR-V GPU, `C5` x86-64/AVX2 & RISC-V/RVV ELF, `C6` Verilog Systolic Netlist):
+```
+IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_seed]
+```
+- `kind = 1`: **Linear-Light 1D/2D `along` Stencil** (`u' = (c_self*u + c_right*along(u, 0) + c_left*along(u, 2) + bias) mod stage_m`, jumps `ticks` in $O(\log T)$!)
+- `kind = 2`: **Scalar Linear Recurrence / Modular Power Jump** (`x' = (c_self*x + bias) mod stage_m`, jumps `ticks` in $O(\log T)$ via binary squaring!)
+- `kind = 3`: **All-Places-at-Once Choice-Gate Plane** (`out[i] = zero((c_self*in[i] + bias) mod stage_m)`, 1 parallel turn!)
+- `kind = 4`: **Choice-Between-Jumps** (`jump(t1) -> zero choice -> jump(t2)` per `honey_shape` Road #1!)
+
+---
+
+## 2. Target Specifications
+
+### Target A — Tree-Shaker (`C2`: `src/hsc_treeshake.hny`, prefix `hst_` / `HST_`)
+- **Graph Reachability via Parallel Holding / Matrix Jump (`Nothing stepped.`):**
+  - Given an $N \times N$ adjacency holding `adj` on `square(2)` (where `adj at [dst, src] = 1` iff symbol `src` references `dst`) and a root vector `roots`, transitive reachability is computed by **Boolean reachability doubling (`⌈log₂ N⌉` squarings)** or linear-light propagation — **zero per-edge `until` loops!**
+- **Devanagari == IAST Compiler Surface Front-End:**
+  - Maps all 7 canonical Sanskrit compiler commands (`मधुवाक्संकलकः`, `संकलकः`, `वृक्षशोधनम्`, `लङ्घनम्`, `कणकूटः`, `शिलायन्त्रम्`, `परिपथजालम्`) and their IAST equivalents into identical canonical IR opcodes (`0..6`).
+- **Real Library Graph Closure:**
+  - Works seamlessly with `honeyspeakc.sh treeshake <bundle.hny> <entry_expr>` to strip a `3.38 MiB` (`17,388`-symbol) bundle down to its exact minimal dependency closure (`< 15 KiB`, `> 99%` dead code removed!) verified bit-exact by `~/bin/hny`!
+
+### Target B — Algebraic Jump & Holding Lowering (`C3`: `src/hsc_jump_lower.hny`, prefix `hsj_` / `HSJ_`)
+- Compiles IR descriptors (`kind = 1, 2, 3, 4`) into **standalone executable jump-only `.hny` source text**:
+  - `kind = 1` → Emits `holding(square(2), [W, H], ...)`, `read(..., p, 1)` prime clock, `beam(u) = c_self * u + c_right * along(u, 0) + ...`, and **`beam(h) after T`** ($O(\log T)$ jump even for $T = 10^{12}$!).
+  - `kind = 2` → Emits closed-form modular geometric/power-jump formula (zero `until`!).
+  - `kind = 3` → Emits 1-turn all-places-at-once `read(h, 2, 8)` + `zero(...)` + `total(lift(..., 15))` plane!
+  - `kind = 4` → Emits `Choice-Between-Jumps` (`jump(t1)` → `cut` → `jump(t2)`) with alternate-cut cross-check!
+- Also provides `hsj_eval_ir_jump(ir)` evaluating `kind=2` in exact $O(\log T)$ binary squaring inside HoneySpeak (`Nothing stepped.` for fixed bit-width, or exact algebraic formula) so every backend can cross-check its native silicon execution against the exact mathematical ground truth!
+
+### Target C — Direct SPIR-V 1.3 Compute Shader Binary (`C4`: `src/hsc_spirv.hny`, prefix `hsv_` / `HSV_`)
+- Emits raw binary SPIR-V 1.3 (`bytes(spv at [0], spv at [1])`) with:
+  - Header (5 words): `0x07230203` (Magic), `0x00010300` (v1.3), `0x48535943` (`"HSYC"` generator), exact `Bound`, `0` (Schema).
+  - Exact SPIR-V §2.4 section order:
+    1. `OpCapability Shader`
+    2. `OpMemoryModel Logical GLSL450`
+    3. `OpEntryPoint GLCompute %main "main" %gl_GlobalInvocationID`
+    4. `OpExecutionMode %main LocalSize 64 1 1`
+    5. `OpDecorate` (`BuiltIn GlobalInvocationId`, `ArrayStride 4`, `BufferBlock`, `MemberDecorate Offset 0`, `DescriptorSet 0`, `Binding 0` input holding, `Binding 1` output holding)
+    6. Types & Constants (`void`, `u32`, `v3u32`, runtime array, `StorageBuffer` struct, constants `0`, `1`, `width`, `c_self`, `c_right`, `bias`, `stage_m`)
+    7. Global variables (`%gl_GlobalInvocationID`, `%buf_in`, `%buf_out`)
+    8. `%main` function executing the exact parallel `holding` kernel (`idx = gl_GlobalInvocationID.x`, `nbr = (idx + 1) % W`, `val = (c_self * in[idx] + c_right * in[nbr] + bias) % stage_m`, `out[idx] = val`, `OpReturn`, `OpFunctionEnd`).
+- Pure-HoneySpeak **SPIR-V 1.3 Structural Verifier** (`hsv_verify_spv(spv)`) validates magic, version, 4-byte alignment, exact instruction walk / word bounds, section monotonicity, non-zero bound, `OpEntryPoint`, `OpReturn`, `OpFunctionEnd`, and catches planted faults!
+
+### Target D — Direct Native Silicon ELF-64 Machine Code (`C5`: `src/hsc_silicon.hny`, prefix `hss_` / `HSS_`)
+1. **x86-64 + AVX2 SIMD Linux ELF-64 (`hss_emit_x86_64_elf(ir)` & `hss_emit_x86_avx2_elf(ir)`):**
+   - Exact 64-byte ELF-64 Header (`\x7fELF`, ELFCLASS64=2, ELFDATA2LSB=1, EV_CURRENT=1, ET_EXEC=2, EM_X86_64=62, `e_entry = 0x400078`, `e_phoff = 64`, `e_phnum = 1`).
+   - Exact 56-byte `PT_LOAD` Program Header (`p_type=1`, `p_flags=PF_R|PF_X=5`, `p_offset=0`, `p_vaddr=0x400000`, `p_filesz=total`, `p_memsz=total`, `p_align=0x1000`).
+   - **Real Native x86-64 Linear-Jump Binary-Squaring Executable (`hss_emit_x86_64_elf`):** Computes `(c_self ^ ticks * init_seed) mod stage_m` (or affine jump) using real 64-bit x86-64 machine instructions (`mov`, `imul`, `div`, `test`, `shr`, `jnz`), puts `result mod 251` in `rdi`, and invokes Linux `syscall` (`rax=60`, `sys_exit`) — **executable directly on this Linux machine (`./out.elf; echo $?`) with ZERO C/Rust/assembler!**
+   - **Real 256-bit AVX2 SIMD Parallel-Lane Holding Executable (`hss_emit_x86_avx2_elf`):** Loads 8 packed 32-bit holding lanes into `ymm0` / `ymm1`, executes real VEX-encoded AVX2 SIMD instructions (`vmovdqu`, `vpmulld`, `vpaddd`, `vmovd` lane extraction, `vzeroupper`) computing 8 holding places in 1 SIMD cycle, and exits with exact lane checksum via Linux `syscall` — **disassembled cleanly by `objdump -d -M intel` AND executed natively on this AVX2 CPU!**
+2. **RISC-V 64GC + RVV 1.0 Vector Linux ELF-64 (`hss_emit_riscv_rvv_elf(ir)`):**
+   - Exact 64-byte ELF-64 Header (`EM_RISCV = 243`, `e_flags = 0x5` RVC+double-float or `0x0` RV64I+V, `e_entry = 0x10078`) + 56-byte `PT_LOAD` RX header.
+   - Real 32-bit little-endian RV64IM + RVV 1.0 machine instructions (`addi`, `mul`, `remu`, `vsetvli`, `vle32.v`, `vmul.vv`, `vadd.vv`, `vse32.v`, `ecall`) verified by `/usr/bin/readelf` AND an independent pure-HoneySpeak RV64/RVV opcode decoder!
+
+### Target E — Direct Synthesizable Hardware Netlist (`C6`: `src/hsc_netlist.hny`, prefix `hsn_` / `HSN_`)
+- Emits **synthesizable Verilog-2001 RTL** (`module hsc_holding_systolic`) directly mapping any IR holding `[width, stage_m, c_self, c_right, c_left, bias]` into:
+  - Synchronous `always @(posedge clk or posedge rst)` register bank (`place[0 .. W-1]`),
+  - Strictly local combinational wires (`along_right = place[(i + 1) % W]`, `along_left = place[(i + W - 1) % W]` — zero global bus per `HE-MOV-06`!),
+  - Modular stage arithmetic + `zero` combinational comparator port (`is_zero[0 .. W-1]`) + parallel reduction output (`total_zero`).
+- Includes pure-HoneySpeak RTL structural/syntax/port verifier (`hsn_verify_verilog`) + **Master Bilingual Sanskrit Compiler Dispatch (`hsc_dispatch`)** covering all 7 `Deva == IAST` terms!

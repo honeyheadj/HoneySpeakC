@@ -1,0 +1,273 @@
+-- HONEYSPEAKC LAYER C4: DIRECT SPIR-V 1.3 GPU COMPUTE BINARY EMITTER & VERIFIER
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_spirv.hny
+-- Version: v0.1.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO GLSL/WGSL, ZERO Python, ZERO `until`!)
+-- Emits complete NUL-safe SPIR-V 1.3 compute shader binaries (`[bigint_val, nbytes]`) and verifies
+-- every header field, section order (§2.4), instruction word boundary, SSA bound, and embedded IR
+-- constant strictly via closed-form exact algebra (`Nothing stepped.`).
+-- Strict symbol prefix: ALL top-level identifiers use `hsv_` or `HSV_`.
+-- ZERO top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+
+-- =============================================================================
+-- SECTION 1: SPIR-V 1.3 MAGIC, HEADER, OPCODE & ENUM CONSTANTS
+-- =============================================================================
+HSV_VERSION     = "v0.1.0"
+HSV_MAGIC       = 119734787
+HSV_SPV_VER_13  = 66304
+HSV_GENERATOR   = 1213421891
+HSV_MAIN_WORD   = 1852399981
+HSV_BOUND       = 37
+HSV_BOUND_GATE  = 40
+HSV_FN_END_WORD = 65592
+
+-- Exact SPIR-V instruction header word: (WordCount << 16) | Opcode
+hsv_op(wc, opc) = (wc * 65536) + opc
+
+-- SPIR-V 1.3 Opcodes (§3.32)
+HSV_OP_MEM_MODEL       = 14
+HSV_OP_ENTRY_POINT     = 15
+HSV_OP_EXEC_MODE       = 16
+HSV_OP_CAPABILITY      = 17
+HSV_OP_TYPE_VOID       = 19
+HSV_OP_TYPE_BOOL       = 20
+HSV_OP_TYPE_INT        = 21
+HSV_OP_TYPE_VEC        = 23
+HSV_OP_TYPE_RTARR      = 29
+HSV_OP_TYPE_STRUCT     = 30
+HSV_OP_TYPE_PTR        = 32
+HSV_OP_TYPE_FUNC       = 33
+HSV_OP_CONSTANT        = 43
+HSV_OP_FUNC            = 54
+HSV_OP_FUNC_END        = 56
+HSV_OP_VARIABLE        = 59
+HSV_OP_LOAD            = 61
+HSV_OP_STORE           = 62
+HSV_OP_ACCESS_CHAIN    = 65
+HSV_OP_DECORATE        = 71
+HSV_OP_MEMBER_DECORATE = 72
+HSV_OP_IADD            = 128
+HSV_OP_IMUL            = 132
+HSV_OP_UMOD            = 137
+HSV_OP_SELECT          = 169
+HSV_OP_IEQUAL          = 170
+HSV_OP_LABEL           = 248
+HSV_OP_RETURN          = 253
+
+-- SPIR-V 1.3 Enumerants (§3)
+HSV_CAP_SHADER      = 1
+HSV_ADDR_LOGICAL    = 0
+HSV_MEM_GLSL450     = 1
+HSV_EXEC_GLCOMPUTE  = 5
+HSV_MODE_LOCAL_SIZE = 17
+HSV_SC_INPUT        = 1
+HSV_SC_STORAGE_BUF  = 12
+HSV_DEC_BLOCK       = 2
+HSV_DEC_ARR_STRIDE  = 6
+HSV_DEC_BUILTIN     = 11
+HSV_DEC_BINDING     = 33
+HSV_DEC_DESC_SET    = 34
+HSV_DEC_OFFSET      = 35
+HSV_BUILTIN_GID     = 28
+HSV_FN_CTRL_NONE    = 0
+
+-- =============================================================================
+-- SECTION 2: UNIQUE SSA RESULT ID ALLOCATION (ALL STRICTLY 0 < id < Bound)
+-- =============================================================================
+-- Types (Section 9a)
+HSV_ID_T_VOID       = 1
+HSV_ID_T_FN         = 2
+HSV_ID_T_U32        = 3
+HSV_ID_T_V3U32      = 4
+HSV_ID_T_PTR_IN_V3  = 5
+HSV_ID_T_PTR_IN_U32 = 6
+HSV_ID_T_RTARR      = 7
+HSV_ID_T_BUF        = 8
+HSV_ID_T_PTR_SB_BUF = 9
+HSV_ID_T_PTR_SB_U32 = 10
+
+-- Constants (Section 9b — parameterized directly from IR)
+HSV_ID_C_0          = 11
+HSV_ID_C_1          = 12
+HSV_ID_C_W          = 13
+HSV_ID_C_C0         = 14
+HSV_ID_C_CR         = 15
+HSV_ID_C_BIAS       = 16
+HSV_ID_C_M          = 17
+
+-- Global Variables (Section 9c)
+HSV_ID_GL_GID       = 18
+HSV_ID_V_IN         = 19
+HSV_ID_V_OUT        = 20
+
+-- Function `%main` Body (Section 11)
+HSV_ID_MAIN         = 21
+HSV_ID_LBL          = 22
+HSV_ID_P_GID_X      = 23
+HSV_ID_IDX          = 24
+HSV_ID_P_IN_SELF    = 25
+HSV_ID_IN_SELF      = 26
+HSV_ID_IDX_P1       = 27
+HSV_ID_IDX_R        = 28
+HSV_ID_P_IN_R       = 29
+HSV_ID_IN_R         = 30
+HSV_ID_T1           = 31
+HSV_ID_T2           = 32
+HSV_ID_SUM0         = 33
+HSV_ID_SUM1         = 34
+HSV_ID_RES          = 35
+HSV_ID_P_OUT        = 36
+
+-- Choice-Gate Extension IDs (`zero(...)` via OpIEqual + OpSelect, Bound = 40)
+HSV_ID_T_BOOL       = 37
+HSV_ID_IS_ZERO      = 38
+HSV_ID_GATE_RES     = 39
+
+-- =============================================================================
+-- SECTION 3: SPIR-V 1.3 SECTION CONSTRUCTORS (§2.4 EXACT ORDER, ZERO STEPPING)
+-- =============================================================================
+-- 5-word SPIR-V 1.3 Header (20 bytes)
+hsv_header(bnd) = hsi_w5(HSV_MAGIC, HSV_SPV_VER_13, HSV_GENERATOR, bnd, 0)
+
+-- Sections 1, 4, 5, 6: Capability, MemoryModel, EntryPoint "main", LocalSize(64,1,1) (17 words)
+hsv_i_cap   = hsi_w2(hsv_op(2, HSV_OP_CAPABILITY), HSV_CAP_SHADER)
+hsv_i_mem   = hsi_w3(hsv_op(3, HSV_OP_MEM_MODEL), HSV_ADDR_LOGICAL, HSV_MEM_GLSL450)
+hsv_i_entry = hsi_w6(hsv_op(6, HSV_OP_ENTRY_POINT), HSV_EXEC_GLCOMPUTE, HSV_ID_MAIN, HSV_MAIN_WORD, 0, HSV_ID_GL_GID)
+hsv_i_exec  = hsi_w6(hsv_op(6, HSV_OP_EXEC_MODE), HSV_ID_MAIN, HSV_MODE_LOCAL_SIZE, 64, 1, 1)
+hsv_sec_prologue = hsi_cat4(hsv_i_cap, hsv_i_mem, hsv_i_entry, hsv_i_exec)
+
+-- Section 8: Annotations (BuiltIn, ArrayStride 4, Block, Offset 0, Set 0 Binding 0/1) (32 words)
+hsv_d_gid    = hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSV_ID_GL_GID, HSV_DEC_BUILTIN, HSV_BUILTIN_GID)
+hsv_d_stride = hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSV_ID_T_RTARR, HSV_DEC_ARR_STRIDE, 4)
+hsv_d_block  = hsi_w3(hsv_op(3, HSV_OP_DECORATE), HSV_ID_T_BUF, HSV_DEC_BLOCK)
+hsv_d_off0   = hsi_w5(hsv_op(5, HSV_OP_MEMBER_DECORATE), HSV_ID_T_BUF, 0, HSV_DEC_OFFSET, 0)
+hsv_d_in_ds  = hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSV_ID_V_IN, HSV_DEC_DESC_SET, 0)
+hsv_d_in_bi  = hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSV_ID_V_IN, HSV_DEC_BINDING, 0)
+hsv_d_out_ds = hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSV_ID_V_OUT, HSV_DEC_DESC_SET, 0)
+hsv_d_out_bi = hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSV_ID_V_OUT, HSV_DEC_BINDING, 1)
+hsv_sec_annot = hsi_cat8(hsv_d_gid, hsv_d_stride, hsv_d_block, hsv_d_off0, hsv_d_in_ds, hsv_d_in_bi, hsv_d_out_ds, hsv_d_out_bi)
+
+-- Section 9a: Type Declarations (35 words base, 37 words gate)
+hsv_t_void    = hsi_w2(hsv_op(2, HSV_OP_TYPE_VOID), HSV_ID_T_VOID)
+hsv_t_fn      = hsi_w3(hsv_op(3, HSV_OP_TYPE_FUNC), HSV_ID_T_FN, HSV_ID_T_VOID)
+hsv_t_u32     = hsi_w4(hsv_op(4, HSV_OP_TYPE_INT), HSV_ID_T_U32, 32, 0)
+hsv_t_v3      = hsi_w4(hsv_op(4, HSV_OP_TYPE_VEC), HSV_ID_T_V3U32, HSV_ID_T_U32, 3)
+hsv_t_pin_v3  = hsi_w4(hsv_op(4, HSV_OP_TYPE_PTR), HSV_ID_T_PTR_IN_V3, HSV_SC_INPUT, HSV_ID_T_V3U32)
+hsv_t_pin_u32 = hsi_w4(hsv_op(4, HSV_OP_TYPE_PTR), HSV_ID_T_PTR_IN_U32, HSV_SC_INPUT, HSV_ID_T_U32)
+hsv_t_rtarr   = hsi_w3(hsv_op(3, HSV_OP_TYPE_RTARR), HSV_ID_T_RTARR, HSV_ID_T_U32)
+hsv_t_buf     = hsi_w3(hsv_op(3, HSV_OP_TYPE_STRUCT), HSV_ID_T_BUF, HSV_ID_T_RTARR)
+hsv_t_psb_buf = hsi_w4(hsv_op(4, HSV_OP_TYPE_PTR), HSV_ID_T_PTR_SB_BUF, HSV_SC_STORAGE_BUF, HSV_ID_T_BUF)
+hsv_t_psb_u32 = hsi_w4(hsv_op(4, HSV_OP_TYPE_PTR), HSV_ID_T_PTR_SB_U32, HSV_SC_STORAGE_BUF, HSV_ID_T_U32)
+hsv_t_bool    = hsi_w2(hsv_op(2, HSV_OP_TYPE_BOOL), HSV_ID_T_BOOL)
+hsv_sec_types_base = hsi_cat(hsi_cat5(hsv_t_void, hsv_t_fn, hsv_t_u32, hsv_t_v3, hsv_t_pin_v3), hsi_cat5(hsv_t_pin_u32, hsv_t_rtarr, hsv_t_buf, hsv_t_psb_buf, hsv_t_psb_u32))
+hsv_sec_types_gate = hsi_cat(hsv_sec_types_base, hsv_t_bool)
+
+-- Section 9b: Parameterized 32-bit Unsigned Constants from Canonical IR (28 words)
+hsv_const_u32(cid, val) = hsi_w4(hsv_op(4, HSV_OP_CONSTANT), HSV_ID_T_U32, cid, val)
+hsv_sec_consts(ir) = hsi_cat7(hsv_const_u32(HSV_ID_C_0, 0), hsv_const_u32(HSV_ID_C_1, 1), hsv_const_u32(HSV_ID_C_W, hsi_ir_w(ir)), hsv_const_u32(HSV_ID_C_C0, hsi_ir_c0(ir)), hsv_const_u32(HSV_ID_C_CR, hsi_ir_cr(ir)), hsv_const_u32(HSV_ID_C_BIAS, hsi_ir_bias(ir)), hsv_const_u32(HSV_ID_C_M, hsi_ir_m(ir)))
+
+-- Section 9c: Global Variables (`gl_GlobalInvocationID`, Input Buffer, Output Buffer) (12 words)
+hsv_v_gid   = hsi_w4(hsv_op(4, HSV_OP_VARIABLE), HSV_ID_T_PTR_IN_V3, HSV_ID_GL_GID, HSV_SC_INPUT)
+hsv_v_in    = hsi_w4(hsv_op(4, HSV_OP_VARIABLE), HSV_ID_T_PTR_SB_BUF, HSV_ID_V_IN, HSV_SC_STORAGE_BUF)
+hsv_v_out   = hsi_w4(hsv_op(4, HSV_OP_VARIABLE), HSV_ID_T_PTR_SB_BUF, HSV_ID_V_OUT, HSV_SC_STORAGE_BUF)
+hsv_sec_globals = hsi_cat3(hsv_v_gid, hsv_v_in, hsv_v_out)
+
+-- Section 11: Parallel Holding + Local `along(u, 0)` + Modular Clock Kernel `%main`
+hsv_fn_01 = hsi_w5(hsv_op(5, HSV_OP_FUNC), HSV_ID_T_VOID, HSV_ID_MAIN, HSV_FN_CTRL_NONE, HSV_ID_T_FN)
+hsv_fn_02 = hsi_w2(hsv_op(2, HSV_OP_LABEL), HSV_ID_LBL)
+hsv_fn_03 = hsi_w5(hsv_op(5, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_IN_U32, HSV_ID_P_GID_X, HSV_ID_GL_GID, HSV_ID_C_0)
+hsv_fn_04 = hsi_w4(hsv_op(4, HSV_OP_LOAD), HSV_ID_T_U32, HSV_ID_IDX, HSV_ID_P_GID_X)
+hsv_fn_05 = hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_SB_U32, HSV_ID_P_IN_SELF, HSV_ID_V_IN, HSV_ID_C_0, HSV_ID_IDX)
+hsv_fn_06 = hsi_w4(hsv_op(4, HSV_OP_LOAD), HSV_ID_T_U32, HSV_ID_IN_SELF, HSV_ID_P_IN_SELF)
+hsv_fn_07 = hsi_w5(hsv_op(5, HSV_OP_IADD), HSV_ID_T_U32, HSV_ID_IDX_P1, HSV_ID_IDX, HSV_ID_C_1)
+hsv_fn_08 = hsi_w5(hsv_op(5, HSV_OP_UMOD), HSV_ID_T_U32, HSV_ID_IDX_R, HSV_ID_IDX_P1, HSV_ID_C_W)
+hsv_fn_09 = hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_SB_U32, HSV_ID_P_IN_R, HSV_ID_V_IN, HSV_ID_C_0, HSV_ID_IDX_R)
+hsv_fn_10 = hsi_w4(hsv_op(4, HSV_OP_LOAD), HSV_ID_T_U32, HSV_ID_IN_R, HSV_ID_P_IN_R)
+hsv_fn_11 = hsi_w5(hsv_op(5, HSV_OP_IMUL), HSV_ID_T_U32, HSV_ID_T1, HSV_ID_C_C0, HSV_ID_IN_SELF)
+hsv_fn_12 = hsi_w5(hsv_op(5, HSV_OP_IMUL), HSV_ID_T_U32, HSV_ID_T2, HSV_ID_C_CR, HSV_ID_IN_R)
+hsv_fn_13 = hsi_w5(hsv_op(5, HSV_OP_IADD), HSV_ID_T_U32, HSV_ID_SUM0, HSV_ID_T1, HSV_ID_T2)
+hsv_fn_14 = hsi_w5(hsv_op(5, HSV_OP_IADD), HSV_ID_T_U32, HSV_ID_SUM1, HSV_ID_SUM0, HSV_ID_C_BIAS)
+hsv_fn_15 = hsi_w5(hsv_op(5, HSV_OP_UMOD), HSV_ID_T_U32, HSV_ID_RES, HSV_ID_SUM1, HSV_ID_C_M)
+hsv_fn_16 = hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_SB_U32, HSV_ID_P_OUT, HSV_ID_V_OUT, HSV_ID_C_0, HSV_ID_IDX)
+hsv_fn_body = hsi_cat16(hsv_fn_01, hsv_fn_02, hsv_fn_03, hsv_fn_04, hsv_fn_05, hsv_fn_06, hsv_fn_07, hsv_fn_08, hsv_fn_09, hsv_fn_10, hsv_fn_11, hsv_fn_12, hsv_fn_13, hsv_fn_14, hsv_fn_15, hsv_fn_16)
+
+hsv_fn_st_store = hsi_w3(hsv_op(3, HSV_OP_STORE), HSV_ID_P_OUT, HSV_ID_RES)
+hsv_fn_eq       = hsi_w5(hsv_op(5, HSV_OP_IEQUAL), HSV_ID_T_BOOL, HSV_ID_IS_ZERO, HSV_ID_RES, HSV_ID_C_0)
+hsv_fn_sel      = hsi_w6(hsv_op(6, HSV_OP_SELECT), HSV_ID_T_U32, HSV_ID_GATE_RES, HSV_ID_IS_ZERO, HSV_ID_C_1, HSV_ID_C_0)
+hsv_fn_gt_store = hsi_w3(hsv_op(3, HSV_OP_STORE), HSV_ID_P_OUT, HSV_ID_GATE_RES)
+hsv_fn_ret      = hsi_u32le(hsv_op(1, HSV_OP_RETURN))
+hsv_fn_end      = hsi_u32le(hsv_op(1, HSV_OP_FUNC_END))
+
+hsv_sec_fn_stencil = hsi_cat4(hsv_fn_body, hsv_fn_st_store, hsv_fn_ret, hsv_fn_end)
+hsv_sec_fn_gate    = hsi_cat6(hsv_fn_body, hsv_fn_eq, hsv_fn_sel, hsv_fn_gt_store, hsv_fn_ret, hsv_fn_end)
+
+-- =============================================================================
+-- SECTION 4: PUBLIC SPIR-V 1.3 COMPUTE SHADER EMITTERS (`Nothing stepped.`)
+-- =============================================================================
+-- Full stencil/clock compute shader (211 words = 844 bytes, 51 instructions, Bound = 37)
+hsv_emit_stencil_spv(ir) = hsi_cat7(hsv_header(HSV_BOUND), hsv_sec_prologue, hsv_sec_annot, hsv_sec_types_base, hsv_sec_consts(ir), hsv_sec_globals, hsv_sec_fn_stencil)
+
+-- Parallel `zero(...)` choice-gate compute shader (224 words = 896 bytes, 54 instructions, Bound = 40)
+hsv_emit_gate_spv(ir) = hsi_cat7(hsv_header(HSV_BOUND_GATE), hsv_sec_prologue, hsv_sec_annot, hsv_sec_types_gate, hsv_sec_consts(ir), hsv_sec_globals, hsv_sec_fn_gate)
+
+-- Canonical IR-dispatched SPIR-V 1.3 emitter (routes `kind == 3` GATE to choice-gate shader)
+hsv_emit_spv(ir) = [hsv_emit_stencil_spv(ir), hsv_emit_gate_spv(ir)] at [(hsi_ir_kind(ir) == HSI_KIND_GATE)]
+
+-- =============================================================================
+-- SECTION 5: PURE-HONEYSPEAK SPIR-V 1.3 STRUCTURAL & SPEC VERIFIER (ZERO `until`)
+-- =============================================================================
+hsv_spv_word(spv, widx) = hsi_u32le_at(spv, widx * 4)
+hsv_spv_nwords(spv)     = hsi_len(spv) div 4
+hsv_spv_bound(spv)      = hsi_u32le_at(spv, 12)
+
+-- Header validity: len >= 20, 4-byte aligned, Magic, v1.3, HSYC generator, Bound > 10, Schema == 0
+hsv_hdr_ok(spv) = (hsi_len(spv) >= 20) * ((hsi_len(spv) mod 4) == 0) * (hsi_u32le_at(spv, 0) == HSV_MAGIC) * (hsi_u32le_at(spv, 4) == HSV_SPV_VER_13) * (hsi_u32le_at(spv, 8) == HSV_GENERATOR) * (hsi_u32le_at(spv, 12) > 10) * (hsi_u32le_at(spv, 16) == 0)
+
+-- SPIR-V 1.3 §2.4 section rank classifier (0 = unknown/illegal opcode)
+hsv_sec_rank(opc) = (1 * (opc == 17)) + (2 * (opc == 14)) + (3 * (opc == 15)) + (4 * (opc == 16)) + (5 * ((opc == 71) + (opc == 72))) + (6 * ((opc == 19) + (opc == 20) + (opc == 21) + (opc == 23) + (opc == 29) + (opc == 30) + (opc == 32) + (opc == 33) + (opc == 43) + (opc == 59))) + (7 * ((opc == 54) + (opc == 56) + (opc == 61) + (opc == 62) + (opc == 65) + (opc == 128) + (opc == 132) + (opc == 137) + (opc == 169) + (opc == 170) + (opc == 248) + (opc == 253)))
+
+-- Minimum valid instruction word count per supported SPIR-V 1.3 opcode
+hsv_min_wc(opc) = (1 * ((opc == 56) + (opc == 253))) + (2 * ((opc == 17) + (opc == 19) + (opc == 20) + (opc == 248))) + (3 * ((opc == 14) + (opc == 16) + (opc == 29) + (opc == 30) + (opc == 33) + (opc == 62) + (opc == 71))) + (4 * ((opc == 21) + (opc == 23) + (opc == 32) + (opc == 43) + (opc == 59) + (opc == 61) + (opc == 72))) + (5 * ((opc == 15) + (opc == 54) + (opc == 65) + (opc == 128) + (opc == 132) + (opc == 137) + (opc == 170))) + (6 * (opc == 169))
+
+-- SSA result-ID operand position (word 1 for OpType*/OpLabel; word 2 for value-producing ops)
+hsv_has_res1(opc) = (opc == 19) + (opc == 20) + (opc == 21) + (opc == 23) + (opc == 29) + (opc == 30) + (opc == 32) + (opc == 33) + (opc == 248)
+hsv_has_res2(opc) = (opc == 43) + (opc == 54) + (opc == 59) + (opc == 61) + (opc == 65) + (opc == 128) + (opc == 132) + (opc == 137) + (opc == 169) + (opc == 170)
+
+-- Exact bitmask helpers (0 stepping)
+hsv_set_bit(m, b, c) = m + (b * c * (1 - ((m div b) mod 2)))
+hsv_flg_upd(f, opc, wc, w1, w2) = hsv_set_bit(hsv_set_bit(hsv_set_bit(hsv_set_bit(hsv_set_bit(hsv_set_bit(hsv_set_bit(hsv_set_bit(hsv_set_bit(f, 1, (opc == 17) * (wc == 2) * (w1 == 1)), 2, (opc == 14) * (wc == 3) * (w1 == 0) * (w2 == 1)), 4, (opc == 15) * (wc >= 5) * (w1 == 5)), 8, (opc == 16) * (wc == 6) * (w2 == 17)), 16, (opc == 54) * (wc == 5)), 32, (opc == 253) * (wc == 1)), 64, (opc == 56) * (wc == 1)), 128, (opc == 170) * (wc == 5)), 256, (opc == 169) * (wc == 6))
+
+-- Unrolled 64-instruction closed-form SPIR-V stream walker (ZERO `until`, `Nothing stepped.`!)
+-- State = [pos, bad, flg, lw, psec, cnt, cw, cc0, ccr, cb, cm, cfnd]
+hsv_walk_commit(st, ok, w0, w1, w2, w3, wc, opc, sec, is_c) = [[st at [0], 1, st at [2], st at [3], st at [4], st at [5], st at [6], st at [7], st at [8], st at [9], st at [10], st at [11]], [(st at [0]) + wc, 0, hsv_flg_upd(st at [2], opc, wc, w1, w2), w0, sec, (st at [5]) + 1, [st at [6], w3] at [is_c * (w2 == HSV_ID_C_W)], [st at [7], w3] at [is_c * (w2 == HSV_ID_C_C0)], [st at [8], w3] at [is_c * (w2 == HSV_ID_C_CR)], [st at [9], w3] at [is_c * (w2 == HSV_ID_C_BIAS)], [st at [10], w3] at [is_c * (w2 == HSV_ID_C_M)], hsv_set_bit(hsv_set_bit(hsv_set_bit(hsv_set_bit(hsv_set_bit(st at [11], 1, is_c * (w2 == HSV_ID_C_W)), 2, is_c * (w2 == HSV_ID_C_C0)), 4, is_c * (w2 == HSV_ID_C_CR)), 8, is_c * (w2 == HSV_ID_C_BIAS)), 16, is_c * (w2 == HSV_ID_C_M))]] at [ok]
+
+hsv_walk_eval_r(st, nw, bnd, w0, w1, w2, w3, wc, opc, sec, hr1, hr2) = hsv_walk_commit(st, (wc >= 1) * (((st at [0]) + wc) <= nw) * (sec >= 1) * (sec >= (st at [4])) * (wc >= hsv_min_wc(opc)) * ((1 - (hr1 + hr2)) + ((hr1 + hr2) * (((hr1 * w1) + (hr2 * w2)) >= 1) * (((hr1 * w1) + (hr2 * w2)) < bnd))), w0, w1, w2, w3, wc, opc, sec, (opc == 43) * (wc == 4) * (w1 == HSV_ID_T_U32))
+
+hsv_walk_eval(st, nw, bnd, w0, w1, w2, w3, wc, opc, sec) = hsv_walk_eval_r(st, nw, bnd, w0, w1, w2, w3, wc, opc, sec, hsv_has_res1(opc), hsv_has_res2(opc))
+
+hsv_walk_dec(st, spv, nw, bnd, w0) = hsv_walk_eval(st, nw, bnd, w0, hsi_u32le_at(spv, ((st at [0]) + 1) * 4), hsi_u32le_at(spv, ((st at [0]) + 2) * 4), hsi_u32le_at(spv, ((st at [0]) + 3) * 4), w0 div 65536, w0 mod 65536, hsv_sec_rank(w0 mod 65536))
+
+hsv_walk_1(st, spv, nw, bnd) = [st, hsv_walk_dec(st, spv, nw, bnd, hsi_u32le_at(spv, (st at [0]) * 4))] at [((st at [1]) == 0) * ((st at [0]) < nw)]
+hsv_walk_2(st, spv, nw, bnd) = hsv_walk_1(hsv_walk_1(st, spv, nw, bnd), spv, nw, bnd)
+hsv_walk_4(st, spv, nw, bnd) = hsv_walk_2(hsv_walk_2(st, spv, nw, bnd), spv, nw, bnd)
+hsv_walk_8(st, spv, nw, bnd) = hsv_walk_4(hsv_walk_4(st, spv, nw, bnd), spv, nw, bnd)
+hsv_walk_16(st, spv, nw, bnd) = hsv_walk_8(hsv_walk_8(st, spv, nw, bnd), spv, nw, bnd)
+hsv_walk_32(st, spv, nw, bnd) = hsv_walk_16(hsv_walk_16(st, spv, nw, bnd), spv, nw, bnd)
+hsv_walk_64(st, spv, nw, bnd) = hsv_walk_32(hsv_walk_32(st, spv, nw, bnd), spv, nw, bnd)
+
+hsv_walk_run(spv) = hsv_walk_64([5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], spv, hsi_len(spv) div 4, hsi_u32le_at(spv, 12))
+
+-- Verifier predicates & decoded stream accessors
+hsv_verify_walk_ok(spv, r) = hsv_hdr_ok(spv) * ((r at [1]) == 0) * ((r at [0]) == (hsi_len(spv) div 4)) * (((r at [2]) mod 128) == 127) * ((r at [3]) == HSV_FN_END_WORD)
+hsv_verify_spv(spv)        = hsv_verify_walk_ok(spv, hsv_walk_run(spv))
+
+hsv_verify_gate_walk(spv, r) = hsv_verify_walk_ok(spv, r) * ((((r at [2]) div 128) mod 4) == 3)
+hsv_verify_gate_spv(spv)     = hsv_verify_gate_walk(spv, hsv_walk_run(spv))
+
+hsv_consts_match(r, ir) = ((r at [11]) == 31) * ((r at [6]) == hsi_mod_pos(hsi_ir_w(ir), 4294967296)) * ((r at [7]) == hsi_mod_pos(hsi_ir_c0(ir), 4294967296)) * ((r at [8]) == hsi_mod_pos(hsi_ir_cr(ir), 4294967296)) * ((r at [9]) == hsi_mod_pos(hsi_ir_bias(ir), 4294967296)) * ((r at [10]) == hsi_mod_pos(hsi_ir_m(ir), 4294967296))
+hsv_verify_ir_walk(spv, ir, r) = hsv_verify_walk_ok(spv, r) * hsv_consts_match(r, ir) * ((1 - (hsi_ir_kind(ir) == HSI_KIND_GATE)) + ((hsi_ir_kind(ir) == HSI_KIND_GATE) * ((((r at [2]) div 128) mod 4) == 3)))
+hsv_verify_ir_spv(spv, ir) = hsv_verify_ir_walk(spv, ir, hsv_walk_run(spv))
+
+hsv_spv_inst_count(spv) = hsv_walk_run(spv) at [5]
+hsv_consts_from(r)      = [r at [6], r at [7], r at [8], r at [9], r at [10]]
+hsv_spv_consts(spv)     = hsv_consts_from(hsv_walk_run(spv))

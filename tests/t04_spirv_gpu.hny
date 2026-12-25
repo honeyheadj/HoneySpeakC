@@ -1,0 +1,56 @@
+-- HoneySpeakC Test 04: C4 Direct SPIR-V 1.3 GPU Compute Binary Emitter & Verifier (`t04_spirv_gpu.hny`)
+-- Zero `until` stepping (`Nothing stepped.`), `--orders 12 --assert-pass`.
+
+supply "HE-JON-01"
+
+-- O(1) exact byte-slice and word-replacement helpers for planted fault injection (`Nothing stepped.`)
+t04_slice(s, lo, hi) = [((s at [0]) div hsi_pow256((s at [1]) - hi)) mod hsi_pow256(hi - lo), hi - lo]
+t04_rep_w(s, wi, nw) = hsi_cat3(t04_slice(s, 0, wi * 4), hsi_u32le(nw), t04_slice(s, (wi + 1) * 4, hsi_len(s)))
+
+-- 1. Stencil/Clock SPIR-V 1.3 Compute Shader Emission, Exact Header & EntryPoint Verification
+t04_ir_st  = hsi_ir_stencil(256, 1, 997, 1000000, 3, 5, 0, 7, 11)
+t04_spv_st = hsv_emit_spv(t04_ir_st)
+t04_c1 = hsi_bin_eq(t04_spv_st, hsv_emit_stencil_spv(t04_ir_st)) * (hsi_len(t04_spv_st) == 844) * (hsv_spv_nwords(t04_spv_st) == 211) * (hsv_spv_word(t04_spv_st, 0) == 119734787) * (hsi_byte_at(t04_spv_st, 0) == 3) * (hsi_byte_at(t04_spv_st, 1) == 2) * (hsi_byte_at(t04_spv_st, 2) == 35) * (hsi_byte_at(t04_spv_st, 3) == 7) * (hsv_spv_word(t04_spv_st, 1) == 66304) * (hsv_spv_word(t04_spv_st, 2) == 1213421891) * (hsv_spv_bound(t04_spv_st) == 37) * (hsv_spv_word(t04_spv_st, 4) == 0) * (hsv_spv_word(t04_spv_st, 10) == 393231) * (hsv_spv_word(t04_spv_st, 13) == 1852399981) * (hsv_spv_word(t04_spv_st, 14) == 0) * (hsv_spv_word(t04_spv_st, 210) == 65592) * (hsv_spv_inst_count(t04_spv_st) == 51) * hsv_verify_spv(t04_spv_st) * hsv_verify_ir_spv(t04_spv_st, t04_ir_st) * (1 - hsv_verify_gate_spv(t04_spv_st))
+
+-- 2. Parameterized `OpConstant` Embedding & Cross-IR Verification
+t04_cs1     = hsv_spv_consts(t04_spv_st)
+t04_ir_st2  = hsi_ir_stencil(1024, 1, 65521, 100, 17, 29, 0, 41, 3)
+t04_spv_st2 = hsv_emit_spv(t04_ir_st2)
+t04_cs2     = hsv_spv_consts(t04_spv_st2)
+t04_c2 = ((t04_cs1 at [0]) == 256) * ((t04_cs1 at [1]) == 3) * ((t04_cs1 at [2]) == 5) * ((t04_cs1 at [3]) == 7) * ((t04_cs1 at [4]) == 997) * (hsi_len(t04_spv_st2) == 844) * hsv_verify_ir_spv(t04_spv_st2, t04_ir_st2) * ((t04_cs2 at [0]) == 1024) * ((t04_cs2 at [1]) == 17) * ((t04_cs2 at [2]) == 29) * ((t04_cs2 at [3]) == 41) * ((t04_cs2 at [4]) == 65521) * (1 - hsv_verify_ir_spv(t04_spv_st2, t04_ir_st)) * (1 - hsi_bin_eq(t04_spv_st, t04_spv_st2))
+
+-- 3. Parallel `zero(...)` Choice-Gate SPIR-V 1.3 Compute Shader (`OpTypeBool` + `OpIEqual` + `OpSelect`)
+t04_ir_gt   = hsi_ir_gate(128, 257, 13, 19, 5)
+t04_spv_gt  = hsv_emit_spv(t04_ir_gt)
+t04_csg     = hsv_spv_consts(t04_spv_gt)
+t04_spv_gt2 = hsv_emit_gate_spv(t04_ir_st)
+t04_csg2    = hsv_spv_consts(t04_spv_gt2)
+t04_c3 = hsi_bin_eq(t04_spv_gt, hsv_emit_gate_spv(t04_ir_gt)) * (hsi_len(t04_spv_gt) == 896) * (hsv_spv_nwords(t04_spv_gt) == 224) * (hsv_spv_bound(t04_spv_gt) == 40) * (hsv_spv_inst_count(t04_spv_gt) == 54) * (hsv_spv_word(t04_spv_gt, 223) == 65592) * hsv_verify_spv(t04_spv_gt) * hsv_verify_gate_spv(t04_spv_gt) * hsv_verify_ir_spv(t04_spv_gt, t04_ir_gt) * ((t04_csg at [0]) == 128) * ((t04_csg at [1]) == 13) * ((t04_csg at [2]) == 0) * ((t04_csg at [3]) == 19) * ((t04_csg at [4]) == 257) * (hsi_len(t04_spv_gt2) == 896) * hsv_verify_gate_spv(t04_spv_gt2) * ((t04_csg2 at [0]) == 256) * ((t04_csg2 at [2]) == 5) * ((t04_csg2 at [4]) == 997)
+
+-- 4. Nine Planted Fault Tests (ALL MUST BE REJECTED: `hsv_verify_spv == 0`)
+-- F1: Corrupt magic word (`0x07230200`)
+t04_f1 = t04_rep_w(t04_spv_st, 0, 119734784)
+-- F2: Truncate 4 bytes (840 bytes, missing OpFunctionEnd)
+t04_f2 = t04_slice(t04_spv_st, 0, 840)
+-- F3: Corrupt OpFunctionEnd (word 210 replaced with OpReturn = 65789)
+t04_f3 = t04_rep_w(t04_spv_st, 210, 65789)
+-- F4: Corrupt Schema != 0 (word 4 set to 1)
+t04_f4 = t04_rep_w(t04_spv_st, 4, 1)
+-- F5: Wrong SPIR-V version (v1.0 = 65536 instead of v1.3 = 66304)
+t04_f5 = t04_rep_w(t04_spv_st, 1, 65536)
+-- F6: SSA Bound violation (`Bound = 20`: > 10, but <= max_id 36!)
+t04_f6 = t04_rep_w(t04_spv_st, 3, 20)
+-- F7: Misaligned byte stream (845 bytes, len mod 4 == 1)
+t04_f7 = hsi_cat(t04_spv_st, hsi_b1(0))
+-- F8: Zero word-count instruction mid-stream (word 5 set to wc=0, opc=17)
+t04_f8 = t04_rep_w(t04_spv_st, 5, 17)
+-- F9: SPIR-V §2.4 section-order inversion (OpMemoryModel placed before OpCapability)
+t04_f9 = hsi_cat4(t04_slice(t04_spv_st, 0, 20), t04_slice(t04_spv_st, 28, 40), t04_slice(t04_spv_st, 20, 28), t04_slice(t04_spv_st, 40, 844))
+
+t04_c4 = (1 - hsv_verify_spv(t04_f1)) * (1 - hsv_verify_spv(t04_f2)) * (1 - hsv_verify_spv(t04_f3)) * (1 - hsv_verify_spv(t04_f4)) * (1 - hsv_verify_spv(t04_f5)) * (1 - hsv_verify_spv(t04_f6)) * (1 - hsv_verify_spv(t04_f7)) * (1 - hsv_verify_spv(t04_f8)) * (1 - hsv_verify_spv(t04_f9))
+
+ask ["T04_SPIRV_HEADER_STENCIL_PASS", t04_c1]
+ask ["T04_SPIRV_CONST_PARAM_PASS", t04_c2]
+ask ["T04_SPIRV_GATE_SHADER_PASS", t04_c3]
+ask ["T04_PLANTED_FAULTS_REJECTED_PASS", t04_c4]
+ask ["T04_ALL_PASS", t04_c1 * t04_c2 * t04_c3 * t04_c4]

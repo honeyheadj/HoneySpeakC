@@ -1,0 +1,7 @@
+# HoneySpeakC (`मधुवाक्संकलकः`) — 6-Layer Self-Hosted Compiler Manifest
+src/hsc_ir.hny
+src/hsc_treeshake.hny
+src/hsc_jump_lower.hny
+src/hsc_spirv.hny
+src/hsc_silicon.hny
+src/hsc_netlist.hny

@@ -1,0 +1,171 @@
+-- HONEYSPEAKC LAYER C5: DIRECT NATIVE SILICON ELF-64 MACHINE-CODE ARCHITECT
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_silicon.hny
+-- Version: v0.1.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO GCC, ZERO LLVM, ZERO Assembler, ZERO Python, ZERO JS!)
+-- Emits raw NUL-safe ELF-64 Linux executables directly on bare-metal silicon:
+--   1. Target 1: Linux x86-64 O(log T) 64-bit Affine Binary-Squaring Jump ELF-64
+--   2. Target 2: Linux x86-64 256-bit AVX2 SIMD 8-Lane Parallel Holding ELF-64
+--   3. Target 3: Linux RISC-V 64GC + RVV 1.0 Vector Holding ELF-64 + Pure-HoneySpeak Verifier
+-- ZERO `until` slow stepping (`Nothing stepped.`).
+-- Strict symbol prefix: ALL top-level identifiers use `hss_` or `HSS_`.
+-- ZERO top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+
+-- =============================================================================
+-- SECTION 1: VERSION, CONSTANTS & SHARED ELF-64 CONTAINER BUILDER
+-- =============================================================================
+HSS_VERSION   = "v0.1.0"
+HSS_EM_X86_64 = 62
+HSS_EM_RISCV  = 243
+HSS_X86_VADDR = 4194304
+HSS_RV_VADDR  = 65536
+HSS_HDR_LEN   = 120
+HSS_PAGE_SZ   = 4096
+
+-- 16-byte ELF-64 e_ident: 0x7f 'E' 'L' 'F', ELFCLASS64(2), ELFDATA2LSB(1), EV_CURRENT(1), OSABI(0), 8 zero pad bytes
+HSS_ELF64_IDENT = hsi_cat3(hsi_cat4(hsi_b1(127), hsi_b1(69), hsi_b1(76), hsi_b1(70)), hsi_cat4(hsi_b1(2), hsi_b1(1), hsi_b1(1), hsi_b1(0)), hsi_zeros(8))
+
+-- 64-byte Elf64_Ehdr (e_type=2 ET_EXEC, e_entry=vaddr+120, e_phoff=64, e_shoff=0, e_ehsize=64, e_phentsize=56, e_phnum=1)
+hss_elf64_ehdr(e_mach, e_flgs, vaddr) = hsi_cat8(HSS_ELF64_IDENT, hsi_cat3(hsi_u16le(2), hsi_u16le(e_mach), hsi_u32le(1)), hsi_u64le(vaddr + HSS_HDR_LEN), hsi_u64le(64), hsi_u64le(0), hsi_u32le(e_flgs), hsi_cat3(hsi_u16le(64), hsi_u16le(56), hsi_u16le(1)), hsi_cat3(hsi_u16le(0), hsi_u16le(0), hsi_u16le(0)))
+
+-- 56-byte Elf64_Phdr (PT_LOAD=1, PF_R|PF_X=5, p_offset=0, p_vaddr=p_paddr=vaddr, p_filesz=p_memsz=120+len, p_align=4096)
+hss_elf64_phdr(vaddr, tot_sz) = hsi_cat8(hsi_u32le(1), hsi_u32le(5), hsi_u64le(0), hsi_u64le(vaddr), hsi_u64le(vaddr), hsi_u64le(tot_sz), hsi_u64le(tot_sz), hsi_u64le(HSS_PAGE_SZ))
+
+-- Complete ELF-64 executable wrapper: 64B Ehdr + 56B Phdr + payload immediately at offset 120 (0x78)
+hss_elf64_wrap(e_mach, e_flgs, vaddr, pay) = hsi_cat3(hss_elf64_ehdr(e_mach, e_flgs, vaddr), hss_elf64_phdr(vaddr, HSS_HDR_LEN + hsi_len(pay)), pay)
+
+-- =============================================================================
+-- SECTION 2: TARGET 1 — LINUX x86-64 O(log T) LINEAR-JUMP EXECUTABLE ELF-64
+-- =============================================================================
+-- Pure x86-64 machine-code instruction encoders (Intel SDM Vol 2 exact opcodes, REX & ModR/M)
+hss_x86_mov_r64_imm64(r, imm) = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(184 + (r mod 8)), hsi_u64le(imm))
+hss_x86_mov_r32_imm32(r, imm) = hsi_cat(hsi_b1(184 + (r mod 8)), hsi_u32le(imm))
+hss_x86_mov_r64_r64(dst, src) = hsi_cat3(hsi_b1(72 + (4 * (src div 8)) + (dst div 8)), hsi_b1(137), hsi_b1(192 + (8 * (src mod 8)) + (dst mod 8)))
+hss_x86_xor_r32_r32(r)        = [hsi_cat(hsi_b1(49), hsi_b1(192 + (9 * (r mod 8)))), hsi_cat3(hsi_b1(69), hsi_b1(49), hsi_b1(192 + (9 * (r mod 8))))] at [(r >= 8)]
+hss_x86_mul_r64(r)            = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(247), hsi_b1(224 + (r mod 8)))
+hss_x86_div_r64(r)            = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(247), hsi_b1(240 + (r mod 8)))
+hss_x86_div_r32(r)            = hsi_cat(hsi_b1(247), hsi_b1(240 + (r mod 8)))
+hss_x86_add_r64_r64(dst, src) = hsi_cat3(hsi_b1(72 + (4 * (src div 8)) + (dst div 8)), hsi_b1(1), hsi_b1(192 + (8 * (src mod 8)) + (dst mod 8)))
+hss_x86_adc_r64_i8(r, imm8)   = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(131), hsi_b1(208 + (r mod 8)), hsi_i8(imm8))
+hss_x86_test_r64_r64(r)       = hsi_cat3(hsi_b1(72 + (5 * (r div 8))), hsi_b1(133), hsi_b1(192 + (9 * (r mod 8))))
+hss_x86_test_r8hi_i8(r, imm8) = hsi_cat4(hsi_b1(64 + (r div 8)), hsi_b1(246), hsi_b1(192 + (r mod 8)), hsi_b1(imm8))
+hss_x86_shr_r64_1(r)          = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(209), hsi_b1(232 + (r mod 8)))
+hss_x86_jz_rel8(d)            = hsi_cat(hsi_b1(116), hsi_i8(d))
+hss_x86_jmp_rel8(d)           = hsi_cat(hsi_b1(235), hsi_i8(d))
+HSS_X86_SYSCALL               = hsi_cat(hsi_b1(15), hsi_b1(5))
+
+-- Register map for 64-bit affine jump: rcx(1)=m, r8(8)=acc_a, r9(9)=acc_b, r10(10)=cur_a, r11(11)=ticks, r12(12)=cur_b
+-- Compose block: acc_a = (cur_a * acc_a) mod m; acc_b = (cur_a * acc_b + cur_b) mod m (128-bit mul+adc+div)
+HSS_X86_JMP_CMP = hsi_cat4(hsi_cat4(hss_x86_mov_r64_r64(0, 10), hss_x86_mul_r64(8), hss_x86_div_r64(1), hss_x86_mov_r64_r64(8, 2)), hsi_cat3(hss_x86_mov_r64_r64(0, 10), hss_x86_mul_r64(9), hss_x86_add_r64_r64(0, 12)), hss_x86_adc_r64_i8(2, 0), hsi_cat(hss_x86_div_r64(1), hss_x86_mov_r64_r64(9, 2)))
+
+-- Square block: cur_b = (cur_a * cur_b + cur_b) mod m FIRST, then cur_a = (cur_a * cur_a) mod m, then shr r11, 1
+HSS_X86_JMP_SQR = hsi_cat4(hsi_cat3(hss_x86_mov_r64_r64(0, 10), hss_x86_mul_r64(12), hss_x86_add_r64_r64(0, 12)), hsi_cat3(hss_x86_adc_r64_i8(2, 0), hss_x86_div_r64(1), hss_x86_mov_r64_r64(12, 2)), hsi_cat4(hss_x86_mov_r64_r64(0, 10), hss_x86_mul_r64(10), hss_x86_div_r64(1), hss_x86_mov_r64_r64(10, 2)), hss_x86_shr_r64_1(11))
+
+-- Inner loop body (test r11b, 1; jz skip_cmp; compose; square) and full loop with algebraically computed rel8 offsets
+HSS_X86_JMP_INNER = hsi_cat4(hss_x86_test_r8hi_i8(11, 1), hss_x86_jz_rel8(hsi_len(HSS_X86_JMP_CMP)), HSS_X86_JMP_CMP, HSS_X86_JMP_SQR)
+HSS_X86_JMP_LOOP  = hsi_cat4(hss_x86_test_r64_r64(11), hss_x86_jz_rel8(hsi_len(HSS_X86_JMP_INNER) + 2), HSS_X86_JMP_INNER, hss_x86_jmp_rel8(0 - (7 + hsi_len(HSS_X86_JMP_INNER))))
+
+-- Init registers + final state (acc_a * seed + acc_b) mod m -> exit_code = res mod 251 -> SYS_exit(60)
+hss_x86_jump_init(m, a0, b0, tk) = hsi_cat6(hss_x86_mov_r64_imm64(1, m), hss_x86_mov_r64_imm64(8, 1 mod m), hss_x86_xor_r32_r32(9), hss_x86_mov_r64_imm64(10, a0), hss_x86_mov_r64_imm64(12, b0), hss_x86_mov_r64_imm64(11, tk))
+hss_x86_jump_epi(s0) = hsi_cat4(hsi_cat4(hss_x86_mov_r64_imm64(0, s0), hss_x86_mul_r64(8), hss_x86_add_r64_r64(0, 9), hss_x86_adc_r64_i8(2, 0)), hsi_cat3(hss_x86_div_r64(1), hss_x86_mov_r64_r64(0, 2), hss_x86_xor_r32_r32(2)), hsi_cat3(hss_x86_mov_r32_imm32(1, 251), hss_x86_div_r64(1), hss_x86_mov_r64_r64(7, 2)), hsi_cat(hss_x86_mov_r32_imm32(0, 60), HSS_X86_SYSCALL))
+
+hss_x86_jump_payload(m, tk, a0, b0, s0) = hsi_cat3(hss_x86_jump_init(m, a0, b0, tk), HSS_X86_JMP_LOOP, hss_x86_jump_epi(s0))
+hss_emit_x86_jump_elf(ir) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hss_x86_jump_payload(hsi_ir_m(ir), hsi_ir_ticks(ir), hsi_mod_pos(hsi_ir_c0(ir), hsi_ir_m(ir)), hsi_mod_pos(hsi_ir_bias(ir), hsi_ir_m(ir)), hsi_mod_pos(hsi_ir_seed(ir), hsi_ir_m(ir))))
+hss_emit_x86_64_elf(ir) = hss_emit_x86_jump_elf(ir)
+
+-- Exact pure-HoneySpeak reference exit code for Target 1 (O(log T), Nothing stepped.)
+hss_x86_jump_ref_exit(ir) = hsi_affine_jump(hsi_ir_c0(ir), hsi_ir_bias(ir), hsi_ir_seed(ir), hsi_ir_ticks(ir), hsi_ir_m(ir)) mod 251
+
+-- =============================================================================
+-- SECTION 3: TARGET 2 — LINUX x86-64 256-BIT AVX2 SIMD 8-LANE HOLDING ELF-64
+-- =============================================================================
+-- VEX-encoded 256-bit AVX2 & 128-bit AVX instructions (exact Intel SDM VEX encodings)
+hss_avx2_vmovdqu_rip(r, disp) = hsi_cat4(hsi_b1(197), hsi_b1(254), hsi_b1(111), hsi_cat(hsi_b1(5 + (8 * (r mod 8))), hsi_i32le(disp)))
+HSS_AVX2_VPMULLD_001          = hsi_cat5(hsi_b1(196), hsi_b1(226), hsi_b1(125), hsi_b1(64), hsi_b1(193))
+HSS_AVX2_VPADDD_Y002          = hsi_cat4(hsi_b1(197), hsi_b1(253), hsi_b1(254), hsi_b1(194))
+HSS_AVX2_VEXT128_101          = hsi_cat6(hsi_b1(196), hsi_b1(227), hsi_b1(125), hsi_b1(57), hsi_b1(193), hsi_b1(1))
+HSS_AVX2_VPADDD_X001          = hsi_cat4(hsi_b1(197), hsi_b1(249), hsi_b1(254), hsi_b1(193))
+hss_avx2_vpshufd_10(imm8)     = hsi_cat5(hsi_b1(197), hsi_b1(249), hsi_b1(112), hsi_b1(200), hsi_b1(imm8))
+HSS_AVX2_VMOVD_EAX_X0         = hsi_cat4(hsi_b1(197), hsi_b1(249), hsi_b1(126), hsi_b1(192))
+HSS_AVX2_VZEROUPPER           = hsi_cat3(hsi_b1(197), hsi_b1(248), hsi_b1(119))
+
+-- SIMD compute + horizontal 8-lane reduction + eax mod 251 + SYS_exit(60)
+HSS_AVX2_HSUM = hsi_cat7(HSS_AVX2_VEXT128_101, HSS_AVX2_VPADDD_X001, hss_avx2_vpshufd_10(78), HSS_AVX2_VPADDD_X001, hss_avx2_vpshufd_10(177), HSS_AVX2_VPADDD_X001, HSS_AVX2_VMOVD_EAX_X0)
+HSS_AVX2_EPI  = hsi_cat7(HSS_AVX2_VZEROUPPER, hss_x86_xor_r32_r32(2), hss_x86_mov_r32_imm32(1, 251), hss_x86_div_r32(1), hss_x86_mov_r64_r64(7, 2), hss_x86_mov_r32_imm32(0, 60), HSS_X86_SYSCALL)
+HSS_AVX2_REST = hsi_cat4(HSS_AVX2_VPMULLD_001, HSS_AVX2_VPADDD_Y002, HSS_AVX2_HSUM, HSS_AVX2_EPI)
+
+-- Three 8-byte RIP-relative loads precede HSS_AVX2_REST; 32-byte vectors follow immediately at code_len = 24 + len(REST)
+HSS_AVX2_CODE_LEN = 24 + hsi_len(HSS_AVX2_REST)
+HSS_AVX2_CODE = hsi_cat4(hss_avx2_vmovdqu_rip(0, HSS_AVX2_CODE_LEN - 8), hss_avx2_vmovdqu_rip(1, (HSS_AVX2_CODE_LEN + 32) - 16), hss_avx2_vmovdqu_rip(2, (HSS_AVX2_CODE_LEN + 64) - 24), HSS_AVX2_REST)
+
+hss_avx2_vec8(l0, l1, l2, l3, l4, l5, l6, l7) = hsi_w8(l0, l1, l2, l3, l4, l5, l6, l7)
+hss_avx2_bcast8(v) = hsi_w8(v, v, v, v, v, v, v, v)
+
+-- Complete executable 256-bit AVX2 SIMD ELF-64 binary (303 bytes total: 120B ELF + 87B AVX2 code + 96B SIMD data)
+hss_emit_x86_avx2_elf(c0, bias, l0, l1, l2, l3, l4, l5, l6, l7) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat4(HSS_AVX2_CODE, hss_avx2_vec8(l0, l1, l2, l3, l4, l5, l6, l7), hss_avx2_bcast8(c0), hss_avx2_bcast8(bias)))
+
+-- Exact pure-HoneySpeak 32-bit lane-sum reference model for Target 2 (`Nothing stepped.`)
+hss_u32_lane(c0, bias, x) = hsi_mod_pos((c0 * x) + bias, 4294967296)
+hss_avx2_ref_sum(c0, bias, l0, l1, l2, l3, l4, l5, l6, l7) = hsi_mod_pos(hss_u32_lane(c0, bias, l0) + hss_u32_lane(c0, bias, l1) + hss_u32_lane(c0, bias, l2) + hss_u32_lane(c0, bias, l3) + hss_u32_lane(c0, bias, l4) + hss_u32_lane(c0, bias, l5) + hss_u32_lane(c0, bias, l6) + hss_u32_lane(c0, bias, l7), 4294967296)
+hss_avx2_ref_exit(c0, bias, l0, l1, l2, l3, l4, l5, l6, l7) = hss_avx2_ref_sum(c0, bias, l0, l1, l2, l3, l4, l5, l6, l7) mod 251
+
+-- =============================================================================
+-- SECTION 4: TARGET 3 — LINUX RISC-V 64GC + RVV 1.0 VECTOR HOLDING ELF-64
+-- =============================================================================
+-- Pure RV64IM + ratified RVV 1.0 32-bit instruction word encoders (`Nothing stepped.`)
+hss_rv_itype(imm12, rs1, f3, rd, opc)     = (hsi_mod_pos(imm12, 4096) * 1048576) + ((rs1 mod 32) * 32768) + ((f3 mod 8) * 4096) + ((rd mod 32) * 128) + (opc mod 128)
+hss_rv_rtype(f7, rs2, rs1, f3, rd, opc)   = ((f7 mod 128) * 33554432) + ((rs2 mod 32) * 1048576) + ((rs1 mod 32) * 32768) + ((f3 mod 8) * 4096) + ((rd mod 32) * 128) + (opc mod 128)
+hss_rv_addi(rd, rs1, imm12)               = hss_rv_itype(imm12, rs1, 0, rd, 19)
+
+-- RVV 1.0 Vector Config & Memory/Arithmetic Instructions:
+-- vtypei = 0x0d0 (208): SEW=32 (0b010<<3=16), LMUL=1 (0), vta=1 (64), vma=1 (128) -> e32, m1, ta, ma
+HSS_RV_VTYPE_E32_M1_TAMA = 208
+hss_rv_vsetvli(rd, rs1, vtypei) = hss_rv_itype(vtypei mod 2048, rs1, 7, rd, 87)
+-- Unit-stride EEW=32 unmasked load (width=6, vm=1, op=0x07) & store (width=6, vm=1, op=0x27)
+hss_rv_vle32(vd, rs1)           = hss_rv_rtype(1, 0, rs1, 6, vd, 7)
+hss_rv_vse32(vs3, rs1)          = hss_rv_rtype(1, 0, rs1, 6, vs3, 39)
+-- Vector-scalar multiply (OPMVX: f3=6, f6=0x25=37, vm=1 -> f7=75, op=0x57) & add (OPIVX: f3=4, f6=0x00, vm=1 -> f7=1, op=0x57)
+hss_rv_vmul_vx(vd, vs2, rs1)    = hss_rv_rtype(75, vs2, rs1, 6, vd, 87)
+hss_rv_vadd_vx(vd, vs2, rs1)    = hss_rv_rtype(1, vs2, rs1, 4, vd, 87)
+HSS_RV_ECALL                    = 115
+
+-- 10-instruction (40-byte) RV64+RVV 1.0 parallel holding update kernel + Linux RV64 SYS_exit(93)
+hss_rv_holding_payload(w, c0, bias) = hsi_cat(hsi_w5(hss_rv_addi(10, 0, w), hss_rv_addi(12, 0, c0), hss_rv_addi(13, 0, bias), hss_rv_vsetvli(5, 10, HSS_RV_VTYPE_E32_M1_TAMA), hss_rv_vle32(1, 11)), hsi_w5(hss_rv_vmul_vx(2, 1, 12), hss_rv_vadd_vx(2, 2, 13), hss_rv_vse32(2, 14), hss_rv_addi(17, 0, 93), HSS_RV_ECALL))
+
+hss_emit_riscv_rvv_elf(ir) = hss_elf64_wrap(HSS_EM_RISCV, 0, HSS_RV_VADDR, hss_rv_holding_payload(hsi_ir_w(ir), hsi_ir_c0(ir), hsi_ir_bias(ir)))
+
+-- =============================================================================
+-- SECTION 5: PURE-HONEYSPEAK ELF-64, x86-64/AVX2 & RVV 1.0 BINARY VERIFIERS
+-- =============================================================================
+-- O(1) binary fault-injection helpers for negative testing (`Nothing stepped.`)
+hss_corrupt_byte(s, idx, nb) = [(s at [0]) + ((hsi_mod_pos(nb, 256) - hsi_byte_at(s, idx)) * hsi_pow256(((s at [1]) - 1) - idx)), s at [1]]
+hss_trunc(s, k)              = [(s at [0]) div hsi_pow256((s at [1]) - k), k]
+
+-- Verify 64-byte Elf64_Ehdr + 56-byte PT_LOAD Elf64_Phdr integrity
+hss_elf64_magic_ok(b) = (hsi_byte_at(b, 0) == 127) * (hsi_byte_at(b, 1) == 69) * (hsi_byte_at(b, 2) == 76) * (hsi_byte_at(b, 3) == 70) * (hsi_byte_at(b, 4) == 2) * (hsi_byte_at(b, 5) == 1) * (hsi_byte_at(b, 6) == 1)
+hss_elf64_ehdr_ok(b, exp_m) = (hsi_u16le_at(b, 16) == 2) * (hsi_u16le_at(b, 18) == exp_m) * (hsi_u32le_at(b, 20) == 1) * (hsi_u64le_at(b, 32) == 64) * (hsi_u16le_at(b, 52) == 64) * (hsi_u16le_at(b, 54) == 56) * (hsi_u16le_at(b, 56) == 1)
+hss_elf64_phdr_ok(b) = (hsi_u32le_at(b, 64) == 1) * (hsi_u32le_at(b, 68) == 5) * (hsi_u64le_at(b, 72) == 0) * (hsi_u64le_at(b, 80) > 0) * (hsi_u64le_at(b, 80) == hsi_u64le_at(b, 88)) * (hsi_u64le_at(b, 24) == (hsi_u64le_at(b, 80) + HSS_HDR_LEN)) * (hsi_u64le_at(b, 96) == hsi_len(b)) * (hsi_u64le_at(b, 104) == hsi_len(b)) * (hsi_u64le_at(b, 112) == HSS_PAGE_SZ)
+hss_verify_elf64(b, exp_m) = (hsi_len(b) >= HSS_HDR_LEN) * hss_elf64_magic_ok(b) * hss_elf64_ehdr_ok(b, exp_m) * hss_elf64_phdr_ok(b)
+
+-- Verify x86-64 jump ELF & AVX2 ELF headers + key opcode markers (`syscall` 0f 05, VEX 0xc5 0xfe 0x6f)
+hss_verify_x86_jump_elf(b) = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) > 200) * (hsi_byte_at(b, hsi_len(b) - 2) == 15) * (hsi_byte_at(b, hsi_len(b) - 1) == 5)
+hss_verify_x86_avx2_elf(b) = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) == (HSS_HDR_LEN + HSS_AVX2_CODE_LEN + 96)) * (hsi_byte_at(b, HSS_HDR_LEN) == 197) * (hsi_byte_at(b, HSS_HDR_LEN + 1) == 254) * (hsi_byte_at(b, HSS_HDR_LEN + 2) == 111) * (hsi_byte_at(b, (HSS_HDR_LEN + HSS_AVX2_CODE_LEN) - 2) == 15) * (hsi_byte_at(b, (HSS_HDR_LEN + HSS_AVX2_CODE_LEN) - 1) == 5)
+
+-- Pure RISC-V 32-bit field extractors (`Nothing stepped.`)
+hss_rv_opc(w)   = w mod 128
+hss_rv_rd(w)    = (w div 128) mod 32
+hss_rv_f3(w)    = (w div 4096) mod 8
+hss_rv_rs1(w)   = (w div 32768) mod 32
+hss_rv_rs2(w)   = (w div 1048576) mod 32
+hss_rv_f7(w)    = (w div 33554432) mod 128
+hss_rv_imm12(w) = (w div 1048576) mod 4096
+hss_rv_zimm11(w) = (w div 1048576) mod 2048
+hss_rv_bit31(w) = (w div 2147483648) mod 2
+
+-- Independent pure-HoneySpeak word-by-word RV64IM + RVV 1.0 binary verifier
+hss_rv_is_addi(w, rd, rs1) = (hss_rv_opc(w) == 19) * (hss_rv_f3(w) == 0) * (hss_rv_rd(w) == rd) * (hss_rv_rs1(w) == rs1)
+hss_rv_w_ok_a(b) = hss_rv_is_addi(hsi_u32le_at(b, 120), 10, 0) * hss_rv_is_addi(hsi_u32le_at(b, 124), 12, 0) * hss_rv_is_addi(hsi_u32le_at(b, 128), 13, 0)
+hss_rv_w_ok_b(b) = (hss_rv_opc(hsi_u32le_at(b, 132)) == 87) * (hss_rv_f3(hsi_u32le_at(b, 132)) == 7) * (hss_rv_rd(hsi_u32le_at(b, 132)) == 5) * (hss_rv_rs1(hsi_u32le_at(b, 132)) == 10) * (hss_rv_zimm11(hsi_u32le_at(b, 132)) == HSS_RV_VTYPE_E32_M1_TAMA) * (hss_rv_bit31(hsi_u32le_at(b, 132)) == 0) * (hsi_u32le_at(b, 136) == hss_rv_vle32(1, 11))
+hss_rv_w_ok_c(b) = (hss_rv_opc(hsi_u32le_at(b, 140)) == 87) * (hss_rv_f3(hsi_u32le_at(b, 140)) == 6) * (hss_rv_f7(hsi_u32le_at(b, 140)) == 75) * (hss_rv_rd(hsi_u32le_at(b, 140)) == 2) * (hss_rv_rs2(hsi_u32le_at(b, 140)) == 1) * (hss_rv_rs1(hsi_u32le_at(b, 140)) == 12) * (hss_rv_opc(hsi_u32le_at(b, 144)) == 87) * (hss_rv_f3(hsi_u32le_at(b, 144)) == 4) * (hss_rv_f7(hsi_u32le_at(b, 144)) == 1) * (hss_rv_rd(hsi_u32le_at(b, 144)) == 2) * (hss_rv_rs2(hsi_u32le_at(b, 144)) == 2) * (hss_rv_rs1(hsi_u32le_at(b, 144)) == 13)
+hss_rv_w_ok_d(b) = (hsi_u32le_at(b, 148) == hss_rv_vse32(2, 14)) * hss_rv_is_addi(hsi_u32le_at(b, 152), 17, 0) * (hss_rv_imm12(hsi_u32le_at(b, 152)) == 93) * (hsi_u32le_at(b, 156) == HSS_RV_ECALL)
+hss_verify_rvv_words(b) = hss_verify_elf64(b, HSS_EM_RISCV) * (hsi_len(b) == 160) * hss_rv_w_ok_a(b) * hss_rv_w_ok_b(b) * hss_rv_w_ok_c(b) * hss_rv_w_ok_d(b)

@@ -1,0 +1,170 @@
+-- HONEYSPEAKC LAYER C1: CANONICAL JUMP/HOLDING IR, PRIME-CLOCK HASH & EXACT BINARY ALGEBRA
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_ir.hny
+-- Version: v0.1.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO Python, ZERO `until` slow stepping!)
+-- Every core primitive is closed-form exact algebra or all-places-at-once holding (`Nothing stepped.`).
+-- Strict symbol prefix: ALL top-level identifiers use `hsi_` or `HSI_`.
+-- ZERO top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+-- ZERO `at0` walks, ZERO `\` escapes, single-line definitions, positional `L at [i]`.
+
+-- =============================================================================
+-- SECTION 1: VERSION, CONSTANTS & SAFE ARITHMETIC PRIMITIVES
+-- =============================================================================
+HSI_VERSION = "v0.1.0"
+HSI_NL      = text([10])
+HSI_TAB     = text([9])
+HSI_DQ      = text([34])
+HSI_HASH    = text([35])
+HSI_M1      = 0 - 1
+
+-- IR Kind Tags
+HSI_KIND_STENCIL = 1
+HSI_KIND_AFFINE  = 2
+HSI_KIND_GATE    = 3
+HSI_KIND_CBJ     = 4
+
+-- Canonical Compiler Target IDs (matched 1:1 with Devanagari == IAST terms)
+HSI_TGT_SELF     = 0
+HSI_TGT_MASTER   = 1
+HSI_TGT_SHAKE    = 2
+HSI_TGT_JUMP     = 3
+HSI_TGT_SPIRV    = 4
+HSI_TGT_SILICON  = 5
+HSI_TGT_NETLIST  = 6
+
+hsi_min2(a, b)     = [a, b] at [(b < a)]
+hsi_max2(a, b)     = [a, b] at [(b > a)]
+hsi_mod_pos(x, m)  = ((x mod m) + m) mod m
+hsi_pow256(k)      = 256 ^ (k * (k >= 0))
+hsi_pow2(k)        = 2 ^ (k * (k >= 0))
+hsi_cl(v, n)       = (v * (v >= 0) * (v <= n)) + (n * (v > n))
+
+-- =============================================================================
+-- SECTION 2: EXACT NUL-SAFE BINARY BYTE-STREAM ALGEBRA (`[bigint_val, nbytes]`)
+-- =============================================================================
+-- Honey `bytes(val, nbytes)` emits every exact byte including `0x00` (NUL-safe).
+-- First emitted byte is most significant in `val` (`0 <= val < 256 ^ nbytes`).
+HSI_EMPTY = [0, 0]
+
+hsi_b1(b)         = [hsi_mod_pos(b, 256), 1]
+hsi_zeros(k)      = [0, k * (k >= 0)]
+hsi_cat(a, b)     = [((a at [0]) * hsi_pow256(b at [1])) + (b at [0]), (a at [1]) + (b at [1])]
+hsi_cat3(a, b, c) = hsi_cat(hsi_cat(a, b), c)
+hsi_cat4(a, b, c, d) = hsi_cat(hsi_cat(a, b), hsi_cat(c, d))
+hsi_cat5(a, b, c, d, e) = hsi_cat(hsi_cat4(a, b, c, d), e)
+hsi_cat6(a, b, c, d, e, f) = hsi_cat(hsi_cat3(a, b, c), hsi_cat3(d, e, f))
+hsi_cat7(a, b, c, d, e, f, g) = hsi_cat(hsi_cat4(a, b, c, d), hsi_cat3(e, f, g))
+hsi_cat8(a, b, c, d, e, f, g, h) = hsi_cat(hsi_cat4(a, b, c, d), hsi_cat4(e, f, g, h))
+
+-- Balanced 16-way binary concatenation (`Nothing stepped.`)
+hsi_cat16(a0, a1, a2, a3, a4, a5, a6, a7, b0, b1, b2, b3, b4, b5, b6, b7) = hsi_cat(hsi_cat8(a0, a1, a2, a3, a4, a5, a6, a7), hsi_cat8(b0, b1, b2, b3, b4, b5, b6, b7))
+
+-- Exact Little-Endian & Big-Endian Integer Packers (0 `until`, `Nothing stepped.`)
+hsi_u16le_u(u) = [((u mod 256) * 256) + ((u div 256) mod 256), 2]
+hsi_u16le(v)   = hsi_u16le_u(hsi_mod_pos(v, 65536))
+
+hsi_u32le_u(u) = [((((((u mod 256) * 256) + ((u div 256) mod 256)) * 256) + ((u div 65536) mod 256)) * 256) + ((u div 16777216) mod 256), 4]
+hsi_u32le(v)   = hsi_u32le_u(hsi_mod_pos(v, 4294967296))
+
+hsi_u32be(v)   = [hsi_mod_pos(v, 4294967296), 4]
+
+hsi_u64le_u(u) = hsi_cat(hsi_u32le_u(u mod 4294967296), hsi_u32le_u((u div 4294967296) mod 4294967296))
+hsi_u64le(v)   = hsi_u64le_u(hsi_mod_pos(v, 18446744073709551616))
+
+-- Signed 8-bit / 32-bit two's complement helpers (for x86-64 / RISC-V branches & displacements)
+hsi_i8(v)      = hsi_b1(hsi_mod_pos(v, 256))
+hsi_i32le(v)   = hsi_u32le(hsi_mod_pos(v, 4294967296))
+
+-- O(1) Padding & Exact O(1) Random-Access Byte / Word Readers (`Nothing stepped.`)
+hsi_pad_to(s, target_len) = hsi_cat(s, hsi_zeros((target_len - (s at [1])) * (target_len > (s at [1]))))
+hsi_align4(s) = hsi_pad_to(s, (s at [1]) + ((4 - ((s at [1]) mod 4)) mod 4))
+hsi_align8(s) = hsi_pad_to(s, (s at [1]) + ((8 - ((s at [1]) mod 8)) mod 8))
+hsi_align16(s) = hsi_pad_to(s, (s at [1]) + ((16 - ((s at [1]) mod 16)) mod 16))
+
+hsi_byte_at_ok(s, idx) = ((s at [0]) div hsi_pow256(((s at [1]) - 1) - idx)) mod 256
+hsi_byte_at(s, idx)    = [0, hsi_byte_at_ok(s, idx)] at [(idx >= 0) * (idx < (s at [1]))]
+
+hsi_u16le_at(s, off) = hsi_byte_at(s, off) + (256 * hsi_byte_at(s, off + 1))
+hsi_u32le_at(s, off) = hsi_byte_at(s, off) + (256 * hsi_byte_at(s, off + 1)) + (65536 * hsi_byte_at(s, off + 2)) + (16777216 * hsi_byte_at(s, off + 3))
+hsi_u64le_at(s, off) = hsi_u32le_at(s, off) + (4294967296 * hsi_u32le_at(s, off + 4))
+
+-- Emit raw binary bytes (NUL-safe!) and cryptographic SHA-256 hex digest of any binary stream
+hsi_emit_bytes(s) = bytes(s at [0], s at [1])
+hsi_len(s)        = s at [1]
+hsi_bin_eq(a, b)  = ((a at [1]) == (b at [1])) * ((a at [0]) == (b at [0]))
+
+-- Convenience 2-word / 3-word / 4-word / 8-word 32-bit LE builders (for SPIR-V & RISC-V)
+hsi_w2(a, b)             = hsi_cat(hsi_u32le(a), hsi_u32le(b))
+hsi_w3(a, b, c)          = hsi_cat3(hsi_u32le(a), hsi_u32le(b), hsi_u32le(c))
+hsi_w4(a, b, c, d)       = hsi_cat4(hsi_u32le(a), hsi_u32le(b), hsi_u32le(c), hsi_u32le(d))
+hsi_w5(a, b, c, d, e)    = hsi_cat5(hsi_u32le(a), hsi_u32le(b), hsi_u32le(c), hsi_u32le(d), hsi_u32le(e))
+hsi_w6(a, b, c, d, e, f) = hsi_cat6(hsi_u32le(a), hsi_u32le(b), hsi_u32le(c), hsi_u32le(d), hsi_u32le(e), hsi_u32le(f))
+hsi_w7(a, b, c, d, e, f, g) = hsi_cat7(hsi_u32le(a), hsi_u32le(b), hsi_u32le(c), hsi_u32le(d), hsi_u32le(e), hsi_u32le(f), hsi_u32le(g))
+hsi_w8(a, b, c, d, e, f, g, h) = hsi_cat8(hsi_u32le(a), hsi_u32le(b), hsi_u32le(c), hsi_u32le(d), hsi_u32le(e), hsi_u32le(f), hsi_u32le(g), hsi_u32le(h))
+
+-- =============================================================================
+-- SECTION 3: EXACT O(log T) JUMP ALGEBRA — ZERO `until` (`Nothing stepped.`)
+-- =============================================================================
+-- Unrolled 44-bit modular binary exponentiation & affine jump (handles T up to 2^44 > 1.7e13!)
+-- Affine map (a, b): f(x) = (a*x + b) mod m. Composition: (a2, b2) o (a1, b1) = (a2*a1, a2*b1 + b2) mod m.
+hsi_af_cmp(p, q, m) = [((p at [0]) * (q at [0])) mod m, (((p at [0]) * (q at [1])) + (p at [1])) mod m]
+hsi_af_sqr(p, m)    = hsi_af_cmp(p, p, m)
+hsi_af_bit(acc, cur, t, m) = [[acc, hsi_af_cmp(cur, acc, m)] at [(t mod 2)], hsi_af_sqr(cur, m), t div 2]
+hsi_af_1(st, m)  = hsi_af_bit(st at [0], st at [1], st at [2], m)
+hsi_af_2(st, m)  = hsi_af_1(hsi_af_1(st, m), m)
+hsi_af_4(st, m)  = hsi_af_2(hsi_af_2(st, m), m)
+hsi_af_8(st, m)  = hsi_af_4(hsi_af_4(st, m), m)
+hsi_af_16(st, m) = hsi_af_8(hsi_af_8(st, m), m)
+hsi_af_32(st, m) = hsi_af_16(hsi_af_16(st, m), m)
+hsi_af_44(st, m) = hsi_af_4(hsi_af_8(hsi_af_32(st, m), m), m)
+
+-- Exact O(log T) Affine Jump: x_{k+1} = (a*x_k + b) mod m after T ticks (`Nothing stepped.`!)
+hsi_af_run(a, b, t, m) = hsi_af_44([[1 mod m, 0], [hsi_mod_pos(a, m), hsi_mod_pos(b, m)], t * (t >= 0)], m) at [0]
+hsi_affine_jump(a, b, x0, t, m) = (((hsi_af_run(a, b, t, m) at [0]) * hsi_mod_pos(x0, m)) + (hsi_af_run(a, b, t, m) at [1])) mod m
+
+-- Exact O(log T) Modular Power: (base ^ exp) mod m for exp < 2^44 (`Nothing stepped.`!)
+hsi_pow_mod(base, exp, m) = hsi_affine_jump(base, 0, 1, exp, m)
+
+-- =============================================================================
+-- SECTION 4: PARALLEL HOLDING BYTE CLASSIFIER & PRIME-CLOCK HASH (`HE-NLM-02`)
+-- =============================================================================
+-- A text IS one exact integer in Z/256^k; hash directly on a prime clock without walking bytes!
+HSI_CLOCK_P1 = 1000000007
+HSI_CLOCK_P2 = 1000000009
+
+-- Dual-clock fingerprint of any Honey text (uses `digest` when exact cryptographic tag is wanted, or prime residue)
+hsi_byte_is(u, c) = [zero(u - c), c]
+hsi_count_byte_plane(r, c) = total(lift((hsi_byte_is(r, c) after 1) at 0, 15))
+
+-- All-places-at-once ASCII identifier character mask on stage 2^8 holding `r = read(file_h, 2, 8)`
+-- Checks `a-z`, `A-Z`, `0-9`, `_` simultaneously across all file bytes in 1 turn!
+hsi_is_nl(u)    = zero(u - 10)
+hsi_is_eq(u)    = zero(u - 61)
+hsi_is_lp(u)    = zero(u - 40)
+hsi_is_rp(u)    = zero(u - 41)
+hsi_is_dash(u)  = zero(u - 45)
+hsi_is_space(u) = zero(u - 32)
+
+-- =============================================================================
+-- SECTION 5: CANONICAL JUMP/HOLDING IR DESCRIPTOR CONSTRUCTORS & ACCESSORS
+-- =============================================================================
+-- IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_seed]
+hsi_ir_make(kind, w, h, m, ticks, c0, cr, cl, bias, seed) = [kind, w, h, m, ticks, c0, cr, cl, bias, seed]
+hsi_ir_stencil(w, h, m, ticks, c0, cr, cl, bias, seed) = hsi_ir_make(HSI_KIND_STENCIL, w, h, m, ticks, c0, cr, cl, bias, seed)
+hsi_ir_affine(m, ticks, a, b, seed) = hsi_ir_make(HSI_KIND_AFFINE, 1, 1, m, ticks, a, 0, 0, b, seed)
+hsi_ir_gate(w, m, c0, bias, seed) = hsi_ir_make(HSI_KIND_GATE, w, 1, m, 1, c0, 0, 0, bias, seed)
+hsi_ir_cbj(w, h, m, t1, c0, cr, bias, seed) = hsi_ir_make(HSI_KIND_CBJ, w, h, m, t1, c0, cr, 0, bias, seed)
+
+hsi_ir_kind(ir)  = ir at [0]
+hsi_ir_w(ir)     = ir at [1]
+hsi_ir_h(ir)     = ir at [2]
+hsi_ir_m(ir)     = ir at [3]
+hsi_ir_ticks(ir) = ir at [4]
+hsi_ir_c0(ir)    = ir at [5]
+hsi_ir_cr(ir)    = ir at [6]
+hsi_ir_cl(ir)    = ir at [7]
+hsi_ir_bias(ir)  = ir at [8]
+hsi_ir_seed(ir)  = ir at [9]
+
+hsi_ir_valid(ir) = (length(ir) == 10) * (hsi_ir_kind(ir) >= 1) * (hsi_ir_kind(ir) <= 4) * (hsi_ir_w(ir) >= 1) * (hsi_ir_h(ir) >= 1) * (hsi_ir_m(ir) >= 2) * (hsi_ir_ticks(ir) >= 0)

@@ -1,0 +1,8 @@
+_to_delete/
+out/
+*.bin
+*.spv
+*.elf
+*.v
+*.tmp
+*.log
