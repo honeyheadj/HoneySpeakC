@@ -1,0 +1,120 @@
+-- TEST 14: C13 NATIVE HONEYSPEAK WITNESS COMPILER (`साक्ष्यसंकलकः` / `sākṣyasaṃkalakaḥ`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t14_witness_compiler.hny
+-- Gate (standalone): ./hsc_gate.sh tests/t14_witness_compiler.hny --standalone --extra src/hsc_ir.hny --extra src/hsc_parser.hny --extra src/hsc_witness_compiler.hny --orders 12 --assert-pass
+-- Gate (merged):     ./hsc_gate.sh tests/t14_witness_compiler.hny --libs 13 --orders 12 --assert-pass
+-- ZERO `until` loops (`Nothing stepped.`), zero backslash escapes, strict `t14_` prefix.
+
+-- =============================================================================
+-- 1. LIBRARY METADATA & CANONICAL BILINGUAL COMPILER HELPER
+-- =============================================================================
+t14_meta_ok = (HSX_VERSION == "v0.4.0") * (hsx_version == "v0.4.0") * (HSX_CMD_WITNESS_COMPILER == 14) * (HSX_CMD_COUNT_V5 == 15) * (HSX_MAX_FERM == 1073741824) * (HSX_GB_MAX == 1000000) * (length(hsx_summary) > 80) * (length(HSX_FAM_DEVA) == 21) * (length(HSX_FAM_IAST) == 21)
+
+-- Verify Deva == IAST parse equality, round-trip render, bit-exact compiled .hny, 3 provenance headers, exact ask tag & step_clean == 1
+t14_ast_eq(a, b) = ((a at [0]) == (b at [0])) * ((a at [1]) == (b at [1])) * ((a at [2]) == (b at [2])) * ((a at [3]) == (b at [3])) * ((a at [4]) == (b at [4])) * ((a at [5]) == (b at [5])) * ((a at [6]) == (b at [6])) * ((a at [7]) == (b at [7])) * ((a at [8]) == (b at [8])) * ((a at [9]) == (b at [9]))
+
+t14_chk_res(rd, ri, ad, ai, ep, ef, etag, ds, is) = t14_ast_eq(ad, ai) * ((ad at [0]) == 1) * ((ad at [1]) == ep) * ((ad at [2]) == ef) * (hsx_render_deva(ad) == ds) * (hsx_render_iast(ai) == is) * ((rd at [0]) == 1) * ((ri at [0]) == 1) * ((rd at [1]) == ep) * ((rd at [2]) == ef) * ((rd at [6]) == 1) * ((ri at [6]) == 1) * ((rd at [3]) == (ri at [3])) * ((rd at [4]) == ds) * ((rd at [5]) == is) * ((ri at [4]) == ds) * ((ri at [5]) == is) * hsp_contains(rd at [3], "-- HoneySpeak (Deva): ") * hsp_contains(rd at [3], "-- HoneySpeak (IAST): ") * hsp_contains(rd at [3], "-- Compiled-By: HoneySpeakC v0.4.0 Layer C13 (साक्ष्यसंकलकः / sākṣyasaṃkalakaḥ)") * hsp_contains(rd at [3], etag) * hsp_is_step_clean(rd at [3])
+
+t14_pair(ds, is, ep, ef, etag) = t14_chk_res(hsx_compile_witness(ds), hsx_compile_witness(is), hsx_parse_witness(ds), hsx_parse_witness(is), ep, ef, etag, ds, is)
+
+ask ["T14_META_PASS", t14_meta_ok]
+
+-- =============================================================================
+-- 2. ALL 20 CANONICAL FAMILIES (1..10): DEVA == IAST BIT-EXACT COMPILATION
+-- =============================================================================
+t14_f01_p1 = t14_pair("प्रमेयम् फर्मा 101 सिद्धम् ।", "prameyam pharmā 101 siddham |", 1, 1, "PS_FERMAT_PASS")
+t14_f01_p2 = t14_pair("प्रमेयम् फर्मा 2 सिद्धम् ।", "prameyam pharmā 2 siddham |", 1, 1, "PS_FERMAT_PASS")
+t14_f01_p3 = t14_pair("प्रमेयम् फर्मा 998244353 सिद्धम् ।", "prameyam pharmā 998244353 siddham |", 1, 1, "PS_FERMAT_PASS")
+t14_f01_c1 = t14_pair("खण्डनम् फर्मा 15 3 विरोधः ।", "khaṇḍanam pharmā 15 3 virodhaḥ |", 2, 1, "FA_FERMAT_CEX_PASS")
+t14_f01_c2 = t14_pair("खण्डनम् फर्मा 15 विरोधः ।", "khaṇḍanam pharmā 15 virodhaḥ |", 2, 1, "FA_FERMAT_CEX_PASS")
+t14_f01_c3 = t14_pair("खण्डनम् फर्मा 341 विरोधः ।", "khaṇḍanam pharmā 341 virodhaḥ |", 2, 1, "FA_FERMAT_CEX_PASS")
+t14_f01_ok = t14_f01_p1 * t14_f01_p2 * t14_f01_p3 * t14_f01_c1 * t14_f01_c2 * t14_f01_c3 * (1 - hsp_has_until(hsx_compile_witness("खण्डनम् फर्मा 15 3 विरोधः ।") at [3])) * (1 - hsp_has_until(hsx_compile_witness("खण्डनम् फर्मा 15 विरोधः ।") at [3]))
+
+t14_f02_ok = t14_pair("प्रमेयम् द्विमूलयोगः 100000 11 99989 सिद्धम् ।", "prameyam dvimūlayogaḥ 100000 11 99989 siddham |", 1, 2, "PS_GOLDBACH_PASS") * (1 - hsp_has_until(hsx_compile_witness("प्रमेयम् द्विमूलयोगः 100000 11 99989 सिद्धम् ।") at [3]))
+
+t14_f03_ok = t14_pair("प्रमेयम् घटिकाद्वयम् 7 3 11 5 सिद्धम् ।", "prameyam ghaṭikādvayam 7 3 11 5 siddham |", 1, 3, "PS_CRT2_PASS") * t14_pair("खण्डनम् घटिकाद्वयम् 4 1 6 2 विरोधः ।", "khaṇḍanam ghaṭikādvayam 4 1 6 2 virodhaḥ |", 2, 3, "FA_CRT2_CEX_PASS")
+
+t14_f04_ok = t14_pair("प्रमेयम् घटिकात्रयम् 7 3 11 5 13 2 सिद्धम् ।", "prameyam ghaṭikātrayam 7 3 11 5 13 2 siddham |", 1, 4, "PS_CRT3_PASS") * t14_pair("खण्डनम् घटिकात्रयम् 4 1 6 2 5 0 विरोधः ।", "khaṇḍanam ghaṭikātrayam 4 1 6 2 5 0 virodhaḥ |", 2, 4, "FA_CRT3_CEX_PASS")
+
+t14_f05_ok = t14_pair("प्रमेयम् क्रमः 2 11 10 सिद्धम् ।", "prameyam kramaḥ 2 11 10 siddham |", 1, 5, "PS_ORDER_PASS") * t14_pair("खण्डनम् क्रमः 2 11 5 विरोधः ।", "khaṇḍanam kramaḥ 2 11 5 virodhaḥ |", 2, 5, "FA_ORDER_CEX_PASS")
+
+ask ["T14_FAM_01_05_PASS", t14_f01_ok * t14_f02_ok * t14_f03_ok * t14_f04_ok * t14_f05_ok]
+
+t14_f06_ok = t14_pair("प्रमेयम् द्वित्रिकोणम् 210 सिद्धम् ।", "prameyam dvitrikoṇam 210 siddham |", 1, 6, "HSW_P4_STEEL_BAR_PASS")
+
+t14_f07_ok = t14_pair("प्रमेयम् स्फटिकशृङ्खला 5 सिद्धम् ।", "prameyam sphaṭikaśṛṅkhalā 5 siddham |", 1, 7, "HSW_GCC_GXC_M5_PASS") * t14_pair("प्रमेयम् स्फटिकशृङ्खला 6 सिद्धम् ।", "prameyam sphaṭikaśṛṅkhalā 6 siddham |", 1, 7, "HSW_GCC_GXC_M6_PASS") * t14_pair("प्रमेयम् स्फटिकशृङ्खला 7 सिद्धम् ।", "prameyam sphaṭikaśṛṅkhalā 7 siddham |", 1, 7, "HSW_GCC_GXC_M7_PASS")
+
+t14_f08_ok = t14_pair("प्रमेयम् त्रिकघटिका 3 5 7 1000000000000 सिद्धम् ।", "prameyam trikaghaṭikā 3 5 7 1000000000000 siddham |", 1, 8, "HSW_CRT_TOWER_PASS")
+
+t14_f09_ok = t14_pair("प्रमेयम् षट्कोणम् 8 8 997 3 सिद्धम् ।", "prameyam ṣaṭkoṇam 8 8 997 3 siddham |", 1, 9, "HSW_HEX_JUMP_PASS") * t14_pair("प्रमेयम् षट्कोणम् 8 8 997 1000000 सिद्धम् ।", "prameyam ṣaṭkoṇam 8 8 997 1000000 siddham |", 1, 9, "HSW_HEX_JUMP_PASS") * t14_pair("खण्डनम् षट्कोणम् 8 8 15 3 विरोधः ।", "khaṇḍanam ṣaṭkoṇam 8 8 15 3 virodhaḥ |", 2, 9, "FA_HEX_CEX_PASS")
+
+t14_f10_ok = t14_pair("प्रमेयम् प्रमाणपत्रम् 4 1 6 3 12 सिद्धम् ।", "prameyam pramāṇapatram 4 1 6 3 12 siddham |", 1, 10, "HSW_EPISTEMIC_CRT_PASS") * t14_pair("प्रमेयम् प्रमाणपत्रम् 4 1 6 3 24 सिद्धम् ।", "prameyam pramāṇapatram 4 1 6 3 24 siddham |", 1, 10, "HSW_EPISTEMIC_CRT_PASS") * t14_pair("खण्डनम् प्रमाणपत्रम् 4 1 6 2 12 विरोधः ।", "khaṇḍanam pramāṇapatram 4 1 6 2 12 virodhaḥ |", 2, 10, "HSW_EPISTEMIC_CRT_PASS")
+
+ask ["T14_FAM_06_10_PASS", t14_f06_ok * t14_f07_ok * t14_f08_ok * t14_f09_ok * t14_f10_ok]
+
+-- =============================================================================
+-- 3. ALL 20 CANONICAL FAMILIES (11..20): DEVA == IAST BIT-EXACT COMPILATION
+-- =============================================================================
+t14_f11_ok = t14_pair("प्रमेयम् चक्रफलम् 4 8 सिद्धम् ।", "prameyam cakraphalam 4 8 siddham |", 1, 11, "HSW_CYCLO_RES_PASS") * (hsx_cyclo_res(4, 8) == 4) * (hsx_cyclo_res(5, 25) == 625) * (hsx_cyclo_res(4, 6) == 1)
+
+t14_f12_ok = t14_pair("प्रमेयम् चक्रकालः 17 5 सिद्धम् ।", "prameyam cakrakālaḥ 17 5 siddham |", 1, 12, "HSW_CYCLO_CPE_PASS")
+
+t14_f13_ok = t14_pair("प्रमेयम् विद्युत्दुर्बलम् 2 सिद्धम् ।", "prameyam vidyutdurbalam 2 siddham |", 1, 13, "HSW_EW_U2_PASS") * t14_pair("खण्डनम् विद्युत्दुर्बलम् 1 विरोधः ।", "khaṇḍanam vidyutdurbalam 1 virodhaḥ |", 2, 13, "FA_EW_U2_M1_CEX_PASS")
+
+t14_f14_ok = t14_pair("प्रमेयम् वर्णक्रमः 3 सिद्धम् ।", "prameyam varṇakramaḥ 3 siddham |", 1, 14, "HSW_ALPHA_MSB_PASS") * t14_pair("खण्डनम् वर्णक्रमः 0 विरोधः ।", "khaṇḍanam varṇakramaḥ 0 virodhaḥ |", 2, 14, "FA_ALPHA_MSB_CEX_PASS")
+
+t14_f15_ok = t14_pair("प्रमेयम् शृङ्खलाचतुष्टयम् 11 17 2 3 सिद्धम् ।", "prameyam śṛṅkhalācatuṣṭayam 11 17 2 3 siddham |", 1, 15, "HSW_COMP_CHAIN_PASS") * t14_pair("खण्डनम् शृङ्खलाचतुष्टयम् 15 17 2 3 विरोधः ।", "khaṇḍanam śṛṅkhalācatuṣṭayam 15 17 2 3 virodhaḥ |", 2, 15, "FA_COMP_CHAIN_CEX_PASS")
+
+ask ["T14_FAM_11_15_PASS", t14_f11_ok * t14_f12_ok * t14_f13_ok * t14_f14_ok * t14_f15_ok]
+
+t14_f16_ok = t14_pair("प्रमेयम् सन्धिशृङ्खला 11 17 सिद्धम् ।", "prameyam sandhiśṛṅkhalā 11 17 siddham |", 1, 16, "HSW_COMP_CYCLO_CRT_PASS") * t14_pair("खण्डनम् सन्धिशृङ्खला 15 17 विरोधः ।", "khaṇḍanam sandhiśṛṅkhalā 15 17 virodhaḥ |", 2, 16, "FA_CCYC_CEX_PASS") * t14_pair("खण्डनम् सन्धिशृङ्खला 11 11 विरोधः ।", "khaṇḍanam sandhiśṛṅkhalā 11 11 virodhaḥ |", 2, 16, "FA_CCYC_CEX_PASS")
+
+t14_f17_ok = t14_pair("प्रमेयम् क्षेत्रसन्धिः 2 3 सिद्धम् ।", "prameyam kṣetrasandhiḥ 2 3 siddham |", 1, 17, "HSW_COMP_EW_ALPHA_PASS") * t14_pair("खण्डनम् क्षेत्रसन्धिः 1 3 विरोधः ।", "khaṇḍanam kṣetrasandhiḥ 1 3 virodhaḥ |", 2, 17, "FA_CEWA_M1_CEX_PASS") * t14_pair("खण्डनम् क्षेत्रसन्धिः 2 0 विरोधः ।", "khaṇḍanam kṣetrasandhiḥ 2 0 virodhaḥ |", 2, 17, "FA_CEWA_M1_CEX_PASS")
+
+t14_f18_ok = t14_pair("प्रमेयम् चक्रन्यूनम् 5 2 सिद्धम् ।", "prameyam cakranyūnam 5 2 siddham |", 1, 18, "HSW_COMP_DEFECT_WHEEL_PASS") * t14_pair("खण्डनम् चक्रन्यूनम् 4 2 विरोधः ।", "khaṇḍanam cakranyūnam 4 2 virodhaḥ |", 2, 18, "FA_CDWH_CEX_PASS")
+
+t14_f19_ok = t14_pair("प्रमेयम् कालसन्धिः 17 5 13 सिद्धम् ।", "prameyam kālasandhiḥ 17 5 13 siddham |", 1, 19, "HSW_COMP_CPE_CRT_PASS") * t14_pair("खण्डनम् कालसन्धिः 17 5 15 विरोधः ।", "khaṇḍanam kālasandhiḥ 17 5 15 virodhaḥ |", 2, 19, "FA_CCPE_CEX_PASS")
+
+t14_f20_ok = t14_pair("प्रमेयम् मूलसाक्ष्यम् 1 सिद्धम् ।", "prameyam mūlasākṣyam 1 siddham |", 1, 20, "HSW_P4_HE-RQA-03_PASS") * t14_pair("प्रमेयम् मूलसाक्ष्यम् 2 सिद्धम् ।", "prameyam mūlasākṣyam 2 siddham |", 1, 20, "HSW_P4_HE-PCA-04_PASS") * t14_pair("प्रमेयम् मूलसाक्ष्यम् 3 सिद्धम् ।", "prameyam mūlasākṣyam 3 siddham |", 1, 20, "HSW_P4_HE-PRM-04_PASS") * t14_pair("प्रमेयम् मूलसाक्ष्यम् 4 सिद्धम् ।", "prameyam mūlasākṣyam 4 siddham |", 1, 20, "HSW_P4_HE-FIV-02_PASS") * t14_pair("प्रमेयम् मूलसाक्ष्यम् 5 सिद्धम् ।", "prameyam mūlasākṣyam 5 siddham |", 1, 20, "HSW_P4_HE-HTM-01_PASS")
+
+ask ["T14_FAM_16_20_PASS", t14_f16_ok * t14_f17_ok * t14_f18_ok * t14_f19_ok * t14_f20_ok]
+
+-- =============================================================================
+-- 4. ROLE FILLER WORDS, WHITESPACE NORMALIZATION & `hsx_compile_bundle`
+-- =============================================================================
+t14_fill_a = hsx_compile_witness("  प्रमेयम्   घटिकाद्वयम्  घटिका 7 समः 3 घटिका 11 समः 5  सिद्धम् ।  ")
+t14_fill_b = hsx_compile_witness("prameyam ghaṭikādvayam ghaṭikā 7 samaḥ 3 ghaṭikā 11 samaḥ 5 siddham|")
+t14_fill_c = hsx_compile_witness("प्रमेयम् घटिकाद्वयम् 7 3 11 5 सिद्धम् ।")
+t14_fill_d = hsx_compile_witness("प्रमेयम् द्विमूलयोगः योगः 100 आधारः 3 भाजकः 97 सिद्धम्।")
+t14_fill_e = hsx_compile_witness("prameyam dvimūlayogaḥ yogaḥ 100 ādhāraḥ 3 bhājakaḥ 97 siddham |")
+t14_fill_ok = ((t14_fill_a at [0]) == 1) * ((t14_fill_b at [0]) == 1) * ((t14_fill_a at [3]) == (t14_fill_c at [3])) * ((t14_fill_b at [3]) == (t14_fill_c at [3])) * ((t14_fill_d at [0]) == 1) * ((t14_fill_e at [0]) == 1) * ((t14_fill_d at [3]) == (t14_fill_e at [3]))
+
+t14_bnd_d = hsx_compile_bundle("प्रमेयम् फर्मा 101 सिद्धम् ।")
+t14_bnd_i = hsx_compile_bundle("prameyam pharmā 101 siddham |")
+t14_bnd_bad = hsx_compile_bundle("प्रमेयम् फर्मा 101 विरोधः ।")
+t14_bnd_ok = (t14_bnd_d == t14_bnd_i) * hsp_contains(t14_bnd_d, "===HSX_META===") * hsp_contains(t14_bnd_d, "===HSX_DEVA===") * hsp_contains(t14_bnd_d, "===HSX_IAST===") * hsp_contains(t14_bnd_d, "===HSX_HNY===") * hsp_contains(t14_bnd_d, "===HSX_END===") * hsp_contains(t14_bnd_bad, "===HSX_META===") * (1 - hsp_contains(t14_bnd_bad, "PS_FERMAT_PASS"))
+
+ask ["T14_FILLER_BUNDLE_PASS", t14_fill_ok * t14_bnd_ok]
+
+-- =============================================================================
+-- 5. PLANTED-FAULT & LAW ZT-2 REJECTION FIREWALL
+-- =============================================================================
+t14_rej(s) = ((hsx_parse_witness(s) at [0]) == 0) * ((hsx_compile_witness(s) at [0]) == 0) * ((hsx_compile_witness(s) at [6]) == 0) * (hsx_emit_hny(hsx_parse_witness(s)) == "") * (hsx_render_deva(hsx_parse_witness(s)) == "") * (hsx_render_iast(hsx_parse_witness(s)) == "")
+
+t14_rej_syn = t14_rej("") * t14_rej("   ") * t14_rej("प्रमेयम् फर्मा 101 विरोधः ।") * t14_rej("खण्डनम् फर्मा 15 सिद्धम् ।") * t14_rej("प्रमेयम् फर्मा 101 सिद्धम्") * t14_rej("प्रमेयम् फर्मा 101 सिद्धम् । extra") * t14_rej("प्रमेयम् अज्ञातम् 101 सिद्धम् ।") * t14_rej("प्रमेयम् फर्मा not 101 सिद्धम् ।") * t14_rej("प्रमेयम् फर्मा -5 सिद्धम् ।") * t14_rej("प्रमेयम् फर्मा 101abc सिद्धम् ।") * t14_rej("fermat mod 101")
+
+t14_rej_dom = t14_rej("प्रमेयम् फर्मा 1 सिद्धम् ।") * t14_rej("प्रमेयम् फर्मा 1073741825 सिद्धम् ।") * t14_rej("खण्डनम् फर्मा 3 विरोधः ।") * t14_rej("प्रमेयम् फर्मा 15 3 सिद्धम् ।") * t14_rej("प्रमेयम् द्विमूलयोगः 101 3 98 सिद्धम् ।") * t14_rej("प्रमेयम् द्विमूलयोगः 100 3 95 सिद्धम् ।") * t14_rej("खण्डनम् द्विमूलयोगः 100 3 97 विरोधः ।") * t14_rej("प्रमेयम् घटिकाद्वयम् 7 7 11 5 सिद्धम् ।") * t14_rej("प्रमेयम् द्वित्रिकोणम् 211 सिद्धम् ।") * t14_rej("प्रमेयम् स्फटिकशृङ्खला 8 सिद्धम् ।") * t14_rej("प्रमेयम् षट्कोणम् 8 7 997 3 सिद्धम् ।") * t14_rej("प्रमेयम् चक्रफलम् 4 4 सिद्धम् ।") * t14_rej("प्रमेयम् विद्युत्दुर्बलम् 1 सिद्धम् ।") * t14_rej("खण्डनम् विद्युत्दुर्बलम् 2 विरोधः ।") * t14_rej("प्रमेयम् वर्णक्रमः 0 सिद्धम् ।") * t14_rej("खण्डनम् वर्णक्रमः 3 विरोधः ।") * t14_rej("प्रमेयम् मूलसाक्ष्यम् 6 सिद्धम् ।") * t14_rej("खण्डनम् मूलसाक्ष्यम् 1 विरोधः ।")
+
+ask ["T14_PLANTED_FAULT_REJ_PASS", t14_rej_syn * t14_rej_dom]
+
+-- =============================================================================
+-- 6. 15/15 BILINGUAL SANSKRIT COMPILER DISPATCH (`साक्ष्यसंकलकः` == `sākṣyasaṃkalakaḥ`)
+-- =============================================================================
+t14_ir = hsi_ir_stencil(64, 1, 997, 1000, 3, 5, 0, 7, 11)
+t14_cmd(d, i, eid) = (hsx_cmd_id_v5(d) == eid) * (hsx_cmd_id_v5(i) == eid) * (length(hsx_dispatch_v5(d, t14_ir)) > 40) * (hsx_dispatch_v5(d, t14_ir) == hsx_dispatch_v5(i, t14_ir))
+
+t14_d0_6  = t14_cmd("मधुवाक्संकलकः", "madhuvāksaṃkalakaḥ", 0) * t14_cmd("संकलकः", "saṃkalakaḥ", 1) * t14_cmd("वृक्षशोधनम्", "vṛkṣaśodhanam", 2) * t14_cmd("लङ्घनम्", "laṅghanam", 3) * t14_cmd("कणकूटः", "kaṇakūṭaḥ", 4) * t14_cmd("शिलायन्त्रम्", "śilāyantram", 5) * t14_cmd("परिपथजालम्", "paripathajālam", 6)
+t14_d7_13 = t14_cmd("पदविभागः", "padavibhāgaḥ", 7) * t14_cmd("घटिकाचक्रम्", "ghaṭikācakram", 8) * t14_cmd("षट्कोणम्", "ṣaṭkoṇam", 9) * t14_cmd("प्रमाणपत्रम्", "pramāṇapatram", 10) * t14_cmd("एकीकरणम्", "ekīkaraṇam", 11) * t14_cmd("क्षेत्रगणितम्", "kṣetragaṇitam", 12) * t14_cmd("शिलावेगः", "śilāvegaḥ", 13)
+t14_d14   = t14_cmd("साक्ष्यसंकलकः", "sākṣyasaṃkalakaḥ", 14)
+t14_d_unk = (hsx_cmd_id_v5("अज्ञातम्") == HSI_M1) * (hsx_dispatch_v5("अज्ञातम्", t14_ir) == "") * (hsx_dispatch_v5("साक्ष्यसंकलकः", t14_ir) != hsx_dispatch_v5("शिलावेगः", t14_ir))
+
+ask ["T14_BILINGUAL_15_PASS", t14_d0_6 * t14_d7_13 * t14_d14 * t14_d_unk]

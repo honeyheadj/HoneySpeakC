@@ -1,10 +1,10 @@
-# HoneySpeakC (`मधुवाक्संकलकः` / `madhuvāksaṃkalakaḥ`) v0.3.1
+# HoneySpeakC (`मधुवाक्संकलकः` / `madhuvāksaṃkalakaḥ`) v0.4.0
 
-**100% Pure 12-Layer Self-Hosted HoneySpeak Compiler & Three-Layer Nativity Unifier** — parses Devanagari/IAST HoneySpeak source directly into **tree-shaken, jump-and-holding Honey algebra (`Nothing stepped.`)**, **3-prime NTT carry-free CRT clocks (`reach > 5.14×10^{19} > 2^{64}`)**, **2D `hexagonal(2)` 6-neighbor planes**, **Honey Model `v0.90` `ELECTROWEAK` / `ALPHA` / `CYCLOTOMIC` kernels**, **5 raw SPIR-V 1.3 GPU compute binaries (1D stencil, 2-clock CRT, 2D hex, `HE-CPE-01`, `C12` batch scout `.spv`)**, **17 live bare-metal Linux x86-64 + 256-bit AVX2 SIMD ELF-64 binaries** (including `301 B` x86-64 Batch Fermat Scout running `256` moduli near `10^9` in `0.274 ms` and `341 B` AVX2 coprime-30 pre-sieve), **RISC-V 64GC + RVV 1.0 vector ELF-64 binaries**, and **synthesizable 1D & 2D hexagonal Verilog-2001 systolic RTL with cycle-accurate equivalence proofs** — with **ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JS, and ZERO slow stepping**.
+**100% Pure 13-Layer Self-Hosted HoneySpeak Compiler, Native Witness Compiler (`साक्ष्यसंकलकः`) & Three-Layer Nativity Unifier** — parses Devanagari/IAST HoneySpeak source AND Natural-Language HoneySpeak Witness statements (`HSX-1.0`, `Deva == IAST` bit-exact across all 20 canonical theorem families / 23 HoneySwarm kinds) directly into **standalone Law-L1 `--orders 12` Honey V1 witnesses**, **tree-shaken, jump-and-holding Honey algebra (`Nothing stepped.`)**, **3-prime NTT carry-free CRT clocks (`reach > 5.14×10^{19} > 2^{64}`)**, **2D `hexagonal(2)` 6-neighbor planes**, **Honey Model `v0.90` `ELECTROWEAK` / `ALPHA` / `CYCLOTOMIC` kernels**, **5 raw SPIR-V 1.3 GPU compute binaries (1D stencil, 2-clock CRT, 2D hex, `HE-CPE-01`, `C12` batch scout `.spv`)**, **17 live bare-metal Linux x86-64 + 256-bit AVX2 SIMD ELF-64 binaries** (including `301 B` x86-64 Batch Fermat Scout running `256` moduli near `10^9` in `0.274 ms` and `341 B` AVX2 coprime-30 pre-sieve), **RISC-V 64GC + RVV 1.0 vector ELF-64 binaries**, and **synthesizable 1D & 2D hexagonal Verilog-2001 systolic RTL with cycle-accurate equivalence proofs** — with **ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JS, and ZERO unlabelled slow stepping**.
 
 See [ARCHITECTURE.md](file:///home/kingchipo/AGDEV/honeyspeakc/ARCHITECTURE.md) and [COMPILER_SPEC.md](file:///home/kingchipo/AGDEV/honeyspeakc/COMPILER_SPEC.md) for the jump-first architecture and exact binary emission algebra.
 
-## Compiler Libraries (`libs.list` · `12` Layers · `1,125` Unique Symbols · `0` Collisions Across `69` Native / `128+` Ecosystem Libs)
+## Compiler Libraries (`libs.list` · `13` Layers · `1,350` Unique Symbols · `0` Collisions Across `71` Native / `130` Ecosystem Libs)
 
 | # | Library | Prefix | Responsibility |
 |---|---|---|---|
@@ -20,18 +20,21 @@ See [ARCHITECTURE.md](file:///home/kingchipo/AGDEV/honeyspeakc/ARCHITECTURE.md) 
 | **C10** | [src/hsc_epistemic_abi.hny](file:///home/kingchipo/AGDEV/honeyspeakc/src/hsc_epistemic_abi.hny) | `hse_` / `HSE_` | First-class 6-standing Epistemic Silicon ABI (`प्रमाणपत्रम्`: native `299 B` x86-64 CRT Epistemic Judge ELF exiting `1/2/3/6`), pure-HoneySpeak cycle-accurate Verilog RTL equivalence prover (`Verilog(T) == Honey(after T)`), and Three-Layer HoneySpeak Nativity Unifier (`एकीकरणम्`, `12/12` `Deva == IAST` `hse_dispatch_v2`). |
 | **C11** | [src/hsc_model_physics.hny](file:///home/kingchipo/AGDEV/honeyspeakc/src/hsc_model_physics.hny) | `hsm_` / `HSM_` | Honey Model `v0.90` Physics & Cyclotomic Compiler (`क्षेत्रगणितम्` == `kṣetragaṇitam`): `HE-AMA-05` cyclotomic resultants, `HE-GFC-01`/`HE-GFC-04` group-ring defect towers (`|G_n|^2`), `HE-CPE-01` 5-block period-`13,860` (`844 B` SPIR-V 1.3 + `259 B` live AVX2 ELF), `HE-U2E-06`/`HE-RMC-04`/`HE-CCT-01` Electroweak + `HE-AIC-04`/`HE-MSB-02` Alpha (`243 B` live x86-64 ELF), standalone `.hny` witnesses, and `13/13` `hsm_dispatch_v3` (`0` `until()`). |
 | **C12** | [src/hsc_scout_silicon.hny](file:///home/kingchipo/AGDEV/honeyspeakc/src/hsc_scout_silicon.hny) | `hsk_` / `HSK_` | Native Silicon Batch Scout Compiler (`शिलावेगः` == `śilāvegaḥ`, `0` `until()`): `301 B` live bare-metal Linux x86-64 Batch Fermat Base-2 Scout ELF-64 (`256` odd moduli near `10^9` in `0.274 ms`, direct `sys_write` `'P'/'C'`), `341 B` 256-bit AVX2 8-lane coprime-30 wheel pre-sieve ELF-64, `960 B` SPIR-V 1.3 batch scout shader, and `14/14` `hsk_dispatch_v4`. |
+| **C13** | [src/hsc_witness_compiler.hny](file:///home/kingchipo/AGDEV/honeyspeakc/src/hsc_witness_compiler.hny) | `hsx_` / `HSX_` | Native HoneySpeak Witness Compiler (`साक्ष्यसंकलकः` == `sākṣyasaṃkalakaḥ`, depends ONLY on `C1 + C7`): compiles Natural-Language HoneySpeak Witness statements (`HSX-1.0`, `Deva == IAST` byte-for-byte identical, all `20` canonical theorem families covering all `23` HoneySwarm kinds) into minimal standalone Law-L1 `--orders 12` `.hny` witnesses (`step_clean == 1`), delimited `hny talk --bytes` bundle emitter, and `15/15` `hsx_dispatch_v5`. |
 
 ## Quickstart & Verified Silicon Benchmarks
 
 ```bash
 cd /home/kingchipo/AGDEV/honeyspeakc
 
-./verify_all.sh 12                                      # Full --orders 12 + 17 live x86-64/AVX2 ELFs + 5 SPIR-V + RISC-V + Verilog + RTL equiv + self-host + unify-shake + stepping audit + MCP
-./mcp_server.sh                                         # Native JSON-RPC 2.0 stdio MCP server v0.3.1 (10 compiler tools, 0 Python/Rust/Node)
+./verify_all.sh 12                                      # Full --orders 12 + C13 bilingual witnesses + 17 live x86-64/AVX2 ELFs + 5 SPIR-V + RISC-V + Verilog + RTL equiv + self-host + unify-shake + stepping audit + MCP
+./mcp_server.sh                                         # Native JSON-RPC 2.0 stdio MCP server v0.4.0 (11 compiler tools including hsc_compile_witness, 0 Python/Rust/Node)
+./honeyspeakc.sh compile-witness "प्रमेयम् द्विमूलयोगः 100000 11 99989 सिद्धम् ।" -o /tmp/gb100k.hny --verify
+./honeyspeakc.sh compile-witness "prameyam dvimūlayogaḥ 100000 11 99989 siddham |" -o /tmp/gb100k_iast.hny --verify
 ./honeyspeakc.sh audit-stepping --strict --c7-check     # Zero-slow-stepping linearity audit (0 unlabelled until() in honeyspeakc/src & HoneySwarm/src)
 ./honeyspeakc.sh graphify                               # Rebuild unified zero-Python HoneySpeak+HoneySpeakC+HoneySwarm Graphify graph
-./honeyspeakc.sh self-host                              # Stage 0 -> Stage 1 == Stage 2 bit-exact SHA-256 self-hosting fixed point (12 layers)
-./honeyspeakc.sh dispatch "शिलावेगः"                    # Bilingual Sanskrit dispatch (14/14 Deva == IAST)
+./honeyspeakc.sh self-host                              # Stage 0 -> Stage 1 == Stage 2 bit-exact SHA-256 self-hosting fixed point (13 layers)
+./honeyspeakc.sh dispatch "साक्ष्यसंकलकः"               # Bilingual Sanskrit dispatch (15/15 Deva == IAST)
 ./honeyspeakc.sh scout-silicon --target fermat-x86 --base 998244347 --count 8 -o /tmp/scout.elf && /tmp/scout.elf; echo $?
 ./honeyspeakc.sh scout-silicon --target wheel-avx2 --base 101 -o /tmp/sieve.elf && /tmp/sieve.elf; echo $?
 ./honeyspeakc.sh scout-silicon --target scout-spv --w 64 --base 101 -o /tmp/scout.spv
@@ -45,18 +48,21 @@ cd /home/kingchipo/AGDEV/honeyspeakc
 ./honeyspeakc.sh wheel --k 7 -o /tmp/wheel_m7.elf && /tmp/wheel_m7.elf; echo $?
 ./honeyspeakc.sh judge-elf --m1 4 --r1 1 --m2 6 --r2 3 --q 12 -o /tmp/judge.elf && /tmp/judge.elf; echo $?
 ./honeyspeakc.sh rtl-equiv --m 997 --c0 3 --cr 5 --cl 2 --seed 11
-./honeyspeakc.sh unify-shake '[todeva(jn(fromany("इति"), fromany("अपि"), 1)), hsk_cmd_id_v4("शिलावेगः"), hcr_term_id("वाहकः")]' -o /tmp/unified.hny --verify
+./honeyspeakc.sh unify-shake '[todeva(jn(fromany("इति"), fromany("अपि"), 1)), hsx_cmd_id_v5("साक्ष्यसंकलकः"), hcr_term_id("वाहकः")]' -o /tmp/unified.hny --verify
 ```
 
-### Measured Empirical Proof Points (`v0.3.1`)
+### Measured Empirical Proof Points (`v0.4.0`)
 - **Zero Collisions Across All Three Layers:**
-  - `12` HoneySpeakC libs: **`1,125` unique symbols (`0` collisions)**.
-  - `69` Three-Layer Native libs (`45` HoneySpeak + `12` HoneySpeakC + `12` HoneySwarm): **`8,937` unique symbols (`0` collisions)**.
-  - `128` Unified Ecosystem libs (`116` HoneySwarm stack + `12` HoneySpeakC): **`18,656` unique symbols (`0` collisions)**.
+  - `13` HoneySpeakC libs: **`1,350` unique symbols (`0` collisions)**.
+  - `71` Three-Layer Native libs (`45` HoneySpeak + `13` HoneySpeakC + `13` HoneySwarm): **`9,363` unique symbols (`0` collisions)**.
+  - `130` Unified Ecosystem libs (`117` HoneySwarm stack + `13` HoneySpeakC): **`19,134` unique symbols (`0` collisions)**.
+- **Native Bilingual Witness Compiler (`C13` `साक्ष्यसंकलकः` / `sākṣyasaṃkalakaḥ`, `HSX-1.0`):**
+  - Standalone `C1 + C7 + C13` stack (`0` dependency on C2..C6/C8..C12): loads into `hny talk --bytes` and compiles witnesses at `~3 ms/compile`.
+  - All `20/20` canonical theorem families (proofs + refutations, covering all `23` HoneySwarm kinds) compile identically from Devanagari or IAST (`SHA-256(Deva) == SHA-256(IAST)` byte-for-byte, `step_clean == 1`, `ADMITTED` at `--standalone --orders 12 --assert-pass`), with strict syntactic & semantic planted-fault refusal.
 - **Three-Layer Unification & Concatenation Elimination (`--verify`, `bit_exact=1`):**
-  - `3.54 MiB` `swarm116.hny` Sandhi (`इति + अपि -> इत्यपि`): **`3,536,564 B → 11,448 B` (`99.68%` stripped, `17,531 → 72` defs)**, **`46.57×` speedup**.
-  - `3.73 MiB` `128`-lib Three-Layer Cross-Stack (`HoneySpeak + HoneySpeakC + HoneySwarm`): **`3,730,631 B → 20,332 B` (`99.45%` stripped, `18,656 → 138` defs)**, **`14.67×` speedup**.
-- **Self-Hosting Fixed Point (`self-host`, 12 layers):** `194,066 B (1,125 defs) → 3,382 B (28 defs) → 3,382 B (28 defs)`, `STAGE1_SHA256 == STAGE2_SHA256`, `RTL(Stage0) == RTL(Stage1) == RTL(Stage2)`.
+  - `3.59 MiB` `swarm117.hny` Sandhi (`इति + अपि -> इत्यपि`): **`3,592,432 B → 11,448 B` (`99.68%` stripped, `17,784 → 72` defs)**, **`37.50×` speedup**.
+  - `3.88 MiB` `130`-lib Three-Layer Cross-Stack (`HoneySpeak + HoneySpeakC + HoneySwarm`): **`3,878,136 B → 19,921 B` (`99.49%` stripped, `19,134 → 125` defs)**, **`15.10×` speedup**.
+- **Self-Hosting Fixed Point (`self-host`, 13 layers):** `285,703 B (1,350 defs) → 3,382 B (28 defs) → 3,382 B (28 defs)`, `STAGE1_SHA256 == STAGE2_SHA256`, `RTL(Stage0) == RTL(Stage1) == RTL(Stage2)`.
 - **17/17 Bare-Metal Hardware Executables Proven Live on CPU/AVX2 Silicon (0 Rust/C/Assembler):**
   - **x86-64 $10^{12}$-tick Affine Jump (`297 B`):** `exit = 14`.
   - **x86-64 3-Prime $10^{12}$-tick CRT Jump (`391 B`):** `exit = 29`.
@@ -70,4 +76,4 @@ cd /home/kingchipo/AGDEV/honeyspeakc
   - **AVX2 `C12` 8-Lane Coprime-30 Wheel Sieve (`341 B`):** `base_odd = 101 -> exit = 91` (`0b01011011`).
 - **5/5 Direct SPIR-V 1.3 GPU Compute Binaries:** 1D Stencil (`844 B`), 2-Clock CRT (`964 B`), 2D Hexagonal `8×8×1` (`1,608 B`), `HE-CPE-01` Period-`13,860` (`844 B`), and `C12` Batch Scout (`960 B`), all `hsv_verify_spv == 1` and recognized by Linux `file` as `Khronos SPIR-V binary v1.3, generator HSYC`.
 - **Cycle-Accurate Hardware Equivalence:** `Verilog(T) == Honey(after T)` across all 8 places at `T=4` and `T=8` (`equiv = 1`, planted faults caught).
-- **Unified Zero-Python Graphify Graph:** `141` files, `10,838` nodes, `31,736` edges across `honeyspeak + honeyspeakc + HoneySwarm`.
+- **Unified Zero-Python Graphify Graph:** `145` files, `11,371` nodes, `33,278` edges across `honeyspeak + honeyspeakc + HoneySwarm`.

@@ -108,16 +108,16 @@ hsp_fd_8(src, n, st)  = hsp_fd_4(src, n, hsp_fd_4(src, n, st))
 hsp_fd_16(src, n, st) = hsp_fd_8(src, n, hsp_fd_8(src, n, st))
 hsp_fd_18(src, n, st) = hsp_fd_2(src, n, hsp_fd_16(src, n, st))
 
-hsp_fd_finish(src, n, is_neg, res) = hsp_fd_pack(res at [1], res at [3], is_neg, ((res at [0]) == n) + (1 - hsp_is_ident_byte(hsp_byte_safe(src, n, res at [0]))) > 0)
-hsp_fd_pack(val, ok, is_neg, term_ok) = hsp_fd_ret([val, 0 - val] at [is_neg], ok * term_ok * (1 - (is_neg * (val == 0))))
 hsp_fd_ret(sval, good) = [[HSI_M1, 0], [sval, 1]] at [good]
+hsp_fd_pack(val, ok, is_neg, term_ok) = hsp_fd_ret([val, 0 - val] at [is_neg], ok * term_ok * (1 - (is_neg * (val == 0))))
+hsp_fd_finish(src, n, is_neg, res) = hsp_fd_pack(res at [1], res at [3], is_neg, ((res at [0]) == n) + (1 - hsp_is_ident_byte(hsp_byte_safe(src, n, res at [0]))) > 0)
 hsp_read_int_p(src, n, p0) = hsp_fd_finish(src, n, (p0 < n) * (hsp_byte_safe(src, n, p0) == 45), hsp_fd_18(src, n, [p0 + ((p0 < n) * (hsp_byte_safe(src, n, p0) == 45)), 0, 0, 0]))
 hsp_read_int_at(src, start, allow_sp) = hsp_read_int_p(src, length(src), [start, hsp_skip4_sp(src, length(src), start)] at [allow_sp])
 
 -- Extract integer after `"key="` (or after `"after "` when `key == "ticks"`).
 -- Returns `defv` when key is absent, parsed signed integer when valid, or `-1` when present but malformed.
-hsp_kv_after_res(src, pos2, defv) = [defv, hsp_kv_unwrap(hsp_read_int_at(src, pos2 + 6, 1))] at [pos2 >= 0]
 hsp_kv_unwrap(pr) = [HSI_M1, pr at [0]] at [pr at [1]]
+hsp_kv_after_res(src, pos2, defv) = [defv, hsp_kv_unwrap(hsp_read_int_at(src, pos2 + 6, 1))] at [pos2 >= 0]
 hsp_kv_after(src, key, defv, need_after) = hsp_kv_after_res(src, hsp_find_mode(["", src] at [need_after], "after ", 1), defv)
 hsp_kv_from_pos(src, key, pat_len, defv, pos) = [hsp_kv_after(src, key, defv, (pos < 0) * (key == "ticks")), hsp_kv_unwrap(hsp_read_int_at(src, (pos + pat_len) * (pos >= 0), 0))] at [pos >= 0]
 hsp_kv_pat(src, key, pat, defv) = hsp_kv_from_pos(src, key, length(pat), defv, hsp_find_mode(src, pat, 1))
@@ -135,8 +135,8 @@ hsp_rb_4(src, n, st)  = hsp_rb_2(src, n, hsp_rb_2(src, n, st))
 hsp_rb_8(src, n, st)  = hsp_rb_4(src, n, hsp_rb_4(src, n, st))
 hsp_rb_16(src, n, st) = hsp_rb_8(src, n, hsp_rb_8(src, n, st))
 
-hsp_rb_finish(src, n, res) = hsp_rb_pack(res at [1], res at [4], ((res at [0]) >= 0) * (hsp_byte_safe(src, n, res at [0]) == 45), ((res at [0]) < 0) + (1 - hsp_is_ident_byte(hsp_byte_safe(src, n, res at [0]))) > 0)
 hsp_rb_pack(val, ok, is_neg, bound_ok) = hsp_fd_ret([val, 0 - val] at [is_neg], ok * bound_ok * (1 - (is_neg * (val == 0))))
+hsp_rb_finish(src, n, res) = hsp_rb_pack(res at [1], res at [4], ((res at [0]) >= 0) * (hsp_byte_safe(src, n, res at [0]) == 45), ((res at [0]) < 0) + (1 - hsp_is_ident_byte(hsp_byte_safe(src, n, res at [0]))) > 0)
 hsp_read_coeff_before(src, star_pos) = hsp_rb_finish(src, length(src), hsp_rb_16(src, length(src), [hsp_bskip4_sp(src, length(src), star_pos - 1), 0, 1, 0, 0]))
 
 -- Extract raw-rule coefficients (explicit `c0=`/`cr=`/`cl=` always take precedence)

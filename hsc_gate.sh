@@ -10,7 +10,7 @@ HNY="${HNY_BIN:-$HOME/bin/hny}"
 TARGET="${1:?Usage: hsc_gate.sh <file.hny> [--libs N] [--extra LIB]... [--pure-lib] [--orders 12] [--assert-pass]}"
 shift
 
-LIBS_N=12
+LIBS_N=13
 PURE_LIB=0
 ORDERS=12
 ASSERT_PASS=0

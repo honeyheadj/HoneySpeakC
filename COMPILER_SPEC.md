@@ -90,7 +90,7 @@ IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_s
 
 ---
 
-## 3. `v0.2.0`–`v0.3.1` Model-Complete Compiler Layers (`C7`–`C12`)
+## 3. `v0.2.0`–`v0.4.0` Model-Complete Compiler Layers (`C7`–`C13`)
 
 ### Layer C7 — Source → IR Parser, Linearity Classifier & 12-Term Registry (`src/hsc_parser.hny`, `hsp_` / `HSP_`)
 - Parallel stage-$2^8$ byte-plane lexer (`hsp_plane_lex_counts`, `hsp_is_dash_pair` using `along(u, 0)` at once in the slots).
@@ -128,3 +128,12 @@ IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_s
 - **Bare-Metal Linux x86-64 Batch Fermat Base-2 Scout ELF-64 (`hsk_emit_fermat_batch_x86_elf`, `301 B`):** Sweeps `1..256` consecutive odd integers up to `2^{31}-1` using native 64-bit `mul`/`div` modular exponentiation, writes exact `'P'/'C'` stream directly via Linux `sys_write`, and exits with `hits mod 251` (`256` moduli near `10^9` in `0.274 ms`, `~184 ns/modulus`).
 - **256-Bit AVX2 8-Lane Coprime-30 Wheel Sieve ELF-64 (`hsk_emit_wheel_sieve_avx2_elf`, `341 B`):** Executes real `vmovdqu`/`vpbroadcastd`/`vpcmpeqd`/`vpor`/`vmovmskps`/`vzeroupper` returning exact 8-bit survivor mask (`base_odd=101 -> 91`).
 - **Khronos SPIR-V 1.3 Batch Scout GPU Shader (`hsk_emit_scout_spv`, `960 B`, `57` insts, `LocalSize 64 1 1`):** `hsv_verify_spv == 1`, plus `14/14` `hsk_dispatch_v4` (`शिलावेगः` == `śilāvegaḥ`).
+
+### Layer C13 — Native HoneySpeak Witness Compiler (`src/hsc_witness_compiler.hny`, `hsx_` / `HSX_`)
+- **Standalone Minimal Dependency (`C1 + C7` ONLY):** `225` definitions, `0` unlabelled `until()` (`audit_stepping.sh --strict --c7-check` = `CLEAN`), merges cleanly at position `#13` (`0` collisions across `130` ecosystem libs) AND runs standalone with just `C1 + C7 + C13` (`~3 ms/compile` in persistent `hny talk --bytes`).
+- **Frozen Bilingual Witness Grammar (`HSX-1.0`, `Deva == IAST` verified via `nsa_sounds`):**
+  - Proof (`pol = 1`): `प्रमेयम् <FAM_DEVA> <args...> सिद्धम् ।` == `prameyam <FAM_IAST> <args...> siddham |`
+  - Refutation (`pol = 2`): `खण्डनम् <FAM_DEVA> <args...> विरोधः ।` == `khaṇḍanam <FAM_IAST> <args...> virodhaḥ |`
+  - Optional role filler words (`घटिका`/`ghaṭikā`, `आधारः`/`ādhāraḥ`, `भाजकः`/`bhājakaḥ`, `समः`/`samaḥ`, `योगः`/`yogaḥ`) tolerated and stripped to canonical form.
+- **All 20 Canonical Families (covering all 23 HoneySwarm kinds):** Fermat (`फर्मा`), 1M Goldbach (`द्विमूलयोगः`), 2/3-Clock CRT (`घटिकाद्वयम्`, `घटिकात्रयम्`), Multiplicative Order (`क्रमः`), Steel-Bar Fold (`द्वित्रिकोणम्`), `M_5`/`M_6`/`M_7` Crystal Chains (`स्फटिकशृङ्खला`), 3-Prime NTT CRT Tower (`त्रिकघटिका`), 2D `hexagonal(2)` Jump (`षट्कोणम्`), 6-Standing Epistemic CRT (`प्रमाणपत्रम्`), Cyclotomic Resultants (`चक्रफलम्`), Period-13,860 (`चक्रकालः`), Electroweak `U(2)` (`विद्युत्दुर्बलम्`), Alpha `N`-Dirac (`वर्णक्रमः`), 4-Lemma Compositional Chain (`शृङ्खलाचतुष्टयम्`), S12 Composed Families (`सन्धिशृङ्खला`, `क्षेत्रसन्धिः`, `चक्रन्यूनम्`, `कालसन्धिः`), and Canon Phase-4 Witnesses (`मूलसाक्ष्यम्` 1..5: `HE-RQA-03`, `HE-PCA-04`, `HE-PRM-04`, `HE-FIV-02`, `HE-HTM-01`).
+- **Public API:** `HSX_VERSION`, `hsx_parse_witness(src)`, `hsx_render_deva(ast)`, `hsx_render_iast(ast)`, `hsx_emit_hny(ast)` (always emits 3 canonical provenance headers; `SHA-256(Deva) == SHA-256(IAST)` byte-for-byte), `hsx_compile_witness(src)` (verifies `hsp_is_step_clean(hny) == 1`), `hsx_compile_bundle(src)` (`===HSX_META===`..`===HSX_END===` for `hny talk --bytes`), and `15/15` `hsx_cmd_id_v5` / `hsx_dispatch_v5` adding ID 14 `साक्ष्यसंकलकः` == `sākṣyasaṃkalakaḥ`.

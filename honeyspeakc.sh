@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v0.3.1 — Sovereign Self-Hosted Compiler CLI
+# HoneySpeakC (`मधुवाक्संकलकः`) v0.4.0 — Sovereign Self-Hosted Compiler CLI
 # Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny`) ONLY.
 # ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JavaScript.
 
@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
 HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
-HSC_VER="v0.3.1"
+HSC_VER="v0.4.0"
 HSC_TMPD=""
 
 cleanup_tmp() {
@@ -27,11 +27,12 @@ make_tmpd() {
 
 usage() {
   cat <<'EOF'
-HoneySpeakC (`मधुवाक्संकलकः`) v0.3.1 — 12-Layer Pure HoneySpeak Self-Hosted Compiler CLI
+HoneySpeakC (`मधुवाक्संकलकः`) v0.4.0 — 13-Layer Pure HoneySpeak Self-Hosted Compiler CLI
 Usage:
   honeyspeakc.sh version
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
   honeyspeakc.sh parse "<source_or_sanskrit_directive>" [--emit ir|classify|jump|spirv|verilog] [-o out]
+  honeyspeakc.sh compile-witness <hsk_str_or_file> [-o out.hny] [--emit-hsk out.hsk] [--verify]
   honeyspeakc.sh jump --kind <1..4> [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S] [-o out.hny]
   honeyspeakc.sh spirv [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S --kind K] [-o out.spv]
   honeyspeakc.sh elf-x86 [--m M --ticks T --c0 A --bias B --seed S] -o <out.elf>
@@ -242,7 +243,7 @@ run_treeshake_awk() {
 
 cmd_version() {
   require_hny
-  printf 'HoneySpeakC %s (मधुवाक्संकलकः — 12 pure HoneySpeak layers C1-C12, 0 Rust/C/Python)\n' "$HSC_VER"
+  printf 'HoneySpeakC %s (मधुवाक्संकलकः — 13 pure HoneySpeak layers C1-C13, 0 Rust/C/Python)\n' "$HSC_VER"
   "$HNY" version
 }
 
@@ -544,16 +545,120 @@ cmd_netlist() {
   fi
 }
 
+cmd_compile_witness() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_parser.hny"
+  require_lib "$ROOT/src/hsc_witness_compiler.hny"
+
+  local src_arg="" out_hny="" emit_hsk="" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out)     out_hny="${2:?missing path after $1}"; shift 2 ;;
+      --emit-hsk)   emit_hsk="${2:?missing path after $1}"; shift 2 ;;
+      --verify)     verify=1; shift ;;
+      -*)           die "compile-witness: unknown option $1" ;;
+      *)
+        if [[ -z "$src_arg" ]]; then
+          src_arg="$1"
+        else
+          die "compile-witness: unexpected positional arg: $1"
+        fi
+        shift
+        ;;
+    esac
+  done
+  [[ -n "$src_arg" ]] || die "usage: honeyspeakc.sh compile-witness <hsk_str_or_file> [-o out.hny] [--emit-hsk out.hsk] [--verify]"
+
+  local src="$src_arg"
+  if [[ -f "$src_arg" ]]; then
+    src="$(LC_ALL=C awk '
+      {
+        sub(/\r$/, "", $0)
+        line = $0
+        sub(/^[ \t]+/, "", line)
+        sub(/[ \t]+$/, "", line)
+        if (line == "" || line ~ /^--/ || line ~ /^#/) next
+        print line
+        exit
+      }
+    ' "$src_arg")"
+    [[ -n "$src" ]] || die "compile-witness: no witness statement found in file: $src_arg"
+  fi
+
+  if [[ "$src" == *\"* || "$src" == *$'\n'* ]]; then
+    die "compile-witness: witness statement must not contain double quotes or newlines"
+  fi
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_wit)"
+
+  # Fast minimal C1 + C7 + C13 compile stack (zero dependency on C2..C6/C8..C12!)
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_witness_compiler.hny" > "$tmpd/prog.hny"
+  printf '\nask bytes(hsx_compile_bundle("%s"))\n' "$src" >> "$tmpd/prog.hny"
+
+  "$HNY" run "$tmpd/prog.hny" --bytes > "$tmpd/bundle.txt" 2>"$tmpd/run.err" || {
+    cat "$tmpd/run.err" >&2
+    die "compile-witness: compiler execution failed"
+  }
+
+  local meta_line deva_line iast_line hny_file="$tmpd/compiled.hny"
+  meta_line="$(LC_ALL=C awk '/^===HSX_META===$/{getline; print; exit}' "$tmpd/bundle.txt")"
+  deva_line="$(LC_ALL=C awk '/^===HSX_DEVA===$/{getline; print; exit}' "$tmpd/bundle.txt")"
+  iast_line="$(LC_ALL=C awk '/^===HSX_IAST===$/{getline; print; exit}' "$tmpd/bundle.txt")"
+  LC_ALL=C awk '
+    /^===HSX_HNY===$/ { in_hny = 1; next }
+    /^===HSX_END===$/ { in_hny = 0; exit }
+    in_hny { lines[++n] = $0 }
+    END {
+      while (n > 0 && lines[n] == "") n--
+      for (i = 1; i <= n; i++) print lines[i]
+    }
+  ' "$tmpd/bundle.txt" > "$hny_file"
+
+  local ok pol fam step_clean
+  IFS=$'\t' read -r ok pol fam step_clean <<< "$meta_line"
+  if [[ "${ok:-0}" != "1" || "${step_clean:-0}" != "1" || ! -s "$hny_file" ]]; then
+    die "compile-witness: REFUSED malformed or non-step-clean witness (ok=${ok:-0} pol=${pol:-0} fam=${fam:-0} step_clean=${step_clean:-0})"
+  fi
+
+  if [[ -n "$emit_hsk" ]]; then
+    mkdir -p "$(dirname "$emit_hsk")"
+    printf '%s\n-- IAST: %s\n' "$deva_line" "$iast_line" > "$emit_hsk"
+  fi
+
+  local target_hny="$hny_file"
+  if [[ -n "$out_hny" ]]; then
+    mkdir -p "$(dirname "$out_hny")"
+    cp "$hny_file" "$out_hny"
+    target_hny="$out_hny"
+  fi
+
+  if (( verify == 1 )); then
+    "$ROOT/hsc_gate.sh" "$target_hny" --standalone --orders 12 --assert-pass
+    "$ROOT/audit_stepping.sh" --strict --no-c7-check "$target_hny" >/dev/null
+  fi
+
+  local sz sha
+  sz="$(stat -c '%s' "$target_hny")"
+  sha="$(sha256sum "$target_hny" | awk '{print $1}')"
+
+  if [[ -n "$out_hny" ]]; then
+    printf 'COMPILE_WITNESS_OK: pol=%s fam=%s step_clean=%s bytes=%s sha256=%s out=%s\n' \
+      "$pol" "$fam" "$step_clean" "$sz" "$sha" "$out_hny"
+  elif (( verify == 1 )); then
+    printf 'COMPILE_WITNESS_OK: pol=%s fam=%s step_clean=%s bytes=%s sha256=%s\n' \
+      "$pol" "$fam" "$step_clean" "$sz" "$sha"
+  else
+    cat "$target_hny"
+  fi
+}
+
 cmd_dispatch() {
   require_hny
   require_lib "$ROOT/src/hsc_ir.hny"
-  require_lib "$ROOT/src/hsc_spirv.hny"
-  require_lib "$ROOT/src/hsc_silicon.hny"
-  require_lib "$ROOT/src/hsc_netlist.hny"
-  require_lib "$ROOT/src/hsc_geometry.hny"
-  require_lib "$ROOT/src/hsc_epistemic_abi.hny"
-  require_lib "$ROOT/src/hsc_model_physics.hny"
-  require_lib "$ROOT/src/hsc_scout_silicon.hny"
+  require_lib "$ROOT/src/hsc_parser.hny"
+  require_lib "$ROOT/src/hsc_witness_compiler.hny"
 
   [[ $# -ge 1 ]] || die "usage: honeyspeakc.sh dispatch \"<sanskrit_term>\" [--w W ...]"
   local term="$1"
@@ -584,8 +689,8 @@ cmd_dispatch() {
   local tmpd
   tmpd="$(make_tmpd hsc_disp)"
 
-  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_geometry.hny" "$ROOT/src/hsc_epistemic_abi.hny" "$ROOT/src/hsc_model_physics.hny" "$ROOT/src/hsc_scout_silicon.hny" > "$tmpd/prog.hny"
-  printf '\nhsc_cli_ir = hsi_ir_make(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)\nask bytes(hsk_dispatch_v4("%s", hsc_cli_ir))\n' \
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_witness_compiler.hny" > "$tmpd/prog.hny"
+  printf '\nhsc_cli_ir = hsi_ir_make(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)\nask bytes(hsx_dispatch_v5("%s", hsc_cli_ir))\n' \
     "$(hny_num "$kind")" "$(hny_num "$w")" "$(hny_num "$h")" "$(hny_num "$m")" "$(hny_num "$ticks")" \
     "$(hny_num "$c0")" "$(hny_num "$cr")" "$(hny_num "$cl")" "$(hny_num "$bias")" "$(hny_num "$seed")" "$term" >> "$tmpd/prog.hny"
 
@@ -1088,7 +1193,7 @@ cmd_unify_shake() {
       fi
     done < "$HS_ROOT/libs.list"
   fi
-  # Load Layer 2: all 12 HoneySpeakC v0.3.1 compiler layers (C1..C12)
+  # Load Layer 2: all 13 HoneySpeakC v0.4.0 compiler layers (C1..C13)
   while IFS= read -r ln; do
     ln="${ln%$'\r'}"
     [[ -z "$ln" || "$ln" == \#* ]] && continue
@@ -1225,6 +1330,7 @@ main() {
     version|--version|-V) cmd_version "$@" ;;
     treeshake)            cmd_treeshake "$@" ;;
     parse)                cmd_parse "$@" ;;
+    compile-witness)      cmd_compile_witness "$@" ;;
     jump)                 cmd_jump "$@" ;;
     spirv)                cmd_spirv "$@" ;;
     elf-x86)              cmd_elf_x86 "$@" ;;
