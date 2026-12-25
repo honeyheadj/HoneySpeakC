@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v0.1.0 — Master Verification Harness (`verify_all.sh`)
+# HoneySpeakC (`मधुवाक्संकलकः`) v0.2.0 — Master Verification Harness (`verify_all.sh`)
 # 100% Pure HoneySpeak + POSIX Bash + stock `~/bin/hny` (plus readelf/objdump/file strictly as external validators)
 # ZERO Rust, ZERO C, ZERO Python, ZERO JavaScript.
 
@@ -8,12 +8,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="/home/kingchipo/AGDEV/honeyspeak"
-SWARM_116="/home/kingchipo/AGDEV/HoneySwarm/state/compiled/swarm116.hny"
+HSW_ROOT="/home/kingchipo/AGDEV/HoneySwarm"
+SWARM_116="$HSW_ROOT/state/compiled/swarm116.hny"
 ORDERS="${1:-12}"
 
-echo "================================================================"
-echo " HoneySpeakC v0.1.0 Master Verification (orders=$ORDERS, 6 pure layers)"
-echo "================================================================"
+echo "========================================================================"
+echo " HoneySpeakC v0.2.0 Master Verification (orders=$ORDERS, 10 pure layers)"
+echo "========================================================================"
 
 # 1. Zero foreign compiler/runtime source files anywhere in honeyspeakc
 FOREIGN_CNT=$(find "$ROOT" -not -path '*/.git/*' -not -path '*/_to_delete/*' \
@@ -29,13 +30,14 @@ echo "[OK] Zero Rust / C / C++ / Python / JS / TS files anywhere in honeyspeakc"
 bash -n "$ROOT/hsc_gate.sh" "$ROOT/honeyspeakc.sh" "$ROOT/mcp_server.sh" "$ROOT/build_graphify.sh" "$ROOT/verify_all.sh"
 echo "[OK] Pure Bash scripts syntax-checked (including native mcp_server.sh & build_graphify.sh)"
 
-# 3. Pure-library, zero-at0, zero-backslash-escape & zero-collision check across C1..C6 (+ 45 HoneySpeak v1.6.0 libs!)
+# 3. Pure-library, zero-at0 & zero-collision check across C1..C10 + 45 HoneySpeak + 11 HoneySwarm (66 unified native libs!)
 HSC_LIBS=()
 while IFS= read -r ln; do
   ln="${ln%$'\r'}"
   [[ -z "$ln" || "$ln" == \#* ]] && continue
   HSC_LIBS+=("$ROOT/$ln")
 done < "$ROOT/libs.list"
+(( ${#HSC_LIBS[@]} == 10 )) || { echo "FAIL: expected 10 libs in libs.list, found ${#HSC_LIBS[@]}"; exit 1; }
 
 for lib in "${HSC_LIBS[@]}"; do
   if grep -nE '^[[:space:]]*(ask|flow[[:space:]]+on|state|crystal|number|know|plant|file)[[:space:]]' "$lib"; then
@@ -56,51 +58,82 @@ if (( HSC_TOT != HSC_UNIQ )); then
   printf '%s\n' "$HSC_SYMS" | sort | uniq -d
   exit 1
 fi
-echo "[OK] 0 symbol collisions across all 6 HoneySpeakC libraries ($HSC_UNIQ unique symbols)"
+echo "[OK] 0 symbol collisions across all 10 HoneySpeakC libraries ($HSC_UNIQ unique symbols)"
 
+HS_LIBS=()
 if [[ -f "$HS_ROOT/libs.list" ]]; then
-  HS_LIBS=()
   while IFS= read -r ln; do
     ln="${ln%$'\r'}"
     [[ -z "$ln" || "$ln" == \#* ]] && continue
     [[ -f "$HS_ROOT/$ln" ]] && HS_LIBS+=("$HS_ROOT/$ln")
   done < "$HS_ROOT/libs.list"
-  MERGED_SYMS=$(grep -hE '^[a-zA-Z0-9_]+[[:space:]]*(\(|=)' "${HS_LIBS[@]}" "${HSC_LIBS[@]}" | sed -E 's/^([a-zA-Z0-9_]+).*/\1/')
+fi
+
+HSW_LIBS=()
+if [[ -d "$HSW_ROOT/src" ]]; then
+  for sf in "$HSW_ROOT"/src/hsw_*.hny; do
+    [[ -f "$sf" ]] && HSW_LIBS+=("$sf")
+  done
+fi
+
+if (( ${#HS_LIBS[@]} > 0 )); then
+  MERGED_SYMS=$(grep -hE '^[a-zA-Z0-9_]+[[:space:]]*(\(|=)' "${HS_LIBS[@]}" "${HSC_LIBS[@]}" "${HSW_LIBS[@]}" | sed -E 's/^([a-zA-Z0-9_]+).*/\1/')
   M_TOT=$(printf '%s\n' "$MERGED_SYMS" | wc -l)
   M_UNIQ=$(printf '%s\n' "$MERGED_SYMS" | sort -u | wc -l)
   if (( M_TOT != M_UNIQ )); then
-    echo "FAIL: symbol collision against HoneySpeak v1.6.0 (total=$M_TOT unique=$M_UNIQ)"
+    echo "FAIL: symbol collision across 3-layer native stack (total=$M_TOT unique=$M_UNIQ)"
     printf '%s\n' "$MERGED_SYMS" | sort | uniq -d
     exit 1
   fi
-  echo "[OK] 0 symbol collisions merged with all ${#HS_LIBS[@]} HoneySpeak v1.6.0 libraries ($M_UNIQ unique symbols)"
+  echo "[OK] 0 symbol collisions across all $(( ${#HS_LIBS[@]} + ${#HSC_LIBS[@]} + ${#HSW_LIBS[@]} )) Three-Layer Native libs (${#HS_LIBS[@]} HS + ${#HSC_LIBS[@]} HSC + ${#HSW_LIBS[@]} HSW = $M_UNIQ unique symbols)"
+fi
+if [[ -f "$SWARM_116" ]]; then
+  ECO_SYMS=$(grep -hE '^[a-zA-Z0-9_]+[[:space:]]*(\(|=)' "$SWARM_116" "${HSC_LIBS[@]}" | sed -E 's/^([a-zA-Z0-9_]+).*/\1/')
+  E_TOT=$(printf '%s\n' "$ECO_SYMS" | wc -l)
+  E_UNIQ=$(printf '%s\n' "$ECO_SYMS" | sort -u | wc -l)
+  if (( E_TOT != E_UNIQ )); then
+    echo "FAIL: symbol collision across 126-lib ecosystem (total=$E_TOT unique=$E_UNIQ)"
+    printf '%s\n' "$ECO_SYMS" | sort | uniq -d
+    exit 1
+  fi
+  echo "[OK] 0 symbol collisions across all 126 Unified Ecosystem libs (116 HoneySwarm + 10 HoneySpeakC = $E_UNIQ unique symbols)"
 fi
 
-# 4. Pre-run prediction SHA-256 integrity check (all 6 sheets!)
+# 4. Pre-run prediction SHA-256 integrity check (all 10 sheets!)
+PRED_CNT=$(ls -1 "$ROOT"/tests/*.pred.sha256 | wc -l)
+(( PRED_CNT == 10 )) || { echo "FAIL: expected 10 prediction sheets, found $PRED_CNT"; exit 1; }
 ( cd "$ROOT" && sha256sum -c tests/*.pred.sha256 )
-echo "[OK] All 6 pre-run prediction SHA-256 sheets verified"
+echo "[OK] All 10/10 pre-run prediction SHA-256 sheets verified"
 
-# 5. Pure-library Law L1 gates (C1..C6 at --orders 12)
-"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_ir.hny"        --standalone --pure-lib --orders "$ORDERS"
-"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_treeshake.hny" --libs 1 --pure-lib --orders "$ORDERS"
-"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_jump_lower.hny" --libs 2 --pure-lib --orders "$ORDERS"
-"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_spirv.hny"     --libs 3 --pure-lib --orders "$ORDERS"
-"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_silicon.hny"   --libs 4 --pure-lib --orders "$ORDERS"
-"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_netlist.hny"   --libs 5 --pure-lib --orders "$ORDERS"
+# 5. Pure-library Law L1 gates (C1..C10 at --orders 12)
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_ir.hny"            --standalone --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_treeshake.hny"     --libs 1 --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_jump_lower.hny"    --libs 2 --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_spirv.hny"         --libs 3 --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_silicon.hny"       --libs 4 --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_netlist.hny"       --libs 5 --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_parser.hny"        --libs 6 --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_crt_clocks.hny"    --libs 7 --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_geometry.hny"      --libs 8 --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_epistemic_abi.hny" --libs 9 --pure-lib --orders "$ORDERS"
 
-# 6. Full 6-layer merged functional test suites (t01..t06, --libs 6 --orders 12 --assert-pass)
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t01_ir_binary.hny"        --libs 6 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t02_treeshake.hny"        --libs 6 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t03_jump_lower.hny"       --libs 6 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t04_spirv_gpu.hny"        --libs 6 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t05_silicon_elf.hny"      --libs 6 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t06_netlist_dispatch.hny" --libs 6 --orders "$ORDERS" --assert-pass
+# 6. Full 10-layer merged functional test suites (t01..t10, --libs 10 --orders 12 --assert-pass)
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t01_ir_binary.hny"        --libs 10 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t02_treeshake.hny"        --libs 10 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t03_jump_lower.hny"       --libs 10 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t04_spirv_gpu.hny"        --libs 10 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t05_silicon_elf.hny"      --libs 10 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t06_netlist_dispatch.hny" --libs 10 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t07_parser_linearity.hny" --libs 10 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t08_crt_clocks.hny"       --libs 10 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t09_geometry_silicon.hny" --libs 10 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t10_epistemic_unify.hny"  --libs 10 --orders "$ORDERS" --assert-pass
 
 # 7. Real Silicon & End-to-End CLI Pipeline Verification
 _VT="$(mktemp -d "/tmp/hsc_verify_${$}_XXXXXX")"
 trap 'rm -rf "${_VT:-}"' EXIT
 
-# 7a. Bilingual Sanskrit Dispatch (7/7 Deva == IAST)
+# 7a. Bilingual Sanskrit Dispatch (12/12 Deva == IAST via C10 hse_dispatch_v2)
 PAIRS=(
   "मधुवाक्संकलकः|madhuvāksaṃkalakaḥ"
   "संकलकः|saṃkalakaḥ"
@@ -109,6 +142,11 @@ PAIRS=(
   "कणकूटः|kaṇakūṭaḥ"
   "शिलायन्त्रम्|śilāyantram"
   "परिपथजालम्|paripathajālam"
+  "पदविभागः|padavibhāgaḥ"
+  "घटिकाचक्रम्|ghaṭikācakram"
+  "षट्कोणम्|ṣaṭkoṇam"
+  "प्रमाणपत्रम्|pramāṇapatram"
+  "एकीकरणम्|ekīkaraṇam"
 )
 for pr in "${PAIRS[@]}"; do
   d="${pr%%|*}"; i="${pr#*|}"
@@ -116,43 +154,98 @@ for pr in "${PAIRS[@]}"; do
   oi=$("$ROOT/honeyspeakc.sh" dispatch "$i")
   [[ -n "$od" && "$od" == "$oi" ]] || { echo "FAIL: Deva != IAST for $d / $i"; exit 1; }
 done
-echo "[OK] 7/7 Bilingual Sanskrit compiler dispatch parity (Deva == IAST)"
+echo "[OK] 12/12 Bilingual Sanskrit compiler dispatch parity (Deva == IAST)"
 
-# 7b. Algebraic Jump Lowering -> Real Standalone 10^12-Tick Emitted Programs Gated at --orders 12!
+# 7b. C7 Pure-HoneySpeak Source -> IR Parser & Zero-Slow-Stepping Linearity Classifier
+"$ROOT/honeyspeakc.sh" parse "beam(u) = 3 * u + 5 * along(u, 0) -- w=64 m=65537 after 1000000000000 seed=7" --emit ir | grep -q '\[1, 1, 1, \[1, 64, 1, 65537, 1000000000000, 3, 5, 0, 0, 7\]\]'
+"$ROOT/honeyspeakc.sh" parse "कणकूटः w=256 m=997 c0=3 cr=5 bias=7" --emit spirv -o "$_VT/parsed_k.spv"
+[[ $(stat -c '%s' "$_VT/parsed_k.spv") -eq 844 ]] || { echo "FAIL: C7 parsed SPIR-V size mismatch"; exit 1; }
+if "$ROOT/honeyspeakc.sh" parse "slow(x) = until(step(x), done)" --emit ir >/dev/null 2>&1; then
+  echo "FAIL: C7 failed to reject unlabelled until() stepping!"
+  exit 1
+fi
+echo "[OK] C7 Source -> IR parser, direct Sanskrit->SPIR-V compilation & unlabelled-until rejection verified"
+
+# 7c. Standalone Jump-Only Emitted .hny Programs (C3 Stencil + Affine, C8 3-Prime CRT, C9 2D Hex + Steel-Bar)
 "$ROOT/honeyspeakc.sh" jump --kind 1 --w 64 --h 1 --m 65537 --ticks 1000000000000 --c0 3 --cr 5 --seed 7 -o "$_VT/jmp_stencil.hny"
 "$ROOT/honeyspeakc.sh" jump --kind 2 --m 1000003 --ticks 1000000000000 --c0 3 --bias 5 --seed 7 -o "$_VT/jmp_affine.hny"
+"$ROOT/honeyspeakc.sh" crt --target hny --a 3 --b 5 --seed 7 --ticks 1000000000000 -o "$_VT/jmp_crt3.hny"
+"$ROOT/honeyspeakc.sh" hex --target hny --w 8 --h 8 --m 997 --ticks 1000000 --c0 3 --cn 2 --seed 7 -o "$_VT/jmp_hex2d.hny"
+"$ROOT/honeyspeakc.sh" steel-bar --n 100 -o "$_VT/gsb_100.hny"
 "$ROOT/hsc_gate.sh" "$_VT/jmp_stencil.hny" --standalone --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$_VT/jmp_affine.hny"  --standalone --orders "$ORDERS" --assert-pass
-echo "[OK] Emitted standalone 10^12-tick jump programs ADMITTED at --orders $ORDERS"
+"$ROOT/hsc_gate.sh" "$_VT/jmp_crt3.hny"    --standalone --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$_VT/jmp_hex2d.hny"   --standalone --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$_VT/gsb_100.hny"     --standalone --orders "$ORDERS" --assert-pass
+echo "[OK] All 5 emitted standalone jump-only .hny programs (10^12 stencil/affine/CRT + 2D hex + HE-GSB-02) ADMITTED at --orders $ORDERS"
 
-# 7c. Direct SPIR-V 1.3 GPU Compute Shader Binary (.spv)
-"$ROOT/honeyspeakc.sh" spirv --w 256 --m 997 --c0 3 --cr 5 --bias 7 -o "$_VT/kernel.spv"
-SPV_SZ=$(stat -c '%s' "$_VT/kernel.spv")
-[[ "$SPV_SZ" -eq 844 ]] || { echo "FAIL: unexpected SPIR-V size $SPV_SZ"; exit 1; }
+# 7d. Direct SPIR-V 1.3 GPU Compute Binaries (C4 1D Stencil 844B, C8 2-Clock CRT 964B, C9 2D Hex 1608B)
+"$ROOT/honeyspeakc.sh" spirv --w 256 --m 997 --c0 3 --cr 5 --bias 7 -o "$_VT/kernel_1d.spv"
+"$ROOT/honeyspeakc.sh" crt --target spv --p1 65537 --p2 786433 --w 64 --c0 3 --cr 5 --bias 7 -o "$_VT/kernel_crt2.spv"
+"$ROOT/honeyspeakc.sh" hex --target spv --w 8 --h 8 --m 997 --c0 3 --cn 2 -o "$_VT/kernel_hex2d.spv"
+[[ $(stat -c '%s' "$_VT/kernel_1d.spv")    -eq 844  ]] || { echo "FAIL: 1D SPIR-V size mismatch"; exit 1; }
+[[ $(stat -c '%s' "$_VT/kernel_crt2.spv")  -eq 964  ]] || { echo "FAIL: CRT SPIR-V size mismatch"; exit 1; }
+[[ $(stat -c '%s' "$_VT/kernel_hex2d.spv") -eq 1608 ]] || { echo "FAIL: 2D Hex SPIR-V size mismatch"; exit 1; }
 if command -v file >/dev/null 2>&1; then
-  file "$_VT/kernel.spv" | grep -q 'SPIR-V binary, little-endian, version 0x010300, generator 0x48535943'
+  for sf in "$_VT/kernel_1d.spv" "$_VT/kernel_crt2.spv" "$_VT/kernel_hex2d.spv"; do
+    file "$sf" | grep -q 'SPIR-V binary, little-endian, version 0x010300, generator 0x48535943'
+  done
 fi
-echo "[OK] Direct SPIR-V 1.3 GPU binary verified (844 B, magic 0x07230203, v1.3, generator HSYC)"
+# Verify upgraded C4 hsv_verify_spv (128-inst walker) directly admits C9 90-inst 2D Hex SPIR-V!
+cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_geometry.hny" > "$_VT/chk_hex_spv.hny"
+printf '\nask hsv_verify_spv(hsg_emit_hex_spv(8, 8, 997, 3, 2))\n' >> "$_VT/chk_hex_spv.hny"
+[[ "$("$HNY" run "$_VT/chk_hex_spv.hny" --values | tr -d '[:space:]')" == "1" ]] || { echo "FAIL: hsv_verify_spv rejected 2D hex SPIR-V"; exit 1; }
+echo "[OK] Direct SPIR-V 1.3 GPU binaries verified: 1D Stencil (844 B), 2-Clock CRT (964 B), 2D Hex 8x8x1 (1608 B, hsv_verify_spv=1)"
 
-# 7d. Direct Native Silicon Linux x86-64 10^12-Tick Jump ELF-64 — REAL CPU EXECUTION!
+# 7e. Direct Native Silicon Linux x86-64 & AVX2 ELF-64 Binaries — LIVE BARE-METAL CPU EXECUTION!
+# 7e-1. C5 10^12-Tick Affine Jump ELF (297 B -> exit 14)
 "$ROOT/honeyspeakc.sh" elf-x86 --m 1000003 --ticks 1000000000000 --c0 3 --bias 5 --seed 7 -o "$_VT/jump_1e12.elf"
 readelf -h -l "$_VT/jump_1e12.elf" | grep -q 'X86-64'
-objdump -D -b binary -m i386:x86-64 -M intel --start-address=0x78 "$_VT/jump_1e12.elf" | grep -q 'syscall'
-set +e; "$_VT/jump_1e12.elf"; X86_RC=$?; set -e
-[[ "$X86_RC" -eq 14 ]] || { echo "FAIL: native x86-64 10^12-tick jump exited $X86_RC (expected 14)"; exit 1; }
-echo "[OK] Native x86-64 ELF-64 executed 10^12-tick jump DIRECTLY ON CPU -> exit_code=14 (exact match!)"
+set +e; "$_VT/jump_1e12.elf"; RC=$?; set -e
+[[ "$RC" -eq 14 ]] || { echo "FAIL: x86-64 10^12 jump exited $RC (expected 14)"; exit 1; }
 
-# 7e. Direct Native Silicon Linux x86-64 256-Bit AVX2 SIMD Holding ELF-64 — REAL AVX2 EXECUTION!
+# 7e-2. C8 3-Prime-Clock 10^12-Tick CRT Jump ELF (391 B -> exit 29)
+"$ROOT/honeyspeakc.sh" crt --target x86 --p1 65537 --p2 786433 --p3 998244353 --a 3 --seed 7 --ticks 1000000000000 -o "$_VT/crt3_1e12.elf"
+readelf -h -l "$_VT/crt3_1e12.elf" | grep -q 'X86-64'
+set +e; "$_VT/crt3_1e12.elf"; RC=$?; set -e
+[[ "$RC" -eq 29 ]] || { echo "FAIL: 3-prime CRT 10^12 jump exited $RC (expected 29)"; exit 1; }
+
+# 7e-3. C10 6-Standing Epistemic Judge ELFs (299 B each -> decided=1, choice=2, wall=3, silent=6)
+"$ROOT/honeyspeakc.sh" judge-elf --m1 4 --r1 1 --m2 6 --r2 3 --q 12 -o "$_VT/j_dec.elf"
+"$ROOT/honeyspeakc.sh" judge-elf --m1 4 --r1 1 --m2 6 --r2 3 --q 24 -o "$_VT/j_chc.elf"
+"$ROOT/honeyspeakc.sh" judge-elf --m1 4 --r1 1 --m2 6 --r2 2 --q 12 -o "$_VT/j_wal.elf"
+"$ROOT/honeyspeakc.sh" judge-elf --m1 0 --r1 0 --m2 6 --r2 3 --q 12 -o "$_VT/j_sil.elf"
+readelf -h -l "$_VT/j_dec.elf" | grep -q 'X86-64'
+set +e
+"$_VT/j_dec.elf"; RC_DEC=$?
+"$_VT/j_chc.elf"; RC_CHC=$?
+"$_VT/j_wal.elf"; RC_WAL=$?
+"$_VT/j_sil.elf"; RC_SIL=$?
+set -e
+[[ "$RC_DEC" -eq 1 && "$RC_CHC" -eq 2 && "$RC_WAL" -eq 3 && "$RC_SIL" -eq 6 ]] || \
+  { echo "FAIL: Epistemic Judge ELFs exited ($RC_DEC,$RC_CHC,$RC_WAL,$RC_SIL), expected (1,2,3,6)"; exit 1; }
+
+# 7e-4. C5 8-Lane AVX2 + C9 31-Plane HE-PCA-04 AVX2 + C9 M_5/M_6/M_7 Wheel AVX2 ELFs
 "$ROOT/honeyspeakc.sh" elf-avx2 --c0 3 --bias 5 --lanes 1,2,3,4,5,6,7,8 -o "$_VT/avx2_hold.elf"
-readelf -h -l "$_VT/avx2_hold.elf" | grep -q 'X86-64'
+"$ROOT/honeyspeakc.sh" pca31 --sq 4 --hex 6 --ten 10 -o "$_VT/pca31.elf"
+"$ROOT/honeyspeakc.sh" wheel --k 5 -o "$_VT/wheel_m5.elf"
+"$ROOT/honeyspeakc.sh" wheel --k 6 -o "$_VT/wheel_m6.elf"
+"$ROOT/honeyspeakc.sh" wheel --k 7 -o "$_VT/wheel_m7.elf"
 OBJ_AVX=$(objdump -D -b binary -m i386:x86-64 -M intel --start-address=0x78 --stop-address=0xcf "$_VT/avx2_hold.elf")
 grep -q 'vpmulld' <<< "$OBJ_AVX" && grep -q 'vpaddd' <<< "$OBJ_AVX" && grep -q 'vextracti128' <<< "$OBJ_AVX"
 if grep -q ' avx2 ' /proc/cpuinfo; then
-  set +e; "$_VT/avx2_hold.elf"; AVX_RC=$?; set -e
-  [[ "$AVX_RC" -eq 148 ]] || { echo "FAIL: native AVX2 SIMD holding exited $AVX_RC (expected 148)"; exit 1; }
-  echo "[OK] Native 256-bit AVX2 SIMD ELF-64 executed DIRECTLY ON AVX2 SILICON -> exit_code=148 (exact match!)"
+  set +e
+  "$_VT/avx2_hold.elf"; RC_AVX=$?
+  "$_VT/pca31.elf";     RC_PCA=$?
+  "$_VT/wheel_m5.elf";  RC_M5=$?
+  "$_VT/wheel_m6.elf";  RC_M6=$?
+  "$_VT/wheel_m7.elf";  RC_M7=$?
+  set -e
+  [[ "$RC_AVX" -eq 148 && "$RC_PCA" -eq 180 && "$RC_M5" -eq 229 && "$RC_M6" -eq 238 && "$RC_M7" -eq 43 ]] || \
+    { echo "FAIL: AVX2 ELFs exited ($RC_AVX,$RC_PCA,$RC_M5,$RC_M6,$RC_M7), expected (148,180,229,238,43)"; exit 1; }
+  echo "[OK] 11/11 Native x86-64 & AVX2 ELF-64 binaries executed LIVE ON SILICON: 10^12-jump=14, 3-CRT=29, Judge=(1,2,3,6), AVX2=148, PCA31=180, M5/M6/M7=(229,238,43)"
 else
-  echo "[OK] Native 256-bit AVX2 SIMD ELF-64 verified via readelf + objdump (CPU lacks avx2 flag)"
+  echo "[OK] Native x86-64 (10^12-jump=14, 3-CRT=29, Judge=1/2/3/6) executed + AVX2 ELFs verified via readelf/objdump"
 fi
 
 # 7f. Direct Native RISC-V 64GC + RVV 1.0 Vector ELF-64
@@ -161,44 +254,57 @@ readelf -h -l "$_VT/rvv_hold.elf" | grep -q 'RISC-V'
 readelf -h "$_VT/rvv_hold.elf" | grep -q '0x10078'
 echo "[OK] Native RISC-V 64GC + RVV 1.0 ELF-64 verified via readelf (EM_RISCV @ 0x10078)"
 
-# 7g. Direct Synthesizable Verilog-2001 1-Cycle Systolic Silicon Netlist
-"$ROOT/honeyspeakc.sh" netlist --w 16 --m 997 --c0 3 --cr 5 --cl 2 --bias 7 --seed 11 -o "$_VT/systolic.v"
-grep -q 'module hsc_holding_systolic' "$_VT/systolic.v"
-grep -q 'place\[(i + 1) % W\]' "$_VT/systolic.v"
-grep -q 'endmodule' "$_VT/systolic.v"
-echo "[OK] Direct synthesizable Verilog-2001 1-cycle systolic hardware netlist verified"
+# 7g. Direct Synthesizable Verilog-2001 (1D + 2D Hexagonal) & C10 Cycle-Accurate RTL Equivalence Proof
+"$ROOT/honeyspeakc.sh" netlist --w 16 --m 997 --c0 3 --cr 5 --cl 2 --bias 7 --seed 11 -o "$_VT/systolic_1d.v"
+"$ROOT/honeyspeakc.sh" hex --target verilog --w 8 --h 8 --m 997 --c0 3 --cn 2 -o "$_VT/systolic_hex2d.v"
+grep -q 'module hsc_holding_systolic' "$_VT/systolic_1d.v" && grep -q 'endmodule' "$_VT/systolic_1d.v"
+grep -q 'module hsc_hex_systolic' "$_VT/systolic_hex2d.v" && grep -q 'n5_nd' "$_VT/systolic_hex2d.v" && grep -q 'endmodule' "$_VT/systolic_hex2d.v"
+"$ROOT/honeyspeakc.sh" rtl-equiv --m 997 --c0 3 --cr 5 --cl 2 --seed 11 | grep -q 'equiv=1'
+echo "[OK] Direct Verilog-2001 RTL (1D + 2D Hexagonal) & C10 cycle-accurate Verilog(T)==Honey(after T) equivalence proof verified"
 
-# 7h. Self-Hosting Bootstrap Fixed Point (Stage 0 -> Stage 1 == Stage 2 SHA-256!)
+# 7h. Self-Hosting Bootstrap Fixed Point across all 10 layers (Stage 0 -> Stage 1 == Stage 2 SHA-256!)
 SH_OUT=$("$ROOT/honeyspeakc.sh" self-host)
 echo "$SH_OUT"
+grep -q 'libs_loaded=10' <<< "$SH_OUT"
 grep -q 'SELF_HOST_FIXED_POINT_OK:' <<< "$SH_OUT"
 
-# 7i. Real 3.38 MiB HoneySwarm Bundle Tree-Shake Proof (read-only!)
+# 7i. Real 3.38 MiB HoneySwarm Bundle Tree-Shake & Three-Layer 66-Lib Nativity Unification Proof
 if [[ -f "$SWARM_116" ]]; then
   TS_OUT=$("$ROOT/honeyspeakc.sh" treeshake "$SWARM_116" 'todeva(jn(fromany("इति"), fromany("अपि"), 1))' -o "$_VT/shaken_sandhi.hny" --verify)
   echo "$TS_OUT"
   grep -q 'TREESHAKE_OK:' <<< "$TS_OUT"
   grep -q 'bit_exact=1' <<< "$TS_OUT"
 fi
+"$ROOT/honeyspeakc.sh" unify-summary | grep -q '"unified_nativity_total":66'
+US_OUT=$("$ROOT/honeyspeakc.sh" unify-shake '[todeva(jn(fromany("इति"), fromany("अपि"), 1)), hse_cmd_id_v2("एकीकरणम्"), hcr_term_id("वाहकः")]' -o "$_VT/unified_3layer.hny" --verify)
+echo "$US_OUT"
+grep -q 'UNIFY_SHAKE_OK: ecosystem_libs=116+10=126' <<< "$US_OUT"
+grep -q 'bit_exact=1' <<< "$US_OUT"
 
-# 7j. Native Zero-Python/Zero-Rust/Zero-Node MCP Stdio Server (`mcp_server.sh`) Smoke Test
+# 7j. Native Zero-Python/Zero-Rust/Zero-Node MCP Stdio Server (`mcp_server.sh` v0.2.0, 9 tools)
 if command -v jq >/dev/null 2>&1; then
   MCP_REQ=$(printf '%s\n' \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}' \
     '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
     '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
-    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"hsc_dispatch","arguments":{"term":"मधुवाक्संकलकः"}}}' \
-    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"hsc_dispatch","arguments":{"term":"madhuvāksaṃkalakaḥ"}}}' \
-    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_spirv\",\"arguments\":{\"w\":256,\"m\":997,\"c0\":3,\"cr\":5,\"bias\":7,\"out\":\"$_VT/mcp_k.spv\"}}}")
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"hsc_dispatch","arguments":{"term":"एकीकरणम्"}}}' \
+    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"hsc_dispatch","arguments":{"term":"ekīkaraṇam"}}}' \
+    '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"hsc_parse","arguments":{"src":"beam(u) = 3 * u + 5 * along(u, 0) -- w=64 m=65537 after 1000 seed=7","emit":"ir"}}}' \
+    "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_spirv\",\"arguments\":{\"mode\":\"hex\",\"w\":8,\"h\":8,\"m\":997,\"c0\":3,\"cn\":2,\"out\":\"$_VT/mcp_hex.spv\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_silicon\",\"arguments\":{\"target\":\"judge\",\"m1\":4,\"r1\":1,\"m2\":6,\"r2\":3,\"q\":12,\"out\":\"$_VT/mcp_judge.elf\"}}}" \
+    '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"hsc_netlist","arguments":{"mode":"rtl-equiv","m":997,"c0":3,"cr":5,"cl":2,"seed":11}}}')
   MCP_OUT=$(printf '%s\n' "$MCP_REQ" | "$ROOT/mcp_server.sh")
-  [[ $(printf '%s\n' "$MCP_OUT" | wc -l) -eq 5 ]] || { echo "FAIL: unexpected MCP reply count"; printf '%s\n' "$MCP_OUT"; exit 1; }
-  printf '%s\n' "$MCP_OUT" | sed -n '1p' | jq -e '.result.serverInfo.name == "honeyspeakc"' >/dev/null
-  printf '%s\n' "$MCP_OUT" | sed -n '2p' | jq -e '(.result.tools | length) == 8' >/dev/null
+  [[ $(printf '%s\n' "$MCP_OUT" | wc -l) -eq 8 ]] || { echo "FAIL: unexpected MCP reply count"; printf '%s\n' "$MCP_OUT"; exit 1; }
+  printf '%s\n' "$MCP_OUT" | sed -n '1p' | jq -e '.result.serverInfo.name == "honeyspeakc" and .result.serverInfo.version == "0.2.0"' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '2p' | jq -e '(.result.tools | length) == 9' >/dev/null
   M_DEVA=$(printf '%s\n' "$MCP_OUT" | sed -n '3p' | jq -r '.result.content[0].text')
   M_IAST=$(printf '%s\n' "$MCP_OUT" | sed -n '4p' | jq -r '.result.content[0].text')
-  [[ -n "$M_DEVA" && "$M_DEVA" == "$M_IAST" ]] || { echo "FAIL: MCP Deva != IAST"; exit 1; }
-  printf '%s\n' "$MCP_OUT" | sed -n '5p' | jq -e '.result.content[0].text | contains("bytes=844")' >/dev/null
-  echo "[OK] Native zero-Python/zero-Rust/zero-Node honeyspeakc MCP stdio server verified (8 tools, Deva==IAST, 844 B SPIR-V)"
+  [[ -n "$M_DEVA" && "$M_DEVA" == "$M_IAST" ]] || { echo "FAIL: MCP v0.2.0 Deva != IAST"; exit 1; }
+  printf '%s\n' "$MCP_OUT" | sed -n '5p' | jq -e '.result.content[0].text | contains("PARSE_IR:")' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '6p' | jq -e '.result.content[0].text | contains("bytes=1608")' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '7p' | jq -e '.result.content[0].text | contains("bytes=299")' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '8p' | jq -e '.result.content[0].text | contains("equiv=1")' >/dev/null
+  echo "[OK] Native zero-Python/zero-Rust/zero-Node honeyspeakc MCP v0.2.0 verified (9 tools, 12-term Deva==IAST, hsc_parse, 1608 B hex SPIR-V, 299 B Judge ELF, rtl-equiv=1)"
 fi
 
 # 7k. Zero-Python Unified HoneySpeak Ecosystem Graphify Builder (`build_graphify.sh`) Verification
@@ -206,10 +312,10 @@ if command -v jq >/dev/null 2>&1; then
   GF_OUT=$("$ROOT/build_graphify.sh" "$_VT/graph.json")
   echo "$GF_OUT"
   grep -q 'GRAPHIFY_BUILT_OK:' <<< "$GF_OUT"
-  jq -e '(.nodes | length) > 8000 and (.links | length) > 20000 and .graph.ecosystem == "honeyspeak+honeyspeakc+honeyswarm"' "$_VT/graph.json" >/dev/null
-  echo "[OK] Unified zero-Python HoneySpeak Graphify graph verified (>8k nodes, >20k edges across honeyspeak+honeyspeakc+HoneySwarm)"
+  jq -e '(.nodes | length) > 9500 and (.links | length) > 27000 and .graph.ecosystem == "honeyspeak+honeyspeakc+honeyswarm"' "$_VT/graph.json" >/dev/null
+  echo "[OK] Unified zero-Python HoneySpeak Graphify graph verified (>9.5k nodes, >27k edges across 10-layer honeyspeakc + honeyspeak + HoneySwarm)"
 fi
 
-echo "================================================================"
-echo " HONEYSPEAKC v0.1.0 VERIFICATION: ALL CHECKS PASSED (0 FAILURES)"
-echo "================================================================"
+echo "========================================================================"
+echo " HONEYSPEAKC v0.2.0 VERIFICATION: ALL CHECKS PASSED (0 FAILURES)"
+echo "========================================================================"

@@ -86,4 +86,29 @@ IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_s
   - Synchronous `always @(posedge clk or posedge rst)` register bank (`place[0 .. W-1]`),
   - Strictly local combinational wires (`along_right = place[(i + 1) % W]`, `along_left = place[(i + W - 1) % W]` — zero global bus per `HE-MOV-06`!),
   - Modular stage arithmetic + `zero` combinational comparator port (`is_zero[0 .. W-1]`) + parallel reduction output (`total_zero`).
-- Includes pure-HoneySpeak RTL structural/syntax/port verifier (`hsn_verify_verilog`) + **Master Bilingual Sanskrit Compiler Dispatch (`hsc_dispatch`)** covering all 7 `Deva == IAST` terms!
+- Includes pure-HoneySpeak RTL structural/syntax/port verifier (`hsn_verify_verilog`) + `v0.1.0` 7-term dispatch (`hsn_dispatch`).
+
+---
+
+## 3. `v0.2.0` Model-Complete Compiler Layers (`C7`–`C10`)
+
+### Layer C7 — Source → IR Parser, Linearity Classifier & 12-Term Registry (`src/hsc_parser.hny`, `hsp_` / `HSP_`)
+- Parallel stage-$2^8$ byte-plane lexer (`hsp_plane_lex_counts`, `hsp_is_dash_pair` using `along(u, 0)` at once in the slots).
+- Direct Source → Canonical C1 IR parser (`hsp_parse_ir`) supporting both bilingual Sanskrit directives and raw Honey V1 rules (`beam(u) = 3 * u + 5 * along(u, 0) -- w=64 m=65537 after 1000000000000 seed=7`).
+- Automatic Linearity & Slow-Stepping Classifier (`hsp_classify_rule`, `hsp_is_step_clean`): flags unlabelled `until(` as `HSP_ROAD_UNLABELLED_STEP = 3` and rejects it from clean compilation.
+- 12-Term `Deva == IAST` compile-time registry (`HSP_ALL_DEVA`, `HSP_ALL_IAST`, `hsp_cmd_id`, `hsp_deva_iast_all_ok`).
+
+### Layer C8 — Multi-Prime Clock Lowering & Exact Garner CRT (`src/hsc_crt_clocks.hny`, `hsc_` / `HSC_`)
+- Implements `HE-OPN-02` / `HE-CRT-07` ("True Size Last") over 3 carry-free 30-bit NTT-friendly prime clocks (`HSC_P1 = 65537`, `HSC_P2 = 786433`, `HSC_P3 = 998244353`, exact reach `51,449,972,667,863,334,913 > 2^{64}`).
+- Exact closed-form Fermat inverses (`hsc_inv_prime`) and Garner CRT reconstruction (`hsc_from_clocks3`), standalone CRT `.hny` emitter (`hsc_emit_crt_hny`), live bare-metal 3-clock $10^{12}$-tick Linux x86-64 ELF-64 (`hsc_emit_crt_x86_elf`, `391 B`), and 2-clock parallel SPIR-V 1.3 GPU shader (`hsc_emit_crt_spv`, `964 B`, 3 StorageBuffers).
+
+### Layer C9 — Honey Model Geometry, 31-Plane Synaptic, Steel-Bar Fold & `M_7` Wheels (`src/hsc_geometry.hny`, `hsg_` / `HSG_`)
+- 2D `hexagonal(2)` 6-neighbor compilers (`hsg_emit_hex_hny`, `1,608 B` SPIR-V 1.3 `LocalSize 8 8 1` `hsg_emit_hex_spv` verified by upgraded 128-instruction `hsv_verify_spv`, and `1,788 B` Verilog-2001 systolic mesh `hsg_emit_hex_verilog`).
+- 31-plane `HE-PCA-04` AVX2 SIMD ELF-64 (`hsg_emit_pca31_avx2_elf`, `346 B`, 15 square + 10 hex + 6 tenfold + 1 zero guard lane).
+- Zero-`here` `HE-GSB-02` Steel-Bar Fold standalone witness emitter (`hsg_emit_gsb_hny`, exact 14-prime sieve up to `n = 2048`).
+- `M_5`/`M_6`/`M_7` (`2,310` / `30,030` / `510,510`) Wheel AVX2 SIMD ELF-64 emitters (`hsg_emit_wheel_avx2_elf`, `394 B` each, 8 coprime `M_3=30` spokes lifted by parallel `vpmulld`).
+
+### Layer C10 — 6-Standing Epistemic Silicon ABI, RTL Equivalence Prover & 3-Layer Unifier (`src/hsc_epistemic_abi.hny`, `hse_` / `HSE_`)
+- First-class 6-standing native ABI (`decided=1`, `a choice=2`, `a wall=3`, `learned=4`, `new=5`, `silent=6`, zero standing promotion) with live bare-metal `299 B` Linux x86-64 CRT Epistemic Judge ELF-64 (`hse_emit_judge_x86_elf` returning native exit codes `1/2/3/6`).
+- Pure-HoneySpeak cycle-accurate Verilog RTL equivalence prover (`hse_prove_rtl_equiv_8`) proving `Verilog(tick T) == Honey(after T)` individually across all 8 places at `T=4` and `T=8`.
+- Three-Layer HoneySpeak Nativity Unifier (`45` HoneySpeak + `10` HoneySpeakC + `11` HoneySwarm = `66` native / `126` ecosystem libs, `0` collisions) and 12/12 `Deva == IAST` master dispatch (`hse_dispatch_v2`).

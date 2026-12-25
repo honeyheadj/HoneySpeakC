@@ -1,0 +1,76 @@
+-- TEST 10: C10 6-STANDING EPISTEMIC SILICON ABI, VERILOG RTL EQUIV PROVER & 3-LAYER NATIVITY UNIFIER
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t10_epistemic_unify.hny
+-- Gate: ./hsc_gate.sh tests/t10_epistemic_unify.hny --libs 6 --extra src/hsc_epistemic_abi.hny --orders 12 --assert-pass
+-- ZERO `until` loops (`Nothing stepped.`), ZERO `\` escapes, strict `t10_` prefix.
+
+-- =============================================================================
+-- 1. SIX-STANDING EPISTEMIC ABI CONSTANTS, NAMES & NON-PROMOTION GUARD
+-- =============================================================================
+t10_st_codes_ok = (HSE_VERSION == "v0.2.0") * (HSE_ST_DECIDED == 1) * (HSE_ST_CHOICE == 2) * (HSE_ST_WALL == 3) * (HSE_ST_LEARNED == 4) * (HSE_ST_NEW == 5) * (HSE_ST_SILENT == 6)
+t10_st_names_ok = (hse_standing_name(1) == "decided") * (hse_standing_name(2) == "a choice") * (hse_standing_name(3) == "a wall") * (hse_standing_name(4) == "learned") * (hse_standing_name(5) == "new") * (hse_standing_name(6) == "silent") * (hse_standing_name(0) == "") * (hse_standing_name(7) == "")
+t10_st_guard_ok = (hse_standing_can_promote(4, 1) == 0) * (hse_standing_can_promote(2, 1) == 0) * (hse_standing_can_promote(3, 1) == 0) * (hse_standing_can_promote(1, 1) == 1) * (hse_standing_is_deduced(1) == 1) * (hse_standing_is_deduced(4) == 0)
+
+ask ["T10_STANDING_ABI_PASS", t10_st_codes_ok * t10_st_names_ok * t10_st_guard_ok]
+
+-- =============================================================================
+-- 2. PURE MATHEMATICAL HONEY CRT EPISTEMIC JUDGE (`HE-ONE-04`)
+-- =============================================================================
+t10_crt_core_ok = (hse_judge_crt2_standing(4, 1, 6, 3, 12) == HSE_ST_DECIDED) * (hse_judge_crt2_standing(4, 1, 6, 3, 24) == HSE_ST_CHOICE) * (hse_judge_crt2_standing(4, 1, 6, 2, 12) == HSE_ST_WALL) * (hse_judge_crt2_standing(0, 0, 6, 3, 12) == HSE_ST_SILENT)
+t10_crt_edge_ok = (hse_judge_crt2_standing(4, 1, 0, 3, 12) == HSE_ST_SILENT) * (hse_judge_crt2_standing(4, 1, 6, 3, 0) == HSE_ST_SILENT) * (hse_judge_crt2_standing(0 - 4, 1, 6, 3, 12) == HSE_ST_SILENT) * (hse_judge_crt2_standing(12, 5, 8, 1, 24) == HSE_ST_DECIDED) * (hse_judge_crt2_standing(12, 5, 8, 1, 48) == HSE_ST_CHOICE)
+t10_crt_sign_ok = (hse_judge_crt2_standing(6, 1, 9, 4, 18) == HSE_ST_DECIDED) * (hse_judge_crt2_standing(6, 1, 9, 5, 18) == HSE_ST_WALL) * (hse_crt2_options(4, 1, 6, 3, 12) == 1) * (hse_crt2_options(4, 1, 6, 3, 24) == 2) * (hse_crt2_options(4, 1, 6, 2, 12) == 0) * (hse_crt2_options(0, 0, 6, 3, 12) == 0)
+
+ask ["T10_CRT2_JUDGE_PASS", t10_crt_core_ok * t10_crt_edge_ok * t10_crt_sign_ok]
+
+-- =============================================================================
+-- 3. DIRECT EXECUTABLE LINUX x86-64 EPISTEMIC JUDGE ELF-64 + PLANTED FAULTS
+-- =============================================================================
+t10_elf_dec = hse_emit_judge_x86_elf(4, 1, 6, 3, 12)
+t10_elf_chc = hse_emit_judge_x86_elf(4, 1, 6, 3, 24)
+t10_elf_wal = hse_emit_judge_x86_elf(4, 1, 6, 2, 12)
+t10_elf_sil = hse_emit_judge_x86_elf(0, 0, 6, 3, 12)
+
+t10_elf_valid_ok = (HSE_X86_JUDGE_ELF_LEN == 299) * hse_verify_judge_x86_elf(t10_elf_dec) * hse_verify_judge_x86_elf(t10_elf_chc) * hse_verify_judge_x86_elf(t10_elf_wal) * hse_verify_judge_x86_elf(t10_elf_sil)
+t10_elf_diff_ok  = (hsi_bin_eq(t10_elf_dec, t10_elf_chc) == 0) * (hsi_bin_eq(t10_elf_dec, t10_elf_wal) == 0) * (hsi_bin_eq(t10_elf_dec, t10_elf_sil) == 0)
+t10_elf_fault_ok = (hse_verify_judge_x86_elf(hss_corrupt_byte(t10_elf_dec, 0, 0)) == 0) * (hse_verify_judge_x86_elf(hss_corrupt_byte(t10_elf_dec, 298, 6)) == 0) * (hse_verify_judge_x86_elf(hss_trunc(t10_elf_dec, 150)) == 0)
+
+ask ["T10_X86_JUDGE_ELF_PASS", t10_elf_valid_ok * t10_elf_diff_ok * t10_elf_fault_ok]
+
+-- =============================================================================
+-- 4. CYCLE-ACCURATE VERILOG RTL SIMULATOR & EQUIVALENCE PROVER + PLANTED FAULTS
+-- =============================================================================
+t10_rtl_st0  = hse_rtl_init8(11, 997)
+t10_rtl_st1  = hse_rtl_step8(t10_rtl_st0, 997, 3, 5, 2, 0)
+t10_rtl_st4  = hse_rtl_run4(t10_rtl_st0, 997, 3, 5, 2, 0)
+t10_rtl_st8  = hse_rtl_run8(t10_rtl_st0, 997, 3, 5, 2, 0)
+t10_rtl_bias = hse_rtl_step8(t10_rtl_st0, 997, 3, 5, 2, 7)
+
+t10_rtl_step_ok = (hse_rtl_total_zero8(t10_rtl_st0) == 7) * (hse_rtl_total_zero8(t10_rtl_st1) == 5) * ((t10_rtl_st1 at [0]) == 33) * ((t10_rtl_st1 at [1]) == 22) * ((t10_rtl_st1 at [7]) == 55) * ((t10_rtl_st4 at [0]) == 428) * ((t10_rtl_st4 at [1]) == 326) * ((t10_rtl_st4 at [7]) == 815) * ((t10_rtl_st8 at [0]) == 761)
+t10_rtl_bias_ok = ((t10_rtl_bias at [0]) == 40) * ((t10_rtl_bias at [1]) == 29) * ((t10_rtl_bias at [2]) == 7) * ((t10_rtl_bias at [7]) == 62)
+
+t10_ir8         = hsi_ir_stencil(8, 1, 997, 8, 3, 5, 2, 0, 11)
+t10_rtl_equiv_ok = hse_prove_rtl_equiv_8(997, 3, 5, 2, 11) * hse_prove_rtl_equiv_8(1000, 2, 3, 7, 13) * hse_prove_rtl_equiv_8(257, 1, 4, 9, 5) * hse_prove_rtl_equiv(t10_ir8)
+
+-- Planted faults MUST be caught by place-by-place verification (cr+1, cl+1, broken wrap (i+2)%8)
+t10_rtl_f_cr   = hse_prove_rtl_vs_hld_8(997, 3, 6, 2, 3, 5, 2, 11)
+t10_rtl_f_cl   = hse_prove_rtl_vs_hld_8(997, 3, 5, 3, 3, 5, 2, 11)
+t10_rtl_f_wrap = hse_hld_eq8(hse_rtl_run4_badwrap(t10_rtl_st0, 997, 3, 5, 2, 0), hse_hld_at4(997, 3, 5, 2, 11), 997)
+t10_rtl_faults_ok = (t10_rtl_f_cr == 0) * (t10_rtl_f_cl == 0) * (t10_rtl_f_wrap == 0)
+
+ask ["T10_RTL_EQUIV_PASS", t10_rtl_step_ok * t10_rtl_bias_ok * t10_rtl_equiv_ok]
+ask ["T10_RTL_PLANTED_FAULTS_PASS", t10_rtl_faults_ok]
+
+-- =============================================================================
+-- 5. THREE-LAYER HONEYSPEAK NATIVITY UNIFIER & 12/12 Deva == IAST DISPATCH
+-- =============================================================================
+t10_nativity_consts_ok = (HSE_LAYER1_LIBS == 45) * (HSE_LAYER2_LIBS == 10) * (HSE_LAYER3_LIBS == 11) * (HSE_UNIFIED_NATIVITY_TOTAL == 66) * (HSE_ECOSYSTEM_TOTAL == 126) * (HSE_CMD_COUNT_V2 == 12)
+t10_exp_summary = text(["{", hsn_kv_str("version", "v0.2.0"), ",", hsn_kv_num("layer1_honeyspeak", 45), ",", hsn_kv_num("layer2_honeyspeakc", 10), ",", hsn_kv_num("layer3_honeyswarm", 11), ",", hsn_kv_num("unified_nativity_total", 66), ",", hsn_kv_num("ecosystem_total", 126), ",", hsn_kv_num("collisions", 0), ",", hsn_kv_num("commands", 12), "}", HSI_NL])
+t10_summary_ok = (hse_unify_summary == t10_exp_summary)
+
+t10_pair_ok(deva, iast, exp_id) = (hse_cmd_id_v2(deva) == exp_id) * (hse_cmd_id_v2(iast) == exp_id) * (length(hse_dispatch_v2(deva, t10_ir8)) > 40) * (hse_dispatch_v2(deva, t10_ir8) == hse_dispatch_v2(iast, t10_ir8))
+
+t10_biling_0_5 = t10_pair_ok("मधुवाक्संकलकः", "madhuvāksaṃkalakaḥ", 0) * t10_pair_ok("संकलकः", "saṃkalakaḥ", 1) * t10_pair_ok("वृक्षशोधनम्", "vṛkṣaśodhanam", 2) * t10_pair_ok("लङ्घनम्", "laṅghanam", 3) * t10_pair_ok("कणकूटः", "kaṇakūṭaḥ", 4) * t10_pair_ok("शिलायन्त्रम्", "śilāyantram", 5)
+t10_biling_6_11 = t10_pair_ok("परिपथजालम्", "paripathajālam", 6) * t10_pair_ok("पदविभागः", "padavibhāgaḥ", 7) * t10_pair_ok("घटिकाचक्रम्", "ghaṭikācakram", 8) * t10_pair_ok("षट्कोणम्", "ṣaṭkoṇam", 9) * t10_pair_ok("प्रमाणपत्रम्", "pramāṇapatram", 10) * t10_pair_ok("एकीकरणम्", "ekīkaraṇam", 11)
+t10_biling_unk  = (hse_cmd_id_v2("अज्ञातम्") == HSI_M1) * (hse_dispatch_v2("अज्ञातम्", t10_ir8) == "") * (hse_dispatch_v2("पदविभागः", t10_ir8) != hse_dispatch_v2("एकीकरणम्", t10_ir8))
+
+ask ["T10_NATIVITY_UNIFY_PASS", t10_nativity_consts_ok * t10_summary_ok]
+ask ["T10_BILINGUAL_12_PASS", t10_biling_0_5 * t10_biling_6_11 * t10_biling_unk]

@@ -1,0 +1,76 @@
+-- HoneySpeakC Test 08: C8 Multi-Prime Clock Lowering & Exact CRT ("True Size Last") Silicon Architect
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t08_crt_clocks.hny
+-- Covers: 3-Prime NTT Clock Tower & Garner CRT (HE-OPN-02 / HE-CRT-07), Standalone CRT .hny Emitter,
+--         Native Linux x86-64 3-Prime-Clock O(log T) ELF-64 Emitter, Direct 2-Clock SPIR-V 1.3 GPU Emitter.
+-- Zero `until` stepping (`Nothing stepped.`), `--libs 6 --extra src/hsc_crt_clocks.hny --orders 12 --assert-pass`.
+
+-- 1. 3-Prime Carry-Free NTT Clock Tower & Exact Garner CRT ("True Size Last")
+t08_x_big = 40000000000000000001
+t08_x_clk = hsc_to_clocks3(t08_x_big, HSC_P1, HSC_P2, HSC_P3)
+t08_x_rec = hsc_from_clocks3(t08_x_clk at [0], t08_x_clk at [1], t08_x_clk at [2], HSC_P1, HSC_P2, HSC_P3)
+
+t08_max3 = HSC_REACH3 - 1
+t08_bnd_ok = (hsc_from_clocks3_v(hsc_to_clocks3(0, HSC_P1, HSC_P2, HSC_P3), HSC_P1, HSC_P2, HSC_P3) == 0) * (hsc_from_clocks3_v(hsc_to_clocks3(1, HSC_P1, HSC_P2, HSC_P3), HSC_P1, HSC_P2, HSC_P3) == 1) * (hsc_from_clocks3_v(hsc_to_clocks3(t08_max3, HSC_P1, HSC_P2, HSC_P3), HSC_P1, HSC_P2, HSC_P3) == t08_max3)
+
+t08_inv12 = hsc_inv_prime(HSC_P1, HSC_P2)
+t08_inv123 = hsc_inv_prime(HSC_REACH2 mod HSC_P3, HSC_P3)
+t08_inv_ok = (t08_inv12 == 71495) * (((HSC_P1 * t08_inv12) mod HSC_P2) == 1) * (t08_inv123 == 452983277) * ((((HSC_REACH2 mod HSC_P3) * t08_inv123) mod HSC_P3) == 1)
+
+-- Carry-free 3-clock arithmetic: true size reconstructed ONLY at the end!
+t08_ca = hsc_to_clocks3(1234567890, HSC_P1, HSC_P2, HSC_P3)
+t08_cb = hsc_to_clocks3(9876543210, HSC_P1, HSC_P2, HSC_P3)
+t08_cmul = hsc_clk3_mul(t08_ca, t08_cb, HSC_P1, HSC_P2, HSC_P3)
+t08_mul_rec = hsc_from_clocks3(t08_cmul at [0], t08_cmul at [1], t08_cmul at [2], HSC_P1, HSC_P2, HSC_P3)
+
+t08_clk3 = hsc_to_clocks3(3, HSC_P1, HSC_P2, HSC_P3)
+t08_cpow = hsc_clk3_pow(t08_clk3, 40, HSC_P1, HSC_P2, HSC_P3)
+t08_pow_rec = hsc_from_clocks3_v(t08_cpow, HSC_P1, HSC_P2, HSC_P3)
+
+t08_cadd = hsc_clk3_add(hsc_to_clocks3(20000000000000000000, HSC_P1, HSC_P2, HSC_P3), hsc_to_clocks3(20000000000000000001, HSC_P1, HSC_P2, HSC_P3), HSC_P1, HSC_P2, HSC_P3)
+t08_add_rec = hsc_from_clocks3_v(t08_cadd, HSC_P1, HSC_P2, HSC_P3)
+
+t08_c1 = (HSC_VERSION == "v0.2.0") * (HSC_P1 == 65537) * (HSC_P2 == 786433) * (HSC_P3 == 998244353) * (HSC_REACH2 == 51540459521) * (HSC_REACH3 == 51449972667863334913) * (HSC_REACH3 > 18446744073709551616) * (t08_x_big < HSC_REACH3) * (t08_x_big > 18446744073709551616) * ((t08_x_clk at [0]) == 14681) * ((t08_x_clk at [1]) == 612813) * ((t08_x_clk at [2]) == 691994037) * (t08_x_rec == t08_x_big) * t08_bnd_ok * t08_inv_ok * (t08_mul_rec == 12193263111263526900) * (t08_pow_rec == 12157665459056928801) * (t08_add_rec == t08_x_big)
+
+-- 2. Standalone Multi-Prime Clock Jump-Only Honey V1 Emitter
+t08_hny_a = hsc_emit_crt_hny(3, 5, 7, 1000000000000)
+t08_hny_b = hsc_emit_crt_hny(5, 11, 42, 10)
+t08_af3_v = hsc_clk3_affine(3, 5, 7, 1000000000000, HSC_P1, HSC_P2, HSC_P3)
+t08_af3_rec = hsc_from_clocks3_v(t08_af3_v, HSC_P1, HSC_P2, HSC_P3)
+t08_af3_big = hsi_affine_jump(3, 5, 7, 1000000000000, HSC_REACH3)
+t08_c2 = (length(t08_hny_a) > 2000) * (length(t08_hny_b) > 2000) * (digest(t08_hny_a) != digest(t08_hny_b)) * (t08_af3_rec == 27314754779279261317) * (t08_af3_rec == t08_af3_big)
+
+-- 3. Direct 3-Prime-Clock Parallel Native Linux x86-64 ELF-64 Emitter (4 cases incl. T = 10^12!)
+t08_ea = hsc_emit_crt_x86_elf(HSC_P1, HSC_P2, HSC_P3, 3, 7, 1000000000000)
+t08_eb = hsc_emit_crt_x86_elf(HSC_P1, HSC_P2, HSC_P3, 5, 42, 10)
+t08_ec = hsc_emit_crt_x86_elf(HSC_P1, HSC_P2, HSC_P3, 17, 123456, 0)
+t08_ed = hsc_emit_crt_x86_elf(HSC_P1, HSC_P2, HSC_P3, 29, 999999999, 1000000000000)
+
+t08_ea_imm = (hsi_u64le_at(t08_ea, 122) == HSC_P1) * (hsi_u64le_at(t08_ea, 132) == HSC_P2) * (hsi_u64le_at(t08_ea, 142) == HSC_P3) * (hsi_u64le_at(t08_ea, 152) == 7) * (hsi_u64le_at(t08_ea, 162) == 3) * (hsi_u64le_at(t08_ea, 212) == 1000000000000)
+t08_eref_ok = (hsc_crt_x86_r(HSC_P1, 3, 7, 1000000000000) == 448) * (hsc_crt_x86_r(HSC_P2, 3, 7, 1000000000000) == 264121) * (hsc_crt_x86_r(HSC_P3, 3, 7, 1000000000000) == 434456958) * (hsc_crt_x86_ref_exit(HSC_P1, HSC_P2, HSC_P3, 3, 7, 1000000000000) == 29) * (hsc_crt_x86_ref_exit(HSC_P1, HSC_P2, HSC_P3, 5, 42, 10) == 127) * (hsc_crt_x86_ref_exit(HSC_P1, HSC_P2, HSC_P3, 17, 123456, 0) == 80) * (hsc_crt_x86_ref_exit(HSC_P1, HSC_P2, HSC_P3, 29, 999999999, 1000000000000) == 4)
+t08_c3 = hsc_verify_crt_x86_elf(t08_ea) * hsc_verify_crt_x86_elf(t08_eb) * hsc_verify_crt_x86_elf(t08_ec) * hsc_verify_crt_x86_elf(t08_ed) * (hsi_len(t08_ea) == 391) * t08_ea_imm * t08_eref_ok
+
+-- 4. Direct 2-Clock Parallel SPIR-V 1.3 GPU Compute Binary Emitter (3 StorageBuffers, 964 bytes)
+t08_spv1 = hsc_emit_crt_spv(HSC_P1, HSC_P2, 256, 3, 5, 7)
+t08_spv2 = hsc_emit_crt_spv(HSC_P2, HSC_P3, 128, 7, 11, 13)
+t08_spv_lane = hsc_crt_spv_ref_lane(HSC_P1, HSC_P2, 3, 5, 7, 100000, 200000)
+t08_spv_rec2 = hsc_from_clocks2(t08_spv_lane at [0], t08_spv_lane at [1], HSC_P1, HSC_P2)
+
+t08_c4 = hsv_verify_spv(t08_spv1) * hsv_verify_spv(t08_spv2) * hsc_verify_crt_spv(t08_spv1, HSC_P1, HSC_P2, 256, 3, 5, 7) * hsc_verify_crt_spv(t08_spv2, HSC_P2, HSC_P3, 128, 7, 11, 13) * (hsi_len(t08_spv1) == 964) * (hsv_spv_bound(t08_spv1) == 41) * (hsv_spv_inst_count(t08_spv1) == 58) * (hsc_spv_p2(t08_spv1) == HSC_P2) * (hsc_spv_p2(t08_spv2) == HSC_P3) * ((t08_spv_lane at [0]) == 54804) * ((t08_spv_lane at [1]) == 513574) * (t08_spv_rec2 == 1300007)
+
+-- 5. Planted-Fault Detection Suite (7 independent faults deterministically caught!)
+t08_f1_crt_bad = hsc_from_clocks3(t08_x_clk at [0], ((t08_x_clk at [1]) + 1) mod HSC_P2, t08_x_clk at [2], HSC_P1, HSC_P2, HSC_P3)
+t08_f2_elf_mag = hss_corrupt_byte(t08_ea, 0, 126)
+t08_f3_elf_sys = hss_corrupt_byte(t08_ea, 390, 144)
+t08_f4_elf_jmp = hss_corrupt_byte(t08_ea, 307, 170)
+t08_f5_spv_mag = hss_corrupt_byte(t08_spv1, 0, 0)
+t08_f6_spv_bi2 = hss_corrupt_byte(t08_spv1, 244, 1)
+t08_f7_spv_p2  = hss_corrupt_byte(t08_spv1, 512, 0)
+
+t08_c5 = (t08_f1_crt_bad != t08_x_big) * (1 - hss_verify_elf64(t08_f2_elf_mag, HSS_EM_X86_64)) * (1 - hsc_verify_crt_x86_elf(t08_f2_elf_mag)) * (1 - hsc_verify_crt_x86_elf(t08_f3_elf_sys)) * (1 - hsc_verify_crt_x86_elf(t08_f4_elf_jmp)) * (1 - hsv_verify_spv(t08_f5_spv_mag)) * (1 - hsc_verify_crt_spv(t08_f5_spv_mag, HSC_P1, HSC_P2, 256, 3, 5, 7)) * (1 - hsc_verify_crt_spv(t08_f6_spv_bi2, HSC_P1, HSC_P2, 256, 3, 5, 7)) * (1 - hsc_verify_crt_spv(t08_f7_spv_p2, HSC_P1, HSC_P2, 256, 3, 5, 7))
+
+ask ["T08_CRT_TOWER_PASS", t08_c1]
+ask ["T08_EMIT_CRT_HNY_PASS", t08_c2]
+ask ["T08_X86_CRT_ELF_PASS", t08_c3]
+ask ["T08_SPV_CRT_GPU_PASS", t08_c4]
+ask ["T08_PLANTED_FAULTS_PASS", t08_c5]
+ask ["T08_ALL_PASS", t08_c1 * t08_c2 * t08_c3 * t08_c4 * t08_c5]

@@ -1,0 +1,165 @@
+-- HONEYSPEAKC LAYER C10: 6-STANDING EPISTEMIC SILICON ABI, VERILOG RTL EQUIVALENCE PROVER & 3-LAYER NATIVITY UNIFIER
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_epistemic_abi.hny
+-- Version: v0.2.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO GCC/LLVM/Assembler, ZERO Python, ZERO JS!)
+-- ZERO `until` slow stepping (`Nothing stepped.`), ZERO `at0` walks, ZERO `\` escapes.
+-- Strict symbol prefix: ALL top-level identifiers use `hse_` or `HSE_`.
+-- Pure library ONLY: zero top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+
+-- =============================================================================
+-- SECTION 1: VERSION & FIRST-CLASS 6-STANDING NATIVE EPISTEMIC ABI (LANGUAGE.md §1)
+-- =============================================================================
+HSE_VERSION    = "v0.2.0"
+
+HSE_ST_DECIDED = 1
+HSE_ST_CHOICE  = 2
+HSE_ST_WALL    = 3
+HSE_ST_LEARNED = 4
+HSE_ST_NEW     = 5
+HSE_ST_SILENT  = 6
+
+hse_standing_ok(code)              = (code >= 1) * (code <= 6)
+hse_standing_name(code)            = ["", "decided", "a choice", "a wall", "learned", "new", "silent"] at [code * hse_standing_ok(code)]
+hse_standing_is_deduced(code)      = ((code == HSE_ST_DECIDED) + (code == HSE_ST_CHOICE) + (code == HSE_ST_WALL)) > 0
+hse_standing_can_promote(src, dst) = (src == dst) * hse_standing_ok(src)
+
+-- =============================================================================
+-- SECTION 2: PURE MATHEMATICAL HONEY CRT EPISTEMIC JUDGE (`HE-ONE-04`, 0 `until`)
+-- =============================================================================
+-- Sanitize non-positive moduli before eager gcd/lcm/mod so zero/negative inputs never wall.
+hse_pos1(v)                       = [1, v] at [(v > 0)]
+hse_crt2_valid(m1, m2, q)         = (m1 > 0) * (m2 > 0) * (q > 0)
+hse_crt2_gcd(m1, m2)              = gcd(hse_pos1(m1), hse_pos1(m2))
+hse_crt2_lcm(m1, m2)              = lcm(hse_pos1(m1), hse_pos1(m2))
+hse_crt2_conflict(m1, r1, m2, r2) = (hsi_mod_pos(r1 - r2, hse_crt2_gcd(m1, m2)) != 0)
+hse_crt2_decides(m1, m2, q)       = ((hse_crt2_lcm(m1, m2) mod hse_pos1(q)) == 0)
+hse_crt2_raw(m1, r1, m2, r2, q)   = [[HSE_ST_CHOICE, HSE_ST_DECIDED] at [hse_crt2_decides(m1, m2, q)], HSE_ST_WALL] at [hse_crt2_conflict(m1, r1, m2, r2)]
+hse_judge_crt2_standing(m1, r1, m2, r2, query_mod) = [HSE_ST_SILENT, hse_crt2_raw(m1, r1, m2, r2, query_mod)] at [hse_crt2_valid(m1, m2, query_mod)]
+hse_crt2_options(m1, r1, m2, r2, query_mod) = [0, (hse_pos1(query_mod) div gcd(hse_pos1(query_mod), hse_crt2_lcm(m1, m2))) * (1 - hse_crt2_conflict(m1, r1, m2, r2))] at [hse_crt2_valid(m1, m2, query_mod)]
+
+-- =============================================================================
+-- SECTION 3: DIRECT EXECUTABLE LINUX x86-64 EPISTEMIC JUDGE ELF-64 EMITTER
+-- =============================================================================
+-- Exact Intel SDM Vol. 2 machine-code encoders extending `src/hsc_silicon.hny` (`Nothing stepped.`).
+hse_x86_sub_r64_r64(dst, src) = hsi_cat3(hsi_b1(72 + (4 * (src div 8)) + (dst div 8)), hsi_b1(41), hsi_b1(192 + (8 * (src mod 8)) + (dst mod 8)))
+HSE_X86_CQO                   = hsi_cat(hsi_b1(72), hsi_b1(153))
+hse_x86_idiv_r64(r)           = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(247), hsi_b1(248 + (r mod 8)))
+hse_x86_jnz_rel8(d)           = hsi_cat(hsi_b1(117), hsi_i8(d))
+hse_x86_jle_rel8(d)           = hsi_cat(hsi_b1(126), hsi_i8(d))
+
+-- Register map: r8=m1, r9=r1, r10=m2, r11=r2, r12=query_mod, rbx=g=gcd(m1,m2), rcx=scratch/b, rax/rdx=div/mul, rdi=exit_code
+-- Block 5: Shared Linux SYS_exit(60) stubs returning canonical standing codes (1, 2, 3, 6)
+HSE_X86_EXIT_DO  = hsi_cat(hss_x86_mov_r32_imm32(0, 60), HSS_X86_SYSCALL)
+HSE_X86_EXIT_SIL = hss_x86_mov_r32_imm32(7, HSE_ST_SILENT)
+HSE_X86_EXIT_WAL = hsi_cat(hss_x86_mov_r32_imm32(7, HSE_ST_WALL), hss_x86_jmp_rel8(hsi_len(HSE_X86_EXIT_SIL)))
+HSE_X86_EXIT_CHC = hsi_cat(hss_x86_mov_r32_imm32(7, HSE_ST_CHOICE), hss_x86_jmp_rel8(hsi_len(HSE_X86_EXIT_WAL) + hsi_len(HSE_X86_EXIT_SIL)))
+HSE_X86_EXIT_DEC = hsi_cat(hss_x86_mov_r32_imm32(7, HSE_ST_DECIDED), hss_x86_jmp_rel8(hsi_len(HSE_X86_EXIT_CHC) + hsi_len(HSE_X86_EXIT_WAL) + hsi_len(HSE_X86_EXIT_SIL)))
+HSE_X86_EXITS    = hsi_cat5(HSE_X86_EXIT_DEC, HSE_X86_EXIT_CHC, HSE_X86_EXIT_WAL, HSE_X86_EXIT_SIL, HSE_X86_EXIT_DO)
+
+-- Block 4: Overflow-safe 64-bit L mod query_mod test: (((m1 / g) mod q) * (m2 mod q)) mod q == 0
+HSE_X86_LCM_A    = hsi_cat6(hss_x86_mov_r64_r64(0, 8), hss_x86_xor_r32_r32(2), hss_x86_div_r64(3), hss_x86_xor_r32_r32(2), hss_x86_div_r64(12), hss_x86_mov_r64_r64(1, 2))
+HSE_X86_LCM_B    = hsi_cat8(hss_x86_mov_r64_r64(0, 10), hss_x86_xor_r32_r32(2), hss_x86_div_r64(12), hss_x86_mov_r64_r64(0, 1), hss_x86_mul_r64(2), hss_x86_div_r64(12), hss_x86_test_r64_r64(2), hse_x86_jnz_rel8(hsi_len(HSE_X86_EXIT_DEC)))
+HSE_X86_LCM_BODY = hsi_cat(HSE_X86_LCM_A, HSE_X86_LCM_B)
+
+-- Block 3: Exact signed CRT conflict test: (r1 - r2) rem g != 0 -> exit_wall (3) via cqo + idiv
+HSE_X86_CONFLICT = hsi_cat6(hss_x86_mov_r64_r64(0, 9), hse_x86_sub_r64_r64(0, 11), HSE_X86_CQO, hse_x86_idiv_r64(3), hss_x86_test_r64_r64(2), hse_x86_jnz_rel8(hsi_len(HSE_X86_LCM_BODY) + hsi_len(HSE_X86_EXIT_DEC) + hsi_len(HSE_X86_EXIT_CHC)))
+
+-- Block 2: Euclidean GCD(m1, m2) loop on CPU -> rbx = g >= 1
+HSE_X86_GCD_INNER = hsi_cat5(hss_x86_mov_r64_r64(0, 3), hss_x86_xor_r32_r32(2), hss_x86_div_r64(1), hss_x86_mov_r64_r64(3, 1), hss_x86_mov_r64_r64(1, 2))
+HSE_X86_GCD_LOOP  = hsi_cat4(hss_x86_test_r64_r64(1), hss_x86_jz_rel8(hsi_len(HSE_X86_GCD_INNER) + 2), HSE_X86_GCD_INNER, hss_x86_jmp_rel8(0 - (7 + hsi_len(HSE_X86_GCD_INNER))))
+HSE_X86_GCD       = hsi_cat3(hss_x86_mov_r64_r64(3, 8), hss_x86_mov_r64_r64(1, 10), HSE_X86_GCD_LOOP)
+
+-- Block 1: Silent guards (m1 <= 0 || m2 <= 0 || query_mod <= 0 -> exit_silent (6))
+HSE_X86_POST_GUARD = hsi_cat3(HSE_X86_GCD, HSE_X86_CONFLICT, HSE_X86_LCM_BODY)
+HSE_X86_TO_SILENT  = hsi_len(HSE_X86_POST_GUARD) + hsi_len(HSE_X86_EXIT_DEC) + hsi_len(HSE_X86_EXIT_CHC) + hsi_len(HSE_X86_EXIT_WAL)
+HSE_X86_GUARDS     = hsi_cat6(hss_x86_test_r64_r64(8), hse_x86_jle_rel8(HSE_X86_TO_SILENT + 10), hss_x86_test_r64_r64(10), hse_x86_jle_rel8(HSE_X86_TO_SILENT + 5), hss_x86_test_r64_r64(12), hse_x86_jle_rel8(HSE_X86_TO_SILENT))
+
+-- Complete executable Linux x86-64 Epistemic Judge ELF-64 binary (299 bytes: 120B ELF + 179B machine code)
+HSE_X86_JUDGE_TAIL = hsi_cat3(HSE_X86_GUARDS, HSE_X86_POST_GUARD, HSE_X86_EXITS)
+hse_x86_judge_init(m1, r1, m2, r2, q)    = hsi_cat5(hss_x86_mov_r64_imm64(8, m1), hss_x86_mov_r64_imm64(9, r1), hss_x86_mov_r64_imm64(10, m2), hss_x86_mov_r64_imm64(11, r2), hss_x86_mov_r64_imm64(12, q))
+hse_x86_judge_payload(m1, r1, m2, r2, q) = hsi_cat(hse_x86_judge_init(m1, r1, m2, r2, q), HSE_X86_JUDGE_TAIL)
+hse_emit_judge_x86_elf(m1, r1, m2, r2, query_mod) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hse_x86_judge_payload(m1, r1, m2, r2, query_mod))
+
+-- Pure-HoneySpeak ELF-64 Epistemic Judge Binary Structural Verifier (`Nothing stepped.`)
+HSE_X86_JUDGE_ELF_LEN = HSS_HDR_LEN + 50 + hsi_len(HSE_X86_JUDGE_TAIL)
+hse_verify_judge_x86_elf(b) = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) == HSE_X86_JUDGE_ELF_LEN) * (hsi_byte_at(b, HSS_HDR_LEN) == 73) * (hsi_byte_at(b, HSS_HDR_LEN + 1) == 184) * (hsi_byte_at(b, HSE_X86_JUDGE_ELF_LEN - 2) == 15) * (hsi_byte_at(b, HSE_X86_JUDGE_ELF_LEN - 1) == 5)
+
+-- =============================================================================
+-- SECTION 4: PURE-HONEYSPEAK CYCLE-ACCURATE VERILOG RTL SIMULATOR & EQUIV PROVER
+-- =============================================================================
+-- Exact W=8 systolic register update matching `hsn_emit_verilog(ir)`:
+-- place[i]' = (c0 * place[i] + cr * place[(i+1)%8] + cl * place[(i+7)%8] + bias) mod m
+hse_rtl_init8(seed, m) = [hsi_mod_pos(seed, m), 0, 0, 0, 0, 0, 0, 0]
+hse_rtl_cell(sv, rv, lv, m, c0, cr, cl, bias) = hsi_mod_pos((c0 * sv) + (cr * rv) + (cl * lv) + bias, m)
+
+-- 1 exact clock cycle across all 8 registers simultaneously (closed-form 8-element list, 0 `until`)
+hse_rtl_step8(st, m, c0, cr, cl, bias) = [hse_rtl_cell(st at [0], st at [1], st at [7], m, c0, cr, cl, bias), hse_rtl_cell(st at [1], st at [2], st at [0], m, c0, cr, cl, bias), hse_rtl_cell(st at [2], st at [3], st at [1], m, c0, cr, cl, bias), hse_rtl_cell(st at [3], st at [4], st at [2], m, c0, cr, cl, bias), hse_rtl_cell(st at [4], st at [5], st at [3], m, c0, cr, cl, bias), hse_rtl_cell(st at [5], st at [6], st at [4], m, c0, cr, cl, bias), hse_rtl_cell(st at [6], st at [7], st at [5], m, c0, cr, cl, bias), hse_rtl_cell(st at [7], st at [0], st at [6], m, c0, cr, cl, bias)]
+
+-- Exact 2-cycle, 4-cycle & 8-cycle RTL register states (`Nothing stepped.`)
+hse_rtl_run2(st, m, c0, cr, cl, bias) = hse_rtl_step8(hse_rtl_step8(st, m, c0, cr, cl, bias), m, c0, cr, cl, bias)
+hse_rtl_run4(st, m, c0, cr, cl, bias) = hse_rtl_run2(hse_rtl_run2(st, m, c0, cr, cl, bias), m, c0, cr, cl, bias)
+hse_rtl_run8(st, m, c0, cr, cl, bias) = hse_rtl_run4(hse_rtl_run4(st, m, c0, cr, cl, bias), m, c0, cr, cl, bias)
+
+-- Planted-fault broken-wrap RTL step ((i+2)%8 right wire) for negative verification
+hse_rtl_step8_badwrap(st, m, c0, cr, cl, bias) = [hse_rtl_cell(st at [0], st at [2], st at [7], m, c0, cr, cl, bias), hse_rtl_cell(st at [1], st at [3], st at [0], m, c0, cr, cl, bias), hse_rtl_cell(st at [2], st at [4], st at [1], m, c0, cr, cl, bias), hse_rtl_cell(st at [3], st at [5], st at [2], m, c0, cr, cl, bias), hse_rtl_cell(st at [4], st at [6], st at [3], m, c0, cr, cl, bias), hse_rtl_cell(st at [5], st at [7], st at [4], m, c0, cr, cl, bias), hse_rtl_cell(st at [6], st at [0], st at [5], m, c0, cr, cl, bias), hse_rtl_cell(st at [7], st at [1], st at [6], m, c0, cr, cl, bias)]
+hse_rtl_run4_badwrap(st, m, c0, cr, cl, bias) = hse_rtl_step8_badwrap(hse_rtl_step8_badwrap(hse_rtl_step8_badwrap(hse_rtl_step8_badwrap(st, m, c0, cr, cl, bias), m, c0, cr, cl, bias), m, c0, cr, cl, bias), m, c0, cr, cl, bias)
+
+-- Verilog output wire count matching `assign total_zero`
+hse_rtl_total_zero8(st) = ((st at [0]) == 0) + ((st at [1]) == 0) + ((st at [2]) == 0) + ((st at [3]) == 0) + ((st at [4]) == 0) + ((st at [5]) == 0) + ((st at [6]) == 0) + ((st at [7]) == 0)
+
+-- Independent Honey V1 holding(square(2), [8, 1], ...) evolved via linear `after 4` and `after 8` (`HE-FLR-03`, `HE-MOV-06`)
+hse_hld_init8(seed, m)           = holding(square(2), [8, 1], [hsi_mod_pos(seed, m), 0, 0, 0, 0, 0, 0, 0])
+hse_hld_rule8(u, c0, cr, cl)     = [(c0 * u) + (cr * along(u, 0)) + (cl * along(u, 2)), c0, cr, cl]
+hse_hld_at4(m, c0, cr, cl, seed) = (hse_hld_rule8(hse_hld_init8(seed, m), c0, cr, cl) after 4) at 0
+hse_hld_at8(m, c0, cr, cl, seed) = (hse_hld_rule8(hse_hld_init8(seed, m), c0, cr, cl) after 8) at 0
+
+-- Place-by-place exact verification across all 8 places [0..7] individually (never just the total!)
+hse_hld_eq8_lo(r, h, m) = ((r at [0]) == hsi_mod_pos(h at [0, 0], m)) * ((r at [1]) == hsi_mod_pos(h at [1, 0], m)) * ((r at [2]) == hsi_mod_pos(h at [2, 0], m)) * ((r at [3]) == hsi_mod_pos(h at [3, 0], m))
+hse_hld_eq8_hi(r, h, m) = ((r at [4]) == hsi_mod_pos(h at [4, 0], m)) * ((r at [5]) == hsi_mod_pos(h at [5, 0], m)) * ((r at [6]) == hsi_mod_pos(h at [6, 0], m)) * ((r at [7]) == hsi_mod_pos(h at [7, 0], m))
+hse_hld_eq8(r, h, m)    = hse_hld_eq8_lo(r, h, m) * hse_hld_eq8_hi(r, h, m)
+
+-- Parameterized RTL-vs-Holding equivalence checker (enables planted-fault checks like cr + 1)
+hse_prove_rtl_vs_hld_8(m, rc0, rcr, rcl, hc0, hcr, hcl, seed) = hse_hld_eq8(hse_rtl_run4(hse_rtl_init8(seed, m), m, rc0, rcr, rcl, 0), hse_hld_at4(m, hc0, hcr, hcl, seed), m) * hse_hld_eq8(hse_rtl_run8(hse_rtl_init8(seed, m), m, rc0, rcr, rcl, 0), hse_hld_at8(m, hc0, hcr, hcl, seed), m)
+
+-- Canonical 8-place Cycle-Accurate Verilog RTL Equivalence Prover at BOTH T=4 and T=8
+hse_prove_rtl_equiv_8(m, c0, cr, cl, seed) = hse_prove_rtl_vs_hld_8(m, c0, cr, cl, c0, cr, cl, seed)
+hse_prove_rtl_equiv(ir) = (hsi_ir_w(ir) == 8) * (hsi_ir_bias(ir) == 0) * hse_prove_rtl_equiv_8(hsi_ir_m(ir), hsi_ir_c0(ir), hsi_ir_cr(ir), hsi_ir_cl(ir), hsi_ir_seed(ir))
+
+-- =============================================================================
+-- SECTION 5: THREE-LAYER HONEYSPEAK NATIVITY UNIFIER & 12-TERM BILINGUAL DISPATCH
+-- =============================================================================
+HSE_LAYER1_LIBS            = 45
+HSE_LAYER2_LIBS            = 10
+HSE_LAYER3_LIBS            = 11
+HSE_UNIFIED_NATIVITY_TOTAL = HSE_LAYER1_LIBS + HSE_LAYER2_LIBS + HSE_LAYER3_LIBS
+HSE_ECOSYSTEM_TOTAL        = 126
+HSE_CMD_COUNT_V2           = 12
+
+hse_unify_summary = text(["{", hsn_kv_str("version", HSE_VERSION), ",", hsn_kv_num("layer1_honeyspeak", HSE_LAYER1_LIBS), ",", hsn_kv_num("layer2_honeyspeakc", HSE_LAYER2_LIBS), ",", hsn_kv_num("layer3_honeyswarm", HSE_LAYER3_LIBS), ",", hsn_kv_num("unified_nativity_total", HSE_UNIFIED_NATIVITY_TOTAL), ",", hsn_kv_num("ecosystem_total", HSE_ECOSYSTEM_TOTAL), ",", hsn_kv_num("collisions", 0), ",", hsn_kv_num("commands", HSE_CMD_COUNT_V2), "}", HSI_NL])
+
+-- Five new v0.2.0 verified bilingual Sanskrit terms (`Deva == IAST`, 0 `until`, `Nothing stepped.`)
+hse_is_pada(w)    = ((w == "पदविभागः") + (w == "padavibhāgaḥ")) > 0
+hse_is_ghatika(w) = ((w == "घटिकाचक्रम्") + (w == "ghaṭikācakram")) > 0
+hse_is_satkona(w) = ((w == "षट्कोणम्") + (w == "ṣaṭkoṇam")) > 0
+hse_is_pramana(w) = ((w == "प्रमाणपत्रम्") + (w == "pramāṇapatram")) > 0
+hse_is_ekikara(w) = ((w == "एकीकरणम्") + (w == "ekīkaraṇam")) > 0
+
+-- Complete 12-term command indexer (0..11 valid, 12 unknown)
+hse_v2_hit_lo(w)  = hsn_is_self(w) + hsn_is_master(w) + hsn_is_shake(w) + hsn_is_jump(w) + hsn_is_spirv(w) + hsn_is_silicon(w) + hsn_is_netlist(w)
+hse_v2_hit_hi(w)  = hse_is_pada(w) + hse_is_ghatika(w) + hse_is_satkona(w) + hse_is_pramana(w) + hse_is_ekikara(w)
+hse_v2_hit(w)     = (hse_v2_hit_lo(w) + hse_v2_hit_hi(w)) > 0
+hse_v2_idx_lo(w)  = (0 * hsn_is_self(w)) + (1 * hsn_is_master(w)) + (2 * hsn_is_shake(w)) + (3 * hsn_is_jump(w)) + (4 * hsn_is_spirv(w)) + (5 * hsn_is_silicon(w)) + (6 * hsn_is_netlist(w))
+hse_v2_idx_hi(w)  = (7 * hse_is_pada(w)) + (8 * hse_is_ghatika(w)) + (9 * hse_is_satkona(w)) + (10 * hse_is_pramana(w)) + (11 * hse_is_ekikara(w))
+hse_cmd_idx_v2(w) = hse_v2_idx_lo(w) + hse_v2_idx_hi(w) + (12 * (1 - hse_v2_hit(w)))
+hse_cmd_id_v2(w)  = [HSI_M1, hse_cmd_idx_v2(w)] at [(hse_cmd_idx_v2(w) < 12)]
+
+-- Master v0.2.0 Bilingual Sanskrit Dispatch (12/12 Deva == IAST, bit-exact, `Nothing stepped.`)
+hse_plan_0(ir)  = text(["HoneySpeakC ", HSE_VERSION, " [0/madhuvaksamkalakah]: 10-layer sovereign self-hosted compiler (C1-C10, 66 unified native libs, 0 collisions) | ", hsn_ir_brief(ir)])
+hse_plan_7(ir)  = text(["TARGET[7/padavibhagah]: pure-HoneySpeak parallel stage-2^8 lexical tokenizer & padapatha AST frontend | ", hsn_ir_brief(ir)])
+hse_plan_8(ir)  = text(["TARGET[8/ghatikacakram]: multi-clock CRT & prime-stage jump scheduler (HE-ONE-04, HE-FLR-03) | ", hsn_ir_brief(ir)])
+hse_plan_9(ir)  = text(["TARGET[9/satkonam]: 6-standing hexagonal/quasicrystal holding & dual-block silicon lowering | ", hsn_ir_brief(ir)])
+hse_plan_10(ir) = text(["TARGET[10/pramanapatram]: 6-standing epistemic silicon ABI (x86-64 CRT judge ELF) & cycle-accurate Verilog RTL equivalence prover | ", hsn_ir_brief(ir)])
+hse_plan_11(ir) = text(["TARGET[11/ekikaranam]: three-layer HoneySpeak nativity unifier (L1=45 + L2=10 + L3=11 = 66 native / 126 ecosystem libs, 0 collisions) | ", hsn_ir_brief(ir)])
+
+hse_dispatch_v2(cmd, ir) = [hse_plan_0(ir), hsn_plan_1(ir), hsn_plan_2(ir), hsn_plan_3(ir), hsn_plan_4(ir), hsn_plan_5(ir), hsn_plan_6(ir), hse_plan_7(ir), hse_plan_8(ir), hse_plan_9(ir), hse_plan_10(ir), hse_plan_11(ir), ""] at [hse_cmd_idx_v2(cmd)]

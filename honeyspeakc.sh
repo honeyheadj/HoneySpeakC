@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v0.1.0 — Sovereign Self-Hosted Compiler CLI
+# HoneySpeakC (`मधुवाक्संकलकः`) v0.2.0 — Sovereign Self-Hosted Compiler CLI
 # Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny`) ONLY.
 # ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JavaScript.
 
@@ -7,7 +7,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
-HSC_VER="v0.1.0"
+HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
+HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
+HSC_VER="v0.2.0"
 HSC_TMPD=""
 
 cleanup_tmp() {
@@ -25,16 +27,26 @@ make_tmpd() {
 
 usage() {
   cat <<'EOF'
-HoneySpeakC (`मधुवाक्संकलकः`) v0.1.0 — Pure HoneySpeak Self-Hosted Compiler CLI
+HoneySpeakC (`मधुवाक्संकलकः`) v0.2.0 — 10-Layer Pure HoneySpeak Self-Hosted Compiler CLI
 Usage:
   honeyspeakc.sh version
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
+  honeyspeakc.sh parse "<source_or_sanskrit_directive>" [--emit ir|classify|jump|spirv|verilog] [-o out]
   honeyspeakc.sh jump --kind <1..4> [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S] [-o out.hny]
   honeyspeakc.sh spirv [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S --kind K] [-o out.spv]
   honeyspeakc.sh elf-x86 [--m M --ticks T --c0 A --bias B --seed S] -o <out.elf>
   honeyspeakc.sh elf-avx2 [--c0 A --bias B --lanes l0,l1,l2,l3,l4,l5,l6,l7] -o <out.elf>
   honeyspeakc.sh elf-riscv [--w W --m M --c0 A --bias B --seed S] -o <out.elf>
   honeyspeakc.sh netlist [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S --kind K] [-o out.v] [--summary]
+  honeyspeakc.sh crt --target <hny|x86|spv> [--p1 P1 --p2 P2 --p3 P3 --a A --b B --seed S --ticks T --w W --c0 C0 --cr CR --bias B] [-o out]
+  honeyspeakc.sh hex --target <hny|spv|verilog> [--w W --h H --m M --ticks T --c0 C0 --cn CN --seed S] [-o out]
+  honeyspeakc.sh pca31 [--sq A --hex B --ten C] -o <out.elf>
+  honeyspeakc.sh steel-bar --n <even_4..2048> [-o out.hny]
+  honeyspeakc.sh wheel --k <5|6|7> -o <out.elf>
+  honeyspeakc.sh judge-elf --m1 M1 --r1 R1 --m2 M2 --r2 R2 --q Q -o <out.elf>
+  honeyspeakc.sh rtl-equiv [--m M --c0 C0 --cr CR --cl CL --seed S]
+  honeyspeakc.sh unify-summary
+  honeyspeakc.sh unify-shake "<entry_expr>" -o <out.hny> [--verify]
   honeyspeakc.sh dispatch "<sanskrit_term>" [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S --kind K]
   honeyspeakc.sh self-host
   honeyspeakc.sh graphify [out_graph.json]
@@ -227,7 +239,7 @@ run_treeshake_awk() {
 
 cmd_version() {
   require_hny
-  printf 'HoneySpeakC %s (मधुवाक्संकलकः — 6 pure HoneySpeak layers, 0 Rust/C/Python)\n' "$HSC_VER"
+  printf 'HoneySpeakC %s (मधुवाक्संकलकः — 10 pure HoneySpeak layers C1-C10, 0 Rust/C/Python)\n' "$HSC_VER"
   "$HNY" version
 }
 
@@ -532,7 +544,9 @@ cmd_netlist() {
 cmd_dispatch() {
   require_hny
   require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
   require_lib "$ROOT/src/hsc_netlist.hny"
+  require_lib "$ROOT/src/hsc_epistemic_abi.hny"
 
   [[ $# -ge 1 ]] || die "usage: honeyspeakc.sh dispatch \"<sanskrit_term>\" [--w W ...]"
   local term="$1"
@@ -563,13 +577,442 @@ cmd_dispatch() {
   local tmpd
   tmpd="$(make_tmpd hsc_disp)"
 
-  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_netlist.hny" > "$tmpd/prog.hny"
-  printf '\nhsc_cli_ir = hsi_ir_make(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)\nask bytes(hsn_dispatch("%s", hsc_cli_ir))\n' \
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_epistemic_abi.hny" > "$tmpd/prog.hny"
+  printf '\nhsc_cli_ir = hsi_ir_make(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)\nask bytes(hse_dispatch_v2("%s", hsc_cli_ir))\n' \
     "$(hny_num "$kind")" "$(hny_num "$w")" "$(hny_num "$h")" "$(hny_num "$m")" "$(hny_num "$ticks")" \
     "$(hny_num "$c0")" "$(hny_num "$cr")" "$(hny_num "$cl")" "$(hny_num "$bias")" "$(hny_num "$seed")" "$term" >> "$tmpd/prog.hny"
 
   "$HNY" run "$tmpd/prog.hny" --bytes
   printf '\n'
+}
+
+cmd_parse() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_parser.hny"
+
+  [[ $# -ge 1 ]] || die "usage: honeyspeakc.sh parse \"<src>\" [--emit ir|classify|jump|spirv|verilog] [-o out]"
+  local src="$1"
+  shift
+
+  if [[ "$src" == *\"* || "$src" == *$'\n'* ]]; then
+    die "parse: source must not contain double quotes or newlines"
+  fi
+
+  local emit="ir" out=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --emit)   emit="$2"; shift 2 ;;
+      -o|--out) out="$2"; shift 2 ;;
+      *) die "parse: unknown option $1" ;;
+    esac
+  done
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_parse)"
+
+  case "$emit" in
+    classify)
+      cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_parser.hny" > "$tmpd/prog.hny"
+      printf '\nhsc_p_src = "%s"\nask [hsp_classify_rule(hsc_p_src), hsp_is_step_clean(hsc_p_src)]\n' "$src" >> "$tmpd/prog.hny"
+      local vals
+      vals="$("$HNY" run "$tmpd/prog.hny" --values)"
+      printf 'PARSE_CLASSIFY: %s\n' "$vals"
+      ;;
+    ir)
+      cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_parser.hny" > "$tmpd/prog.hny"
+      printf '\nhsc_p_src = "%s"\nhsc_p_ir = hsp_parse_ir(hsc_p_src)\nask [hsp_classify_rule(hsc_p_src), hsp_is_step_clean(hsc_p_src), hsi_ir_valid(hsc_p_ir), hsc_p_ir]\n' "$src" >> "$tmpd/prog.hny"
+      local vals
+      vals="$("$HNY" run "$tmpd/prog.hny" --values)"
+      printf 'PARSE_IR: %s\n' "$vals"
+      if [[ "$vals" =~ ^\[[0-9]+,[[:space:]]*0, ]] || [[ "$vals" =~ ^\[[0-9]+,[[:space:]]*1,[[:space:]]*0, ]]; then
+        exit 1
+      fi
+      ;;
+    jump)
+      require_lib "$ROOT/src/hsc_jump_lower.hny"
+      cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_jump_lower.hny" "$ROOT/src/hsc_parser.hny" > "$tmpd/prog.hny"
+      printf '\nhsc_p_ir = hsp_parse_ir("%s")\nask bytes(hsj_emit_hny(hsc_p_ir))\n' "$src" >> "$tmpd/prog.hny"
+      if [[ -n "$out" ]]; then
+        mkdir -p "$(dirname "$out")"
+        "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      else
+        "$HNY" run "$tmpd/prog.hny" --bytes
+      fi
+      ;;
+    spirv)
+      require_lib "$ROOT/src/hsc_spirv.hny"
+      cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_parser.hny" > "$tmpd/prog.hny"
+      printf '\nhsc_p_ir = hsp_parse_ir("%s")\nhsc_p_bin = hsv_emit_spv(hsc_p_ir)\nask bytes(hsc_p_bin at [0], hsc_p_bin at [1])\n' "$src" >> "$tmpd/prog.hny"
+      if [[ -n "$out" ]]; then
+        mkdir -p "$(dirname "$out")"
+        "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      else
+        "$HNY" run "$tmpd/prog.hny" --bytes
+      fi
+      ;;
+    verilog)
+      require_lib "$ROOT/src/hsc_netlist.hny"
+      cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_parser.hny" > "$tmpd/prog.hny"
+      printf '\nhsc_p_ir = hsp_parse_ir("%s")\nask bytes(hsn_emit_verilog(hsc_p_ir))\n' "$src" >> "$tmpd/prog.hny"
+      if [[ -n "$out" ]]; then
+        mkdir -p "$(dirname "$out")"
+        "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      else
+        "$HNY" run "$tmpd/prog.hny" --bytes
+      fi
+      ;;
+    *) die "parse: --emit must be ir|classify|jump|spirv|verilog" ;;
+  esac
+}
+
+cmd_crt() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_spirv.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_crt_clocks.hny"
+
+  local target="hny" p1=65537 p2=786433 p3=998244353 a=3 b=5 seed=7 ticks=1000000000000 w=64 c0=3 cr=5 bias=7 out=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --target) target="$2"; shift 2 ;;
+      --p1)     p1="$2"; shift 2 ;;
+      --p2)     p2="$2"; shift 2 ;;
+      --p3)     p3="$2"; shift 2 ;;
+      --a)      a="$2"; shift 2 ;;
+      --b)      b="$2"; shift 2 ;;
+      --seed)   seed="$2"; shift 2 ;;
+      --ticks)  ticks="$2"; shift 2 ;;
+      --w)      w="$2"; shift 2 ;;
+      --c0)     c0="$2"; shift 2 ;;
+      --cr)     cr="$2"; shift 2 ;;
+      --bias)   bias="$2"; shift 2 ;;
+      -o|--out) out="$2"; shift 2 ;;
+      *) die "crt: unknown option $1" ;;
+    esac
+  done
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_crt)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_crt_clocks.hny" > "$tmpd/prog.hny"
+
+  case "$target" in
+    hny)
+      printf '\nask bytes(hsc_emit_crt_hny(%s, %s, %s, %s))\n' \
+        "$(hny_num "$a")" "$(hny_num "$b")" "$(hny_num "$seed")" "$(hny_num "$ticks")" >> "$tmpd/prog.hny"
+      if [[ -n "$out" ]]; then mkdir -p "$(dirname "$out")"; "$HNY" run "$tmpd/prog.hny" --bytes > "$out"; else "$HNY" run "$tmpd/prog.hny" --bytes; fi
+      ;;
+    x86)
+      [[ -n "$out" ]] || die "crt --target x86 requires -o <out.elf>"
+      printf '\nhsc_c_bin = hsc_emit_crt_x86_elf(%s, %s, %s, %s, %s, %s)\nask bytes(hsc_c_bin at [0], hsc_c_bin at [1])\n' \
+        "$(hny_num "$p1")" "$(hny_num "$p2")" "$(hny_num "$p3")" "$(hny_num "$a")" "$(hny_num "$seed")" "$(hny_num "$ticks")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      chmod +x "$out"
+      ;;
+    spv)
+      [[ -n "$out" ]] || die "crt --target spv requires -o <out.spv>"
+      printf '\nhsc_c_bin = hsc_emit_crt_spv(%s, %s, %s, %s, %s, %s)\nask bytes(hsc_c_bin at [0], hsc_c_bin at [1])\n' \
+        "$(hny_num "$p1")" "$(hny_num "$p2")" "$(hny_num "$w")" "$(hny_num "$c0")" "$(hny_num "$cr")" "$(hny_num "$bias")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      ;;
+    *) die "crt: --target must be hny|x86|spv" ;;
+  esac
+}
+
+cmd_hex() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_spirv.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_geometry.hny"
+
+  local target="hny" w=8 h=8 m=997 ticks=1000000 c0=3 cn=2 seed=7 out=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --target) target="$2"; shift 2 ;;
+      --w)      w="$2"; shift 2 ;;
+      --h)      h="$2"; shift 2 ;;
+      --m)      m="$2"; shift 2 ;;
+      --ticks)  ticks="$2"; shift 2 ;;
+      --c0)     c0="$2"; shift 2 ;;
+      --cn)     cn="$2"; shift 2 ;;
+      --seed)   seed="$2"; shift 2 ;;
+      -o|--out) out="$2"; shift 2 ;;
+      *) die "hex: unknown option $1" ;;
+    esac
+  done
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_hex)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_geometry.hny" > "$tmpd/prog.hny"
+
+  case "$target" in
+    hny)
+      printf '\nask bytes(hsg_emit_hex_hny(%s, %s, %s, %s, %s, %s, %s))\n' \
+        "$(hny_num "$w")" "$(hny_num "$h")" "$(hny_num "$m")" "$(hny_num "$ticks")" "$(hny_num "$c0")" "$(hny_num "$cn")" "$(hny_num "$seed")" >> "$tmpd/prog.hny"
+      if [[ -n "$out" ]]; then mkdir -p "$(dirname "$out")"; "$HNY" run "$tmpd/prog.hny" --bytes > "$out"; else "$HNY" run "$tmpd/prog.hny" --bytes; fi
+      ;;
+    spv)
+      [[ -n "$out" ]] || die "hex --target spv requires -o <out.spv>"
+      printf '\nhsc_g_bin = hsg_emit_hex_spv(%s, %s, %s, %s, %s)\nask bytes(hsc_g_bin at [0], hsc_g_bin at [1])\n' \
+        "$(hny_num "$w")" "$(hny_num "$h")" "$(hny_num "$m")" "$(hny_num "$c0")" "$(hny_num "$cn")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      ;;
+    verilog)
+      printf '\nask bytes(hsg_emit_hex_verilog(%s, %s, %s, %s, %s))\n' \
+        "$(hny_num "$w")" "$(hny_num "$h")" "$(hny_num "$m")" "$(hny_num "$c0")" "$(hny_num "$cn")" >> "$tmpd/prog.hny"
+      if [[ -n "$out" ]]; then mkdir -p "$(dirname "$out")"; "$HNY" run "$tmpd/prog.hny" --bytes > "$out"; else "$HNY" run "$tmpd/prog.hny" --bytes; fi
+      ;;
+    *) die "hex: --target must be hny|spv|verilog" ;;
+  esac
+}
+
+cmd_pca31() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_spirv.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_geometry.hny"
+
+  local sq=4 hex=6 ten=10 out=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --sq)     sq="$2"; shift 2 ;;
+      --hex)    hex="$2"; shift 2 ;;
+      --ten)    ten="$2"; shift 2 ;;
+      -o|--out) out="$2"; shift 2 ;;
+      *) die "pca31: unknown option $1" ;;
+    esac
+  done
+  [[ -n "$out" ]] || die "pca31: -o <out.elf> is required"
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_pca31)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_geometry.hny" > "$tmpd/prog.hny"
+  printf '\nhsc_g_bin = hsg_emit_pca31_avx2_elf(%s, %s, %s)\nask bytes(hsc_g_bin at [0], hsc_g_bin at [1])\n' \
+    "$(hny_num "$sq")" "$(hny_num "$hex")" "$(hny_num "$ten")" >> "$tmpd/prog.hny"
+  mkdir -p "$(dirname "$out")"
+  "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+  chmod +x "$out"
+}
+
+cmd_steel_bar() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_spirv.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_geometry.hny"
+
+  local n=100 out=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --n)      n="$2"; shift 2 ;;
+      -o|--out) out="$2"; shift 2 ;;
+      *) die "steel-bar: unknown option $1" ;;
+    esac
+  done
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_gsb)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_geometry.hny" > "$tmpd/prog.hny"
+  printf '\nask bytes(hsg_emit_gsb_hny(%s))\n' "$(hny_num "$n")" >> "$tmpd/prog.hny"
+  if [[ -n "$out" ]]; then mkdir -p "$(dirname "$out")"; "$HNY" run "$tmpd/prog.hny" --bytes > "$out"; else "$HNY" run "$tmpd/prog.hny" --bytes; fi
+}
+
+cmd_wheel() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_spirv.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_geometry.hny"
+
+  local k=7 out=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --k)      k="$2"; shift 2 ;;
+      -o|--out) out="$2"; shift 2 ;;
+      *) die "wheel: unknown option $1" ;;
+    esac
+  done
+  [[ -n "$out" ]] || die "wheel: -o <out.elf> is required"
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_whl)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_geometry.hny" > "$tmpd/prog.hny"
+  printf '\nhsc_g_bin = hsg_emit_wheel_avx2_elf(%s)\nask bytes(hsc_g_bin at [0], hsc_g_bin at [1])\n' "$(hny_num "$k")" >> "$tmpd/prog.hny"
+  mkdir -p "$(dirname "$out")"
+  "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+  chmod +x "$out"
+}
+
+cmd_judge_elf() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_netlist.hny"
+  require_lib "$ROOT/src/hsc_epistemic_abi.hny"
+
+  local m1=4 r1=1 m2=6 r2=3 q=12 out=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --m1)     m1="$2"; shift 2 ;;
+      --r1)     r1="$2"; shift 2 ;;
+      --m2)     m2="$2"; shift 2 ;;
+      --r2)     r2="$2"; shift 2 ;;
+      --q)      q="$2"; shift 2 ;;
+      -o|--out) out="$2"; shift 2 ;;
+      *) die "judge-elf: unknown option $1" ;;
+    esac
+  done
+  [[ -n "$out" ]] || die "judge-elf: -o <out.elf> is required"
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_jdg)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_epistemic_abi.hny" > "$tmpd/prog.hny"
+  printf '\nhsc_e_bin = hse_emit_judge_x86_elf(%s, %s, %s, %s, %s)\nask bytes(hsc_e_bin at [0], hsc_e_bin at [1])\n' \
+    "$(hny_num "$m1")" "$(hny_num "$r1")" "$(hny_num "$m2")" "$(hny_num "$r2")" "$(hny_num "$q")" >> "$tmpd/prog.hny"
+  mkdir -p "$(dirname "$out")"
+  "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+  chmod +x "$out"
+}
+
+cmd_rtl_equiv() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_netlist.hny"
+  require_lib "$ROOT/src/hsc_epistemic_abi.hny"
+
+  local m=997 c0=3 cr=5 cl=2 seed=11
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --m)    m="$2"; shift 2 ;;
+      --c0)   c0="$2"; shift 2 ;;
+      --cr)   cr="$2"; shift 2 ;;
+      --cl)   cl="$2"; shift 2 ;;
+      --seed) seed="$2"; shift 2 ;;
+      *) die "rtl-equiv: unknown option $1" ;;
+    esac
+  done
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_rtle)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_epistemic_abi.hny" > "$tmpd/prog.hny"
+  printf '\nask hse_prove_rtl_equiv_8(%s, %s, %s, %s, %s)\n' \
+    "$(hny_num "$m")" "$(hny_num "$c0")" "$(hny_num "$cr")" "$(hny_num "$cl")" "$(hny_num "$seed")" >> "$tmpd/prog.hny"
+  local eq
+  eq="$("$HNY" run "$tmpd/prog.hny" --values | tr -d '[:space:]')"
+  printf 'RTL_EQUIV: equiv=%s m=%s c0=%s cr=%s cl=%s seed=%s\n' "$eq" "$m" "$c0" "$cr" "$cl" "$seed"
+  [[ "$eq" == "1" ]] || exit 1
+}
+
+cmd_unify_summary() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_netlist.hny"
+  require_lib "$ROOT/src/hsc_epistemic_abi.hny"
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_usum)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_epistemic_abi.hny" > "$tmpd/prog.hny"
+  printf '\nask bytes(hse_unify_summary)\n' >> "$tmpd/prog.hny"
+  "$HNY" run "$tmpd/prog.hny" --bytes
+}
+
+cmd_unify_shake() {
+  require_hny
+  local entry_expr="" out_file="" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_file="${2:?missing path after $1}"; shift 2 ;;
+      --verify) verify=1; shift ;;
+      -*) die "unify-shake: unknown option $1" ;;
+      *)
+        if [[ -z "$entry_expr" ]]; then entry_expr="$1"; else die "unify-shake: unexpected arg $1"; fi
+        shift
+        ;;
+    esac
+  done
+  [[ -n "$entry_expr" && -n "$out_file" ]] || die "usage: honeyspeakc.sh unify-shake \"<entry_expr>\" -o <out.hny> [--verify]"
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_ushake)"
+  local bundle="$tmpd/unified126.hny"
+  : > "$bundle"
+  local l_base=0 l_hsc=0 ln
+
+  # Load complete closed Layer-1+3 stack (116 unified HoneySpeak+HoneyMind+HoneySwarm libs via lib_manifest.sh)
+  if [[ -f "$HSW_ROOT/state/compiled/swarm116.hny" ]]; then
+    cat "$HSW_ROOT/state/compiled/swarm116.hny" >> "$bundle"
+    printf '\n' >> "$bundle"
+    l_base=116
+  elif [[ -f "$HS_ROOT/libs.list" ]]; then
+    while IFS= read -r ln; do
+      ln="${ln%$'\r'}"
+      [[ -z "$ln" || "$ln" == \#* ]] && continue
+      if [[ -f "$HS_ROOT/$ln" ]]; then
+        cat "$HS_ROOT/$ln" >> "$bundle"; printf '\n' >> "$bundle"; l_base=$((l_base + 1))
+      fi
+    done < "$HS_ROOT/libs.list"
+  fi
+  # Load Layer 2: all 10 HoneySpeakC v0.2.0 compiler layers (C1..C10)
+  while IFS= read -r ln; do
+    ln="${ln%$'\r'}"
+    [[ -z "$ln" || "$ln" == \#* ]] && continue
+    if [[ -f "$ROOT/$ln" ]]; then
+      cat "$ROOT/$ln" >> "$bundle"; printf '\n' >> "$bundle"; l_hsc=$((l_hsc + 1))
+    fi
+  done < "$ROOT/libs.list"
+
+  local stats_file="$tmpd/stats.txt"
+  mkdir -p "$(dirname "$out_file")"
+  run_treeshake_awk "$bundle" "$entry_expr" "$out_file" "$stats_file"
+
+  local in_defs out_defs in_bytes out_bytes saved_pct
+  read -r in_defs out_defs < "$stats_file"
+  in_bytes="$(wc -c < "$bundle" | tr -d '[:space:]')"
+  out_bytes="$(wc -c < "$out_file" | tr -d '[:space:]')"
+  saved_pct="$(LC_ALL=C awk -v a="$in_bytes" -v b="$out_bytes" 'BEGIN{ if (a < 1) printf "0.00"; else printf "%.2f", (1.0 - (b / a)) * 100.0 }')"
+
+  printf 'UNIFY_SHAKE_OK: ecosystem_libs=%s+%s=%s in_bytes=%s out_bytes=%s in_defs=%s out_defs=%s saved_pct=%s%%\n' \
+    "$l_base" "$l_hsc" "$((l_base + l_hsc))" "$in_bytes" "$out_bytes" "$in_defs" "$out_defs" "$saved_pct"
+
+  if (( verify == 1 )); then
+    local full_run="$tmpd/full_run.hny"
+    LC_ALL=C awk '!/^[ \t]*ask[ \t]+/' "$bundle" > "$full_run"
+    printf '\nask %s\n' "$entry_expr" >> "$full_run"
+
+    local t0 t1 t2 t3 full_ms shaken_ms speedup
+    t0="$(date +%s%3N)"
+    "$HNY" run "$full_run" --values > "$tmpd/full.out" 2>"$tmpd/full.err" || \
+      { cat "$tmpd/full.err" >&2; die "unified 3-layer full evaluation failed"; }
+    t1="$(date +%s%3N)"
+    full_ms=$((t1 - t0))
+
+    t2="$(date +%s%3N)"
+    "$HNY" run "$out_file" --values > "$tmpd/shaken.out" 2>"$tmpd/shaken.err" || \
+      { cat "$tmpd/shaken.err" >&2; die "unified 3-layer shaken evaluation failed"; }
+    t3="$(date +%s%3N)"
+    shaken_ms=$((t3 - t2))
+
+    if grep -qiE 'a wall|a choice|refused|error' "$tmpd/full.out" "$tmpd/full.err" "$tmpd/shaken.out" "$tmpd/shaken.err"; then
+      cat "$tmpd/full.out" "$tmpd/full.err" "$tmpd/shaken.out" "$tmpd/shaken.err" >&2
+      die "UNIFY_SHAKE_VERIFY_FAIL: wall or choice detected"
+    fi
+    if ! cmp -s "$tmpd/full.out" "$tmpd/shaken.out"; then
+      echo "UNIFY_SHAKE_VERIFY_FAIL: outputs differ!" >&2
+      diff -u "$tmpd/full.out" "$tmpd/shaken.out" >&2 || true
+      exit 1
+    fi
+    speedup="$(LC_ALL=C awk -v a="$full_ms" -v b="$shaken_ms" 'BEGIN{ if (b < 1) b = 1; printf "%.2f", a / b }')"
+    printf 'UNIFY_SHAKE_VERIFY_OK: bit_exact=1 full_ms=%s shaken_ms=%s speedup=%sx\n' \
+      "$full_ms" "$shaken_ms" "$speedup"
+  fi
 }
 
 cmd_self_host() {
@@ -653,12 +1096,22 @@ main() {
   case "$cmd" in
     version|--version|-V) cmd_version "$@" ;;
     treeshake)            cmd_treeshake "$@" ;;
+    parse)                cmd_parse "$@" ;;
     jump)                 cmd_jump "$@" ;;
     spirv)                cmd_spirv "$@" ;;
     elf-x86)              cmd_elf_x86 "$@" ;;
     elf-avx2)             cmd_elf_avx2 "$@" ;;
     elf-riscv)            cmd_elf_riscv "$@" ;;
     netlist)              cmd_netlist "$@" ;;
+    crt)                  cmd_crt "$@" ;;
+    hex)                  cmd_hex "$@" ;;
+    pca31)                cmd_pca31 "$@" ;;
+    steel-bar)            cmd_steel_bar "$@" ;;
+    wheel)                cmd_wheel "$@" ;;
+    judge-elf)            cmd_judge_elf "$@" ;;
+    rtl-equiv)            cmd_rtl_equiv "$@" ;;
+    unify-summary)        cmd_unify_summary "$@" ;;
+    unify-shake)          cmd_unify_shake "$@" ;;
     dispatch)             cmd_dispatch "$@" ;;
     self-host)            cmd_self_host "$@" ;;
     graphify)             exec "$ROOT/build_graphify.sh" "$@" ;;

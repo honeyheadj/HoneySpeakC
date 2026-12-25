@@ -8,12 +8,12 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HSC_CLI="$ROOT/honeyspeakc.sh"
 HSC_GATE="$ROOT/hsc_gate.sh"
 
-INSTRUCTIONS="HoneySpeakC (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.). Use hsc_treeshake to eliminate multi-MiB source concatenation (>99% reduction, bit-exact), hsc_jump to lower IR to O(log T) after-T jump-only .hny, hsc_spirv for direct SPIR-V 1.3 GPU binaries, hsc_silicon for native Linux x86-64/AVX2 SIMD & RISC-V RVV ELF-64 binaries, hsc_netlist for 1-cycle Verilog-2001 systolic RTL, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 7/7 Deva==IAST Sanskrit commands, and hsc_self_host for Stage 1 == Stage 2 SHA-256 verification."
+INSTRUCTIONS="HoneySpeakC v0.2.0 (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 10-layer (C1-C10) self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.). Use hsc_treeshake to eliminate multi-MiB source concatenation (>99% reduction, bit-exact), hsc_parse to parse raw HoneySpeak/Sanskrit directly into IR or classify slow stepping, hsc_jump to lower IR to O(log T) after-T jump-only .hny, hsc_spirv for direct SPIR-V 1.3 GPU binaries (1D stencil/gate, 2-clock CRT, 2D hexagonal), hsc_silicon for native Linux x86-64/AVX2/CRT/PCA31/M5-M7 wheel/6-standing Epistemic Judge & RISC-V RVV ELF-64 binaries, hsc_netlist for 1D/2D hex Verilog-2001 systolic RTL + cycle-accurate RTL equivalence proofs, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 12/12 Deva==IAST Sanskrit commands, and hsc_self_host for Stage 1 == Stage 2 SHA-256 verification."
 
 TOOLS_JSON='[
   {
     "name": "hsc_dispatch",
-    "description": "Bilingual Sanskrit compiler dispatch (Deva == IAST: मधुवाक्संकलकः/madhuvāksaṃkalakaḥ, संकलकः/saṃkalakaḥ, वृक्षशोधनम्/vṛkṣaśodhanam, लङ्घनम्/laṅghanam, कणकूटः/kaṇakūṭaḥ, शिलायन्त्रम्/śilāyantram, परिपथजालम्/paripathajālam).",
+    "description": "Bilingual Sanskrit compiler dispatch (12/12 Deva == IAST: मधुवाक्संकलकः, संकलकः, वृक्षशोधनम्, लङ्घनम्, कणकूटः, शिलायन्त्रम्, परिपथजालम्, पदविभागः, घटिकाचक्रम्, षट्कोणम्, प्रमाणपत्रम्, एकीकरणम् and IAST equivalents).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -23,25 +23,40 @@ TOOLS_JSON='[
     }
   },
   {
-    "name": "hsc_treeshake",
-    "description": "Tree-shake any multi-MiB .hny bundle down to the exact minimal reachable dependency closure (>99% stripped) with optional bit-exact hny verification.",
+    "name": "hsc_parse",
+    "description": "C7 Pure-HoneySpeak Source -> IR parser, zero-slow-stepping linearity classifier (flags unlabelled until()), and direct source compiler (emit=ir|classify|jump|spirv|verilog).",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "bundle": { "type": "string", "description": "Absolute path to input .hny bundle." },
+        "src":  { "type": "string", "description": "HoneySpeak source rule or Sanskrit directive string." },
+        "emit": { "type": "string", "enum": ["ir", "classify", "jump", "spirv", "verilog"], "description": "Output mode (default ir)." },
+        "out":  { "type": "string", "description": "Optional output file path for jump/spirv/verilog." }
+      },
+      "required": ["src"]
+    }
+  },
+  {
+    "name": "hsc_treeshake",
+    "description": "Tree-shake any multi-MiB .hny bundle (or set unify=true for the live 3-layer 66-lib HoneySpeak+HoneySpeakC+HoneySwarm stack) down to the exact minimal reachable dependency closure (>99% stripped) with optional bit-exact hny verification.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "bundle": { "type": "string", "description": "Absolute path to input .hny bundle (omitted when unify=true)." },
+        "unify":  { "type": "boolean", "description": "Tree-shake across the unified 3-layer stack (45 HoneySpeak + 10 HoneySpeakC + 11 HoneySwarm)." },
         "expr":   { "type": "string", "description": "Entry HoneySpeak ask expression." },
         "out":    { "type": "string", "description": "Output .hny file path." },
         "verify": { "type": "boolean", "description": "Verify bit-exact output and timing vs full bundle." }
       },
-      "required": ["bundle", "expr", "out"]
+      "required": ["expr", "out"]
     }
   },
   {
     "name": "hsc_jump",
-    "description": "Lower canonical IR (kind 1=stencil, 2=affine, 3=gate, 4=choice-between-jumps) into standalone jump-only O(log T) Honey V1 .hny (Nothing stepped.).",
+    "description": "Lower canonical IR (kind 1=stencil, 2=affine, 3=gate, 4=cbj) or mode=crt|hex|steel-bar into standalone jump-only O(log T) Honey V1 .hny (Nothing stepped.).",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "mode":  { "type": "string", "enum": ["ir", "crt", "hex", "steel-bar"], "description": "Default ir." },
         "kind":  { "type": "integer", "description": "1=stencil, 2=affine, 3=gate, 4=cbj" },
         "w":     { "type": "integer" },
         "h":     { "type": "integer" },
@@ -50,25 +65,31 @@ TOOLS_JSON='[
         "c0":    { "type": "integer" },
         "cr":    { "type": "integer" },
         "cl":    { "type": "integer" },
+        "cn":    { "type": "integer" },
         "bias":  { "type": "integer" },
         "seed":  { "type": "integer" },
+        "n":     { "type": "integer", "description": "Even integer 4..2048 for steel-bar." },
         "out":   { "type": "string", "description": "Optional output .hny file path." }
-      },
-      "required": ["kind"]
+      }
     }
   },
   {
     "name": "hsc_spirv",
-    "description": "Emit a raw SPIR-V 1.3 GPU compute shader binary (.spv) directly from pure HoneySpeak bytes(n, k) with zero C/Rust/GLSL compilers.",
+    "description": "Emit a raw SPIR-V 1.3 GPU compute shader binary (.spv) directly from pure HoneySpeak bytes(n, k): mode=1d (default), crt (2-clock parallel), or hex (2D 6-neighbor LocalSize 8x8x1).",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "mode": { "type": "string", "enum": ["1d", "crt", "hex"] },
         "w":    { "type": "integer" },
+        "h":    { "type": "integer" },
         "m":    { "type": "integer" },
+        "p1":   { "type": "integer" },
+        "p2":   { "type": "integer" },
         "c0":   { "type": "integer" },
         "cr":   { "type": "integer" },
+        "cn":   { "type": "integer" },
         "bias": { "type": "integer" },
-        "kind": { "type": "integer", "description": "1=stencil (default) or 3=zero choice gate" },
+        "kind": { "type": "integer", "description": "1=stencil (default) or 3=zero choice gate (for mode=1d)" },
         "out":  { "type": "string", "description": "Output .spv path." }
       },
       "required": ["out"]
@@ -76,18 +97,30 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_silicon",
-    "description": "Emit a native silicon ELF-64 binary directly from pure HoneySpeak bytes(n, k): x86 (10^12-tick jump), avx2 (256-bit 8-lane SIMD), or riscv (RV64GC+RVV 1.0).",
+    "description": "Emit a native silicon ELF-64 binary directly from pure HoneySpeak bytes(n, k): x86, avx2, riscv, crt-x86 (3-prime 10^12-tick CRT), pca31 (31-plane HE-PCA-04 AVX2), wheel (M5/M6/M7 AVX2), or judge (6-standing Epistemic Judge).",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "target": { "type": "string", "enum": ["x86", "avx2", "riscv"] },
+        "target": { "type": "string", "enum": ["x86", "avx2", "riscv", "crt-x86", "pca31", "wheel", "judge"] },
         "w":      { "type": "integer" },
         "m":      { "type": "integer" },
         "ticks":  { "type": "integer" },
         "c0":     { "type": "integer" },
         "bias":   { "type": "integer" },
         "seed":   { "type": "integer" },
-        "lanes":  { "type": "string", "description": "Comma-separated 8 u32 lanes for avx2 (e.g. 1,2,3,4,5,6,7,8)." },
+        "lanes":  { "type": "string", "description": "Comma-separated 8 u32 lanes for avx2." },
+        "p1":     { "type": "integer" },
+        "p2":     { "type": "integer" },
+        "p3":     { "type": "integer" },
+        "sq":     { "type": "integer" },
+        "hex":    { "type": "integer" },
+        "ten":    { "type": "integer" },
+        "k":      { "type": "integer", "description": "Wheel index 5, 6, or 7." },
+        "m1":     { "type": "integer" },
+        "r1":     { "type": "integer" },
+        "m2":     { "type": "integer" },
+        "r2":     { "type": "integer" },
+        "q":      { "type": "integer" },
         "out":    { "type": "string", "description": "Output .elf path." }
       },
       "required": ["target", "out"]
@@ -95,15 +128,18 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_netlist",
-    "description": "Emit synthesizable Verilog-2001 1-cycle systolic hardware RTL (.v) directly from HoneySpeak holding+along IR (HE-MOV-06 local wires).",
+    "description": "Emit synthesizable Verilog-2001 1-cycle systolic hardware RTL (.v) for 1D holding (mode=1d) or 2D hexagonal mesh (mode=hex), or run cycle-accurate Verilog RTL equivalence proof (mode=rtl-equiv).",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "mode":    { "type": "string", "enum": ["1d", "hex", "rtl-equiv"] },
         "w":       { "type": "integer" },
+        "h":       { "type": "integer" },
         "m":       { "type": "integer" },
         "c0":      { "type": "integer" },
         "cr":      { "type": "integer" },
         "cl":      { "type": "integer" },
+        "cn":      { "type": "integer" },
         "bias":    { "type": "integer" },
         "seed":    { "type": "integer" },
         "out":     { "type": "string", "description": "Optional output .v file path." },
@@ -118,7 +154,7 @@ TOOLS_JSON='[
       "type": "object",
       "properties": {
         "file":        { "type": "string", "description": "Absolute path to .hny file." },
-        "libs":        { "type": "integer", "description": "Number of HoneySpeakC layers (0..6, default 6)." },
+        "libs":        { "type": "integer", "description": "Number of HoneySpeakC layers (0..10, default 10)." },
         "standalone":  { "type": "boolean" },
         "pure_lib":    { "type": "boolean" },
         "orders":      { "type": "integer", "description": "Shuffled order count (default 12)." },
@@ -129,7 +165,7 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_self_host",
-    "description": "Run Stage 0 -> Stage 1 == Stage 2 SHA-256 self-hosting fixed-point verification on HoneySpeakC itself.",
+    "description": "Run Stage 0 -> Stage 1 == Stage 2 SHA-256 self-hosting fixed-point verification on all 10 layers of HoneySpeakC.",
     "inputSchema": {
       "type": "object",
       "properties": {}
@@ -175,23 +211,51 @@ run_tool() {
       out="$("$HSC_CLI" dispatch "$term" 2>&1)" || rc=$?
       reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
       ;;
+    hsc_parse)
+      local src emit outp
+      src="$(jq -r '.src // empty' <<< "$args_json")"
+      emit="$(jq -r '.emit // "ir"' <<< "$args_json")"
+      outp="$(jq -r '.out // empty' <<< "$args_json")"
+      [[ -n "$src" ]] || { reply_tool "$id_json" true "hsc_parse requires non-empty src"; return; }
+      local cmd=("$HSC_CLI" parse "$src" --emit "$emit")
+      if [[ -n "$outp" ]]; then
+        is_safe_path "$outp" || { reply_tool "$id_json" true "invalid out path"; return; }
+        cmd+=(-o "$outp")
+      fi
+      out="$("${cmd[@]}" 2>&1)" || rc=$?
+      if (( rc == 0 )) && [[ -n "$outp" && -f "$outp" ]]; then
+        local sz sha
+        sz="$(stat -c '%s' "$outp" 2>/dev/null || echo 0)"
+        sha="$(sha256sum "$outp" | awk '{print $1}')"
+        out="${out}${out:+$'\n'}PARSE_EMITTED: emit=$emit path=$outp bytes=$sz sha256=$sha"
+      fi
+      reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
+      ;;
     hsc_treeshake)
-      local bundle expr outp ver
+      local bundle unify expr outp ver
       bundle="$(jq -r '.bundle // empty' <<< "$args_json")"
+      unify="$(jq -r '.unify // false' <<< "$args_json")"
       expr="$(jq -r '.expr // empty' <<< "$args_json")"
       outp="$(jq -r '.out // empty' <<< "$args_json")"
       ver="$(jq -r '.verify // false' <<< "$args_json")"
-      if ! is_safe_path "$bundle" || ! is_safe_path "$outp" || [[ -z "$expr" ]]; then
-        reply_tool "$id_json" true "hsc_treeshake requires valid bundle, expr, and out"
+      if ! is_safe_path "$outp" || [[ -z "$expr" ]]; then
+        reply_tool "$id_json" true "hsc_treeshake requires valid expr and out"
         return
       fi
-      local cmd=("$HSC_CLI" treeshake "$bundle" "$expr" -o "$outp")
+      local cmd
+      if [[ "$unify" == "true" ]]; then
+        cmd=("$HSC_CLI" unify-shake "$expr" -o "$outp")
+      else
+        is_safe_path "$bundle" || { reply_tool "$id_json" true "hsc_treeshake requires valid bundle (or unify=true)"; return; }
+        cmd=("$HSC_CLI" treeshake "$bundle" "$expr" -o "$outp")
+      fi
       [[ "$ver" == "true" ]] && cmd+=(--verify)
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
       ;;
     hsc_jump)
-      local kind w h m ticks c0 cr cl bias seed outp
+      local mode kind w h m ticks c0 cr cl cn bias seed n outp
+      mode="$(jq -r '.mode // "ir"' <<< "$args_json")"
       kind="$(jq -r '.kind // 1' <<< "$args_json")"
       w="$(jq -r '.w // empty' <<< "$args_json")"
       h="$(jq -r '.h // empty' <<< "$args_json")"
@@ -200,19 +264,47 @@ run_tool() {
       c0="$(jq -r '.c0 // empty' <<< "$args_json")"
       cr="$(jq -r '.cr // empty' <<< "$args_json")"
       cl="$(jq -r '.cl // empty' <<< "$args_json")"
+      cn="$(jq -r '.cn // empty' <<< "$args_json")"
       bias="$(jq -r '.bias // empty' <<< "$args_json")"
       seed="$(jq -r '.seed // empty' <<< "$args_json")"
+      n="$(jq -r '.n // empty' <<< "$args_json")"
       outp="$(jq -r '.out // empty' <<< "$args_json")"
-      local cmd=("$HSC_CLI" jump --kind "$kind")
-      [[ -n "$w" ]]     && cmd+=(--w "$w")
-      [[ -n "$h" ]]     && cmd+=(--h "$h")
-      [[ -n "$m" ]]     && cmd+=(--m "$m")
-      [[ -n "$ticks" ]] && cmd+=(--ticks "$ticks")
-      [[ -n "$c0" ]]    && cmd+=(--c0 "$c0")
-      [[ -n "$cr" ]]    && cmd+=(--cr "$cr")
-      [[ -n "$cl" ]]    && cmd+=(--cl "$cl")
-      [[ -n "$bias" ]]  && cmd+=(--bias "$bias")
-      [[ -n "$seed" ]]  && cmd+=(--seed "$seed")
+      local cmd=()
+      case "$mode" in
+        ir)
+          cmd=("$HSC_CLI" jump --kind "$kind")
+          [[ -n "$w" ]]     && cmd+=(--w "$w")
+          [[ -n "$h" ]]     && cmd+=(--h "$h")
+          [[ -n "$m" ]]     && cmd+=(--m "$m")
+          [[ -n "$ticks" ]] && cmd+=(--ticks "$ticks")
+          [[ -n "$c0" ]]    && cmd+=(--c0 "$c0")
+          [[ -n "$cr" ]]    && cmd+=(--cr "$cr")
+          [[ -n "$cl" ]]    && cmd+=(--cl "$cl")
+          [[ -n "$bias" ]]  && cmd+=(--bias "$bias")
+          [[ -n "$seed" ]]  && cmd+=(--seed "$seed")
+          ;;
+        crt)
+          cmd=("$HSC_CLI" crt --target hny)
+          [[ -n "$c0" ]]    && cmd+=(--a "$c0")
+          [[ -n "$bias" ]]  && cmd+=(--b "$bias")
+          [[ -n "$seed" ]]  && cmd+=(--seed "$seed")
+          [[ -n "$ticks" ]] && cmd+=(--ticks "$ticks")
+          ;;
+        hex)
+          cmd=("$HSC_CLI" hex --target hny)
+          [[ -n "$w" ]]     && cmd+=(--w "$w")
+          [[ -n "$h" ]]     && cmd+=(--h "$h")
+          [[ -n "$m" ]]     && cmd+=(--m "$m")
+          [[ -n "$ticks" ]] && cmd+=(--ticks "$ticks")
+          [[ -n "$c0" ]]    && cmd+=(--c0 "$c0")
+          [[ -n "$cn" ]]    && cmd+=(--cn "$cn")
+          [[ -n "$seed" ]]  && cmd+=(--seed "$seed")
+          ;;
+        steel-bar)
+          cmd=("$HSC_CLI" steel-bar --n "${n:-100}")
+          ;;
+        *) reply_tool "$id_json" true "hsc_jump mode must be ir|crt|hex|steel-bar"; return ;;
+      esac
       if [[ -n "$outp" ]]; then
         is_safe_path "$outp" || { reply_tool "$id_json" true "invalid out path"; return; }
         cmd+=(-o "$outp")
@@ -221,34 +313,62 @@ run_tool() {
       reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
       ;;
     hsc_spirv)
-      local w m c0 cr bias kind outp
+      local mode w h m p1 p2 c0 cr cn bias kind outp
+      mode="$(jq -r '.mode // "1d"' <<< "$args_json")"
       w="$(jq -r '.w // empty' <<< "$args_json")"
+      h="$(jq -r '.h // empty' <<< "$args_json")"
       m="$(jq -r '.m // empty' <<< "$args_json")"
+      p1="$(jq -r '.p1 // empty' <<< "$args_json")"
+      p2="$(jq -r '.p2 // empty' <<< "$args_json")"
       c0="$(jq -r '.c0 // empty' <<< "$args_json")"
       cr="$(jq -r '.cr // empty' <<< "$args_json")"
+      cn="$(jq -r '.cn // empty' <<< "$args_json")"
       bias="$(jq -r '.bias // empty' <<< "$args_json")"
       kind="$(jq -r '.kind // empty' <<< "$args_json")"
       outp="$(jq -r '.out // empty' <<< "$args_json")"
       is_safe_path "$outp" || { reply_tool "$id_json" true "hsc_spirv requires valid out path"; return; }
-      local cmd=("$HSC_CLI" spirv -o "$outp")
-      [[ -n "$w" ]]    && cmd+=(--w "$w")
-      [[ -n "$m" ]]    && cmd+=(--m "$m")
-      [[ -n "$c0" ]]   && cmd+=(--c0 "$c0")
-      [[ -n "$cr" ]]   && cmd+=(--cr "$cr")
-      [[ -n "$bias" ]] && cmd+=(--bias "$bias")
-      [[ -n "$kind" ]] && cmd+=(--kind "$kind")
+      local cmd=()
+      case "$mode" in
+        1d)
+          cmd=("$HSC_CLI" spirv -o "$outp")
+          [[ -n "$w" ]]    && cmd+=(--w "$w")
+          [[ -n "$m" ]]    && cmd+=(--m "$m")
+          [[ -n "$c0" ]]   && cmd+=(--c0 "$c0")
+          [[ -n "$cr" ]]   && cmd+=(--cr "$cr")
+          [[ -n "$bias" ]] && cmd+=(--bias "$bias")
+          [[ -n "$kind" ]] && cmd+=(--kind "$kind")
+          ;;
+        crt)
+          cmd=("$HSC_CLI" crt --target spv -o "$outp")
+          [[ -n "$p1" ]]   && cmd+=(--p1 "$p1")
+          [[ -n "$p2" ]]   && cmd+=(--p2 "$p2")
+          [[ -n "$w" ]]    && cmd+=(--w "$w")
+          [[ -n "$c0" ]]   && cmd+=(--c0 "$c0")
+          [[ -n "$cr" ]]   && cmd+=(--cr "$cr")
+          [[ -n "$bias" ]] && cmd+=(--bias "$bias")
+          ;;
+        hex)
+          cmd=("$HSC_CLI" hex --target spv -o "$outp")
+          [[ -n "$w" ]]  && cmd+=(--w "$w")
+          [[ -n "$h" ]]  && cmd+=(--h "$h")
+          [[ -n "$m" ]]  && cmd+=(--m "$m")
+          [[ -n "$c0" ]] && cmd+=(--c0 "$c0")
+          [[ -n "$cn" ]] && cmd+=(--cn "$cn")
+          ;;
+        *) reply_tool "$id_json" true "hsc_spirv mode must be 1d|crt|hex"; return ;;
+      esac
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       if (( rc == 0 )) && [[ -f "$outp" ]]; then
         local sz sha finfo
         sz="$(stat -c '%s' "$outp" 2>/dev/null || echo 0)"
         sha="$(sha256sum "$outp" | awk '{print $1}')"
         finfo="$(file -b "$outp" 2>/dev/null || echo 'binary')"
-        out="${out}${out:+$'\n'}SPIRV_EMITTED: path=$outp bytes=$sz sha256=$sha file=$finfo"
+        out="${out}${out:+$'\n'}SPIRV_EMITTED: mode=$mode path=$outp bytes=$sz sha256=$sha file=$finfo"
       fi
       reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
       ;;
     hsc_silicon)
-      local tgt w m ticks c0 bias seed lanes outp
+      local tgt w m ticks c0 bias seed lanes p1 p2 p3 sq hex ten k m1 r1 m2 r2 q outp
       tgt="$(jq -r '.target // empty' <<< "$args_json")"
       w="$(jq -r '.w // empty' <<< "$args_json")"
       m="$(jq -r '.m // empty' <<< "$args_json")"
@@ -257,23 +377,72 @@ run_tool() {
       bias="$(jq -r '.bias // empty' <<< "$args_json")"
       seed="$(jq -r '.seed // empty' <<< "$args_json")"
       lanes="$(jq -r '.lanes // empty' <<< "$args_json")"
+      p1="$(jq -r '.p1 // empty' <<< "$args_json")"
+      p2="$(jq -r '.p2 // empty' <<< "$args_json")"
+      p3="$(jq -r '.p3 // empty' <<< "$args_json")"
+      sq="$(jq -r '.sq // empty' <<< "$args_json")"
+      hex="$(jq -r '.hex // empty' <<< "$args_json")"
+      ten="$(jq -r '.ten // empty' <<< "$args_json")"
+      k="$(jq -r '.k // empty' <<< "$args_json")"
+      m1="$(jq -r '.m1 // empty' <<< "$args_json")"
+      r1="$(jq -r '.r1 // empty' <<< "$args_json")"
+      m2="$(jq -r '.m2 // empty' <<< "$args_json")"
+      r2="$(jq -r '.r2 // empty' <<< "$args_json")"
+      q="$(jq -r '.q // empty' <<< "$args_json")"
       outp="$(jq -r '.out // empty' <<< "$args_json")"
       is_safe_path "$outp" || { reply_tool "$id_json" true "hsc_silicon requires valid out path"; return; }
-      local sub=""
+      local cmd=()
       case "$tgt" in
-        x86)   sub="elf-x86" ;;
-        avx2)  sub="elf-avx2" ;;
-        riscv) sub="elf-riscv" ;;
-        *) reply_tool "$id_json" true "hsc_silicon target must be x86|avx2|riscv"; return ;;
+        x86)
+          cmd=("$HSC_CLI" elf-x86 -o "$outp")
+          [[ -n "$m" ]]     && cmd+=(--m "$m")
+          [[ -n "$ticks" ]] && cmd+=(--ticks "$ticks")
+          [[ -n "$c0" ]]    && cmd+=(--c0 "$c0")
+          [[ -n "$bias" ]]  && cmd+=(--bias "$bias")
+          [[ -n "$seed" ]]  && cmd+=(--seed "$seed")
+          ;;
+        avx2)
+          cmd=("$HSC_CLI" elf-avx2 -o "$outp")
+          [[ -n "$c0" ]]    && cmd+=(--c0 "$c0")
+          [[ -n "$bias" ]]  && cmd+=(--bias "$bias")
+          [[ -n "$lanes" ]] && cmd+=(--lanes "$lanes")
+          ;;
+        riscv)
+          cmd=("$HSC_CLI" elf-riscv -o "$outp")
+          [[ -n "$w" ]]    && cmd+=(--w "$w")
+          [[ -n "$m" ]]    && cmd+=(--m "$m")
+          [[ -n "$c0" ]]   && cmd+=(--c0 "$c0")
+          [[ -n "$bias" ]] && cmd+=(--bias "$bias")
+          [[ -n "$seed" ]] && cmd+=(--seed "$seed")
+          ;;
+        crt-x86)
+          cmd=("$HSC_CLI" crt --target x86 -o "$outp")
+          [[ -n "$p1" ]]    && cmd+=(--p1 "$p1")
+          [[ -n "$p2" ]]    && cmd+=(--p2 "$p2")
+          [[ -n "$p3" ]]    && cmd+=(--p3 "$p3")
+          [[ -n "$c0" ]]    && cmd+=(--a "$c0")
+          [[ -n "$seed" ]]  && cmd+=(--seed "$seed")
+          [[ -n "$ticks" ]] && cmd+=(--ticks "$ticks")
+          ;;
+        pca31)
+          cmd=("$HSC_CLI" pca31 -o "$outp")
+          [[ -n "$sq" ]]  && cmd+=(--sq "$sq")
+          [[ -n "$hex" ]] && cmd+=(--hex "$hex")
+          [[ -n "$ten" ]] && cmd+=(--ten "$ten")
+          ;;
+        wheel)
+          cmd=("$HSC_CLI" wheel -o "$outp" --k "${k:-7}")
+          ;;
+        judge)
+          cmd=("$HSC_CLI" judge-elf -o "$outp")
+          [[ -n "$m1" ]] && cmd+=(--m1 "$m1")
+          [[ -n "$r1" ]] && cmd+=(--r1 "$r1")
+          [[ -n "$m2" ]] && cmd+=(--m2 "$m2")
+          [[ -n "$r2" ]] && cmd+=(--r2 "$r2")
+          [[ -n "$q" ]]  && cmd+=(--q "$q")
+          ;;
+        *) reply_tool "$id_json" true "hsc_silicon target must be x86|avx2|riscv|crt-x86|pca31|wheel|judge"; return ;;
       esac
-      local cmd=("$HSC_CLI" "$sub" -o "$outp")
-      [[ -n "$w" ]]     && cmd+=(--w "$w")
-      [[ -n "$m" ]]     && cmd+=(--m "$m")
-      [[ -n "$ticks" ]] && cmd+=(--ticks "$ticks")
-      [[ -n "$c0" ]]    && cmd+=(--c0 "$c0")
-      [[ -n "$bias" ]]  && cmd+=(--bias "$bias")
-      [[ -n "$seed" ]]  && cmd+=(--seed "$seed")
-      [[ -n "$lanes" ]] && cmd+=(--lanes "$lanes")
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       if (( rc == 0 )) && [[ -f "$outp" ]]; then
         local sz sha
@@ -284,29 +453,58 @@ run_tool() {
       reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
       ;;
     hsc_netlist)
-      local w m c0 cr cl bias seed outp summ
+      local mode w h m c0 cr cl cn bias seed outp summ
+      mode="$(jq -r '.mode // "1d"' <<< "$args_json")"
       w="$(jq -r '.w // empty' <<< "$args_json")"
+      h="$(jq -r '.h // empty' <<< "$args_json")"
       m="$(jq -r '.m // empty' <<< "$args_json")"
       c0="$(jq -r '.c0 // empty' <<< "$args_json")"
       cr="$(jq -r '.cr // empty' <<< "$args_json")"
       cl="$(jq -r '.cl // empty' <<< "$args_json")"
+      cn="$(jq -r '.cn // empty' <<< "$args_json")"
       bias="$(jq -r '.bias // empty' <<< "$args_json")"
       seed="$(jq -r '.seed // empty' <<< "$args_json")"
       outp="$(jq -r '.out // empty' <<< "$args_json")"
       summ="$(jq -r '.summary // false' <<< "$args_json")"
-      local cmd=("$HSC_CLI" netlist)
-      [[ -n "$w" ]]    && cmd+=(--w "$w")
-      [[ -n "$m" ]]    && cmd+=(--m "$m")
-      [[ -n "$c0" ]]   && cmd+=(--c0 "$c0")
-      [[ -n "$cr" ]]   && cmd+=(--cr "$cr")
-      [[ -n "$cl" ]]   && cmd+=(--cl "$cl")
-      [[ -n "$bias" ]] && cmd+=(--bias "$bias")
-      [[ -n "$seed" ]] && cmd+=(--seed "$seed")
-      [[ "$summ" == "true" ]] && cmd+=(--summary)
-      if [[ -n "$outp" ]]; then
-        is_safe_path "$outp" || { reply_tool "$id_json" true "invalid out path"; return; }
-        cmd+=(-o "$outp")
-      fi
+      local cmd=()
+      case "$mode" in
+        1d)
+          cmd=("$HSC_CLI" netlist)
+          [[ -n "$w" ]]    && cmd+=(--w "$w")
+          [[ -n "$m" ]]    && cmd+=(--m "$m")
+          [[ -n "$c0" ]]   && cmd+=(--c0 "$c0")
+          [[ -n "$cr" ]]   && cmd+=(--cr "$cr")
+          [[ -n "$cl" ]]   && cmd+=(--cl "$cl")
+          [[ -n "$bias" ]] && cmd+=(--bias "$bias")
+          [[ -n "$seed" ]] && cmd+=(--seed "$seed")
+          [[ "$summ" == "true" ]] && cmd+=(--summary)
+          if [[ -n "$outp" ]]; then
+            is_safe_path "$outp" || { reply_tool "$id_json" true "invalid out path"; return; }
+            cmd+=(-o "$outp")
+          fi
+          ;;
+        hex)
+          cmd=("$HSC_CLI" hex --target verilog)
+          [[ -n "$w" ]]  && cmd+=(--w "$w")
+          [[ -n "$h" ]]  && cmd+=(--h "$h")
+          [[ -n "$m" ]]  && cmd+=(--m "$m")
+          [[ -n "$c0" ]] && cmd+=(--c0 "$c0")
+          [[ -n "$cn" ]] && cmd+=(--cn "$cn")
+          if [[ -n "$outp" ]]; then
+            is_safe_path "$outp" || { reply_tool "$id_json" true "invalid out path"; return; }
+            cmd+=(-o "$outp")
+          fi
+          ;;
+        rtl-equiv)
+          cmd=("$HSC_CLI" rtl-equiv)
+          [[ -n "$m" ]]    && cmd+=(--m "$m")
+          [[ -n "$c0" ]]   && cmd+=(--c0 "$c0")
+          [[ -n "$cr" ]]   && cmd+=(--cr "$cr")
+          [[ -n "$cl" ]]   && cmd+=(--cl "$cl")
+          [[ -n "$seed" ]] && cmd+=(--seed "$seed")
+          ;;
+        *) reply_tool "$id_json" true "hsc_netlist mode must be 1d|hex|rtl-equiv"; return ;;
+      esac
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
       ;;
@@ -353,7 +551,7 @@ while IFS= read -r line; do
     initialize)
       proto="$(jq -r '.params.protocolVersion // "2024-11-05"' <<< "$line")"
       res="$(jq -cn --arg pv "$proto" --arg ins "$INSTRUCTIONS" \
-        '{protocolVersion:$pv, capabilities:{tools:{}}, serverInfo:{name:"honeyspeakc", version:"0.1.0"}, instructions:$ins}')"
+        '{protocolVersion:$pv, capabilities:{tools:{}}, serverInfo:{name:"honeyspeakc", version:"0.2.0"}, instructions:$ins}')"
       reply_ok "$id_json" "$res"
       ;;
     ping)

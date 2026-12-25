@@ -254,8 +254,9 @@ hsv_walk_8(st, spv, nw, bnd) = hsv_walk_4(hsv_walk_4(st, spv, nw, bnd), spv, nw,
 hsv_walk_16(st, spv, nw, bnd) = hsv_walk_8(hsv_walk_8(st, spv, nw, bnd), spv, nw, bnd)
 hsv_walk_32(st, spv, nw, bnd) = hsv_walk_16(hsv_walk_16(st, spv, nw, bnd), spv, nw, bnd)
 hsv_walk_64(st, spv, nw, bnd) = hsv_walk_32(hsv_walk_32(st, spv, nw, bnd), spv, nw, bnd)
+hsv_walk_128(st, spv, nw, bnd) = hsv_walk_64(hsv_walk_64(st, spv, nw, bnd), spv, nw, bnd)
 
-hsv_walk_run(spv) = hsv_walk_64([5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], spv, hsi_len(spv) div 4, hsi_u32le_at(spv, 12))
+hsv_walk_run(spv) = hsv_walk_128([5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], spv, hsi_len(spv) div 4, hsi_u32le_at(spv, 12))
 
 -- Verifier predicates & decoded stream accessors
 hsv_verify_walk_ok(spv, r) = hsv_hdr_ok(spv) * ((r at [1]) == 0) * ((r at [0]) == (hsi_len(spv) div 4)) * (((r at [2]) mod 128) == 127) * ((r at [3]) == HSV_FN_END_WORD)

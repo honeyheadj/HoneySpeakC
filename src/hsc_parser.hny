@@ -1,0 +1,208 @@
+-- HONEYSPEAKC LAYER C7: PURE-HONEYSPEAK SOURCE -> IR PARSER, LINEARITY CLASSIFIER & DEVA==IAST FRONT-END
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_parser.hny
+-- Version: v0.2.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO Python, ZERO JavaScript!)
+-- Parallel stage-2^8 holding lexical analyzer runs `at once (in the slots)` (`Nothing stepped.`).
+-- Bounded source token scans use summed-at-once passes (`Nothing stepped.`) and unrolled fixed-depth digit decoders.
+-- Strict symbol prefix: ALL top-level identifiers use `hsp_` or `HSP_`.
+-- Depends ONLY on Layer C1 (`src/hsc_ir.hny`).
+-- ZERO top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+-- ZERO `at0` walks, ZERO `\` escapes, single-line definitions, positional `L at [i]`.
+
+-- =============================================================================
+-- SECTION 1: VERSION, COMPILER ROAD CODES & IR DEFAULTS
+-- =============================================================================
+HSP_VERSION = "v0.2.0"
+
+-- Automatic Linearity & Slow-Stepping Classifier Road Codes
+HSP_ROAD_PURE_ALGEBRA    = 0
+HSP_ROAD_LINEAR_JUMP     = 1
+HSP_ROAD_HOLDING_CHOICE  = 2
+HSP_ROAD_UNLABELLED_STEP = 3
+HSP_ROAD_TAGGED_STEP     = 4
+
+-- Canonical Invalid IR Sentinel (`hsi_ir_valid(HSP_INVALID_IR) == 0`)
+HSP_INVALID_IR = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+-- Default IR values when optional keys are omitted
+HSP_DEF_W     = 64
+HSP_DEF_H     = 1
+HSP_DEF_M     = 997
+HSP_DEF_TICKS = 1000
+HSP_DEF_C0    = 1
+HSP_DEF_CR    = 0
+HSP_DEF_CL    = 0
+HSP_DEF_BIAS  = 0
+HSP_DEF_SEED  = 1
+
+-- =============================================================================
+-- SECTION 2: PARALLEL STAGE-2^8 HOLDING BYTE-PLANE LEXICAL ANALYZER (`at once`)
+-- =============================================================================
+-- Counts [lines, eqs, parens, spaces, dashes, quotes] over any stage-2^8 byte holding `r = read(file_h, 2, 8)`
+hsp_plane_lex_counts(r) = [hsi_count_byte_plane(r, 10), hsi_count_byte_plane(r, 61), hsi_count_byte_plane(r, 40) + hsi_count_byte_plane(r, 41), hsi_count_byte_plane(r, 32), hsi_count_byte_plane(r, 45), hsi_count_byte_plane(r, 34)]
+
+-- 1-turn local `along(u, 0)` neighbor product: detects `--` Honey comment markers everywhere simultaneously!
+hsp_is_dash_pair(u) = zero(u - 45) * zero(along(u, 0) - 45)
+hsp_comment_pair_count(r) = total(lift(hsp_is_dash_pair(r) after 1, 15))
+hsp_has_comment_pair(r) = 1 - zero(hsp_comment_pair_count(r))
+
+-- =============================================================================
+-- SECTION 3: BOUNDED SOURCE TOKEN & SUBSTRING MATCHERS (SUMMED AT ONCE)
+-- =============================================================================
+hsp_byte_safe(src, n, idx) = [0, src at (idx * (idx >= 0) * (idx < n))] at [(idx >= 0) * (idx < n)]
+hsp_is_dig(b) = (b >= 48) * (b <= 57)
+hsp_is_ident_byte(b) = ((b >= 97) * (b <= 122)) + ((b >= 65) * (b <= 90)) + ((b >= 48) * (b <= 57)) + (b == 95)
+
+hsp_left_ok(src, i) = ((i == 0) + ((i > 0) * (hsp_is_ident_byte(src at (i - (i > 0))) == 0))) > 0
+hsp_right_ok(src, n, j) = ((j == n) + ((j < n) * (hsp_is_ident_byte(src at (j - (j == n))) == 0))) > 0
+hsp_bd_ok(src, pat, mode, i) = ((mode == 0) + ((mode == 1) * hsp_left_ok(src, i)) + ((mode == 2) * hsp_left_ok(src, i) * hsp_right_ok(src, length(src), i + length(pat))) + ((mode == 3) * hsp_right_ok(src, length(src), i + length(pat)))) > 0
+hsp_match_at(src, pat, mode, i) = ((src at [i, i + length(pat)]) == pat) * hsp_bd_ok(src, pat, mode, i)
+hsp_sub_lim(src, pat) = ((length(src) - length(pat)) + 1) * (length(pat) > 0) * (length(src) >= length(pat))
+
+-- choice hsp_cnt_step: bounded source token scan (collapsed by hny to summed at once)
+hsp_cnt_step(src, pat, mode, lim, i, acc) = [src, pat, mode, lim, i + 1, acc + hsp_match_at(src, pat, mode, i)]
+hsp_cnt_done(src, pat, mode, lim, i, acc) = zero(i - lim)
+hsp_cnt_lim(src, pat, mode, lim) = [0, hsp_match_at(src, pat, mode, 0), until(hsp_cnt_step(src, pat, mode, lim * (lim >= 2), 0, 0), hsp_cnt_done) at 5] at [(lim == 1) + (2 * (lim >= 2))]
+
+-- choice hsp_pos_step: bounded source token index scan (collapsed by hny to summed at once)
+hsp_pos_step(src, pat, mode, lim, i, acc) = [src, pat, mode, lim, i + 1, acc + ((i + 1) * hsp_match_at(src, pat, mode, i))]
+hsp_pos_done(src, pat, mode, lim, i, acc) = zero(i - lim)
+hsp_pos_sum(src, pat, mode, lim) = [0, hsp_match_at(src, pat, mode, 0), until(hsp_pos_step(src, pat, mode, lim * (lim >= 2), 0, 0), hsp_pos_done) at 5] at [(lim == 1) + (2 * (lim >= 2))]
+
+-- Unrolled 10-step binary search fallback for duplicate token occurrences (up to 1024 B, 0 ticks when count <= 1)
+hsp_bs_apply(lo, hi, mid, go_left) = [[mid, hi], [lo, mid]] at [go_left]
+hsp_bs_one(src, pat, mode, lo, hi, mid) = [[lo, hi], hsp_bs_apply(lo, hi, mid, hsp_cnt_lim(src, pat, mode, mid * (hi > (lo + 1))) > 0)] at [hi > (lo + 1)]
+hsp_bs_step(src, pat, mode, st) = hsp_bs_one(src, pat, mode, st at [0], st at [1], ((st at [0]) + (st at [1])) div 2)
+hsp_bs_2(src, pat, mode, st) = hsp_bs_step(src, pat, mode, hsp_bs_step(src, pat, mode, st))
+hsp_bs_4(src, pat, mode, st) = hsp_bs_2(src, pat, mode, hsp_bs_2(src, pat, mode, st))
+hsp_bs_8(src, pat, mode, st) = hsp_bs_4(src, pat, mode, hsp_bs_4(src, pat, mode, st))
+hsp_bs_10(src, pat, mode, st) = hsp_bs_2(src, pat, mode, hsp_bs_8(src, pat, mode, st))
+
+hsp_find_by_cnt(src, pat, mode, lim, cnt) = [HSI_M1, hsp_pos_sum(src, pat, mode, lim * (cnt == 1)) - 1, hsp_bs_10(src, pat, mode, [0, lim * (cnt >= 2)]) at [0]] at [(cnt == 1) + (2 * (cnt >= 2))]
+hsp_find_mode_l(src, pat, mode, lim) = hsp_find_by_cnt(src, pat, mode, lim, hsp_cnt_lim(src, pat, mode, lim))
+hsp_find_mode(src, pat, mode) = hsp_find_mode_l(src, pat, mode, hsp_sub_lim(src, pat))
+
+-- Public substring / word containment helpers (0 walked ticks)
+hsp_contains(src, pat)      = hsp_cnt_lim(src, pat, 0, hsp_sub_lim(src, pat)) > 0
+hsp_contains_l(src, pat)    = hsp_cnt_lim(src, pat, 1, hsp_sub_lim(src, pat)) > 0
+hsp_contains_word(src, pat) = hsp_cnt_lim(src, pat, 2, hsp_sub_lim(src, pat)) > 0
+hsp_find(src, pat)          = hsp_find_mode(src, pat, 0)
+
+-- =============================================================================
+-- SECTION 4: UNROLLED EXACT INTEGER SCANNERS & `hsp_get_kv_int` (ZERO `until`)
+-- =============================================================================
+-- Forward space skipper (up to 4 spaces, used after `"after "`)
+hsp_skip1_sp(src, n, p) = p + ((p < n) * (hsp_byte_safe(src, n, p) == 32))
+hsp_skip4_sp(src, n, p) = hsp_skip1_sp(src, n, hsp_skip1_sp(src, n, hsp_skip1_sp(src, n, hsp_skip1_sp(src, n, p))))
+
+-- Unrolled 18-digit forward decimal scanner (handles ticks up to 10^18 - 1, ZERO `until`)
+hsp_fd_mk(p, acc, done, ok, b, tk) = [p + tk, [acc, (acc * 10) + (b - 48)] at [tk], 1 - tk, [ok, 1] at [tk]]
+hsp_fd_apply(p, acc, done, ok, b, inb) = hsp_fd_mk(p, acc, done, ok, b, (1 - done) * inb * hsp_is_dig(b))
+hsp_fd_step(src, n, st) = hsp_fd_apply(st at [0], st at [1], st at [2], st at [3], hsp_byte_safe(src, n, st at [0]), (st at [0]) < n)
+hsp_fd_2(src, n, st)  = hsp_fd_step(src, n, hsp_fd_step(src, n, st))
+hsp_fd_4(src, n, st)  = hsp_fd_2(src, n, hsp_fd_2(src, n, st))
+hsp_fd_8(src, n, st)  = hsp_fd_4(src, n, hsp_fd_4(src, n, st))
+hsp_fd_16(src, n, st) = hsp_fd_8(src, n, hsp_fd_8(src, n, st))
+hsp_fd_18(src, n, st) = hsp_fd_2(src, n, hsp_fd_16(src, n, st))
+
+hsp_fd_finish(src, n, is_neg, res) = hsp_fd_pack(res at [1], res at [3], is_neg, ((res at [0]) == n) + (1 - hsp_is_ident_byte(hsp_byte_safe(src, n, res at [0]))) > 0)
+hsp_fd_pack(val, ok, is_neg, term_ok) = hsp_fd_ret([val, 0 - val] at [is_neg], ok * term_ok * (1 - (is_neg * (val == 0))))
+hsp_fd_ret(sval, good) = [[HSI_M1, 0], [sval, 1]] at [good]
+hsp_read_int_p(src, n, p0) = hsp_fd_finish(src, n, (p0 < n) * (hsp_byte_safe(src, n, p0) == 45), hsp_fd_18(src, n, [p0 + ((p0 < n) * (hsp_byte_safe(src, n, p0) == 45)), 0, 0, 0]))
+hsp_read_int_at(src, start, allow_sp) = hsp_read_int_p(src, length(src), [start, hsp_skip4_sp(src, length(src), start)] at [allow_sp])
+
+-- Extract integer after `"key="` (or after `"after "` when `key == "ticks"`).
+-- Returns `defv` when key is absent, parsed signed integer when valid, or `-1` when present but malformed.
+hsp_kv_after_res(src, pos2, defv) = [defv, hsp_kv_unwrap(hsp_read_int_at(src, pos2 + 6, 1))] at [pos2 >= 0]
+hsp_kv_unwrap(pr) = [HSI_M1, pr at [0]] at [pr at [1]]
+hsp_kv_after(src, key, defv, need_after) = hsp_kv_after_res(src, hsp_find_mode(["", src] at [need_after], "after ", 1), defv)
+hsp_kv_from_pos(src, key, pat_len, defv, pos) = [hsp_kv_after(src, key, defv, (pos < 0) * (key == "ticks")), hsp_kv_unwrap(hsp_read_int_at(src, (pos + pat_len) * (pos >= 0), 0))] at [pos >= 0]
+hsp_kv_pat(src, key, pat, defv) = hsp_kv_from_pos(src, key, length(pat), defv, hsp_find_mode(src, pat, 1))
+hsp_get_kv_int(src, key, defv) = hsp_kv_pat(src, key, text([key, "="]), defv)
+
+-- Backwards space skipper & 16-digit coefficient scanner for raw Honey V1 rule syntax (`3 * u + 5 * along(u, 0)`)
+hsp_bskip1_sp(src, n, p) = p - ((p >= 0) * (hsp_byte_safe(src, n, p) == 32))
+hsp_bskip4_sp(src, n, p) = hsp_bskip1_sp(src, n, hsp_bskip1_sp(src, n, hsp_bskip1_sp(src, n, hsp_bskip1_sp(src, n, p))))
+
+hsp_rb_mk(p, acc, mul, done, ok, b, tk) = [p - tk, acc + (tk * (b - 48) * mul), mul * ([1, 10] at [tk]), 1 - tk, [ok, 1] at [tk]]
+hsp_rb_apply(p, acc, mul, done, ok, b, inb) = hsp_rb_mk(p, acc, mul, done, ok, b, (1 - done) * inb * hsp_is_dig(b))
+hsp_rb_step(src, n, st) = hsp_rb_apply(st at [0], st at [1], st at [2], st at [3], st at [4], hsp_byte_safe(src, n, st at [0]), (st at [0]) >= 0)
+hsp_rb_2(src, n, st)  = hsp_rb_step(src, n, hsp_rb_step(src, n, st))
+hsp_rb_4(src, n, st)  = hsp_rb_2(src, n, hsp_rb_2(src, n, st))
+hsp_rb_8(src, n, st)  = hsp_rb_4(src, n, hsp_rb_4(src, n, st))
+hsp_rb_16(src, n, st) = hsp_rb_8(src, n, hsp_rb_8(src, n, st))
+
+hsp_rb_finish(src, n, res) = hsp_rb_pack(res at [1], res at [4], ((res at [0]) >= 0) * (hsp_byte_safe(src, n, res at [0]) == 45), ((res at [0]) < 0) + (1 - hsp_is_ident_byte(hsp_byte_safe(src, n, res at [0]))) > 0)
+hsp_rb_pack(val, ok, is_neg, bound_ok) = hsp_fd_ret([val, 0 - val] at [is_neg], ok * bound_ok * (1 - (is_neg * (val == 0))))
+hsp_read_coeff_before(src, star_pos) = hsp_rb_finish(src, length(src), hsp_rb_16(src, length(src), [hsp_bskip4_sp(src, length(src), star_pos - 1), 0, 1, 0, 0]))
+
+-- Extract raw-rule coefficients (explicit `c0=`/`cr=`/`cl=` always take precedence)
+hsp_pick_pos2(p1, p2) = [p2, p1] at [p1 >= 0]
+hsp_pick_pos3(p1, p2, p3) = hsp_pick_pos2(p1, hsp_pick_pos2(p2, p3))
+
+hsp_c0_from_rule(src, p) = [HSP_DEF_C0, hsp_kv_unwrap(hsp_read_coeff_before(src, p * (p >= 0)))] at [p >= 0]
+hsp_c0_rule_scan(src) = hsp_c0_from_rule(src, hsp_pick_pos2(hsp_find_mode(src, "* u", 3), hsp_find_mode(src, "*u", 3)))
+hsp_extract_c0_p(src, kv_pos) = [hsp_c0_rule_scan(["", src] at [kv_pos < 0]), hsp_kv_unwrap(hsp_read_int_at(src, (kv_pos + 3) * (kv_pos >= 0), 0))] at [kv_pos >= 0]
+hsp_extract_c0(src) = hsp_extract_c0_p(src, hsp_find_mode(src, "c0=", 1))
+
+hsp_cr_from_rule(src, p) = [[HSP_DEF_CR, 1] at [(hsp_contains(src, "along(u, 0)") + hsp_contains(src, "along(u,0)")) > 0], hsp_kv_unwrap(hsp_read_coeff_before(src, p * (p >= 0)))] at [p >= 0]
+hsp_cr_rule_scan(src) = hsp_cr_from_rule(src, hsp_pick_pos3(hsp_find_mode(src, "* along(u, 0)", 0), hsp_find_mode(src, "*along(u, 0)", 0), hsp_find_mode(src, "* along(u,0)", 0)))
+hsp_extract_cr_p(src, kv_pos) = [hsp_cr_rule_scan(["", src] at [kv_pos < 0]), hsp_kv_unwrap(hsp_read_int_at(src, (kv_pos + 3) * (kv_pos >= 0), 0))] at [kv_pos >= 0]
+hsp_extract_cr(src) = hsp_extract_cr_p(src, hsp_find_mode(src, "cr=", 1))
+
+hsp_cl_from_rule(src, p) = [[HSP_DEF_CL, 1] at [(hsp_contains(src, "along(u, 2)") + hsp_contains(src, "along(u,2)")) > 0], hsp_kv_unwrap(hsp_read_coeff_before(src, p * (p >= 0)))] at [p >= 0]
+hsp_cl_rule_scan(src) = hsp_cl_from_rule(src, hsp_pick_pos3(hsp_find_mode(src, "* along(u, 2)", 0), hsp_find_mode(src, "*along(u, 2)", 0), hsp_find_mode(src, "* along(u,2)", 0)))
+hsp_extract_cl_p(src, kv_pos) = [hsp_cl_rule_scan(["", src] at [kv_pos < 0]), hsp_kv_unwrap(hsp_read_int_at(src, (kv_pos + 3) * (kv_pos >= 0), 0))] at [kv_pos >= 0]
+hsp_extract_cl(src) = hsp_extract_cl_p(src, hsp_find_mode(src, "cl=", 1))
+
+-- =============================================================================
+-- SECTION 5: AUTOMATIC LINEARITY & SLOW-STEPPING CLASSIFIER
+-- =============================================================================
+hsp_has_until(src)     = hsp_contains_l(src, "until(")
+hsp_has_step_tag(src)  = (hsp_contains(src, "-- choice") + hsp_contains(src, "-- no jump")) > 0
+hsp_has_cmp_z(src, hz) = (hz + hsp_contains(src, "<") + hsp_contains(src, ">") + hsp_contains(src, "==") + hsp_contains(src, "!=")) > 0
+hsp_has_hld_z(src, hz) = (hz + hsp_contains_l(src, "read(") + hsp_contains_l(src, "holding(")) > 0
+hsp_has_lin_op(src)    = (hsp_contains_l(src, "along(") + hsp_contains_l(src, "after ")) > 0
+
+hsp_cls_no_until(has_h, has_lin, has_c) = [HSP_ROAD_PURE_ALGEBRA, HSP_ROAD_LINEAR_JUMP, HSP_ROAD_HOLDING_CHOICE] at [(has_lin * (1 - has_h) * (1 - has_c)) + (2 * ((has_h + (has_lin * has_c)) > 0))]
+hsp_cls_clean_branch(src, hz) = hsp_cls_no_until(hsp_has_hld_z(src, hz), hsp_has_lin_op(src), hsp_has_cmp_z(src, hz))
+hsp_cls_with_u(src, hu) = [hsp_cls_clean_branch(["", src] at [1 - hu], hsp_contains_l(["", src] at [1 - hu], "zero(")), [HSP_ROAD_UNLABELLED_STEP, HSP_ROAD_TAGGED_STEP] at [hsp_has_step_tag(["", src] at [hu])]] at [hu]
+hsp_classify_rule(src) = hsp_cls_with_u(src, hsp_has_until(src))
+hsp_is_step_clean(src) = hsp_classify_rule(src) != HSP_ROAD_UNLABELLED_STEP
+
+-- =============================================================================
+-- SECTION 6: DIRECT HONEYSPEAK SOURCE -> CANONICAL C1 IR EXTRACTOR (`hsp_parse_ir`)
+-- =============================================================================
+hsp_is_cbj_src(src) = (hsp_contains_word(src, "cbj") + hsp_contains_word(src, "choice_between_jumps")) > 0
+hsp_is_gate_src(src) = (hsp_contains_word(src, "gate") + hsp_contains_word(src, "zero") + hsp_contains_l(src, "zero(")) > 0
+hsp_is_affine_src(src) = (hsp_contains(src, "शिलायन्त्रम्") + hsp_contains(src, "śilāyantram") + hsp_contains_word(src, "affine")) > 0
+hsp_is_stencil_src(src) = (hsp_contains(src, "लङ्घनम्") + hsp_contains(src, "laṅghanam") + hsp_contains(src, "कणकूटः") + hsp_contains(src, "kaṇakūṭaḥ") + hsp_contains(src, "परिपथजालम्") + hsp_contains(src, "paripathajālam") + hsp_contains_word(src, "stencil") + hsp_contains_l(src, "along(") + hsp_contains_l(src, "after ")) > 0
+
+hsp_infer_kind(is_cbj, is_gate, is_aff, is_st) = [[[[0, HSI_KIND_STENCIL] at [is_st], HSI_KIND_AFFINE] at [is_aff], HSI_KIND_GATE] at [is_gate], HSI_KIND_CBJ] at [is_cbj]
+hsp_kind_explicit(k) = [0, k] at [(k >= 1) * (k <= 4)]
+hsp_detect_kind_p(src, kpos) = [hsp_infer_kind(hsp_is_cbj_src(src), hsp_is_gate_src(src), hsp_is_affine_src(src), hsp_is_stencil_src(src)), hsp_kind_explicit(hsp_kv_unwrap(hsp_read_int_at(src, (kpos + 5) * (kpos >= 0), 0)))] at [kpos >= 0]
+hsp_detect_kind(src) = [0, hsp_detect_kind_p(src, hsp_find_mode(src, "kind=", 1))] at [length(src) > 0]
+
+hsp_ir_nonneg_ok(ir) = hsi_ir_valid(ir) * (hsi_ir_c0(ir) >= 0) * (hsi_ir_cr(ir) >= 0) * (hsi_ir_cl(ir) >= 0) * (hsi_ir_bias(ir) >= 0) * (hsi_ir_seed(ir) >= 0)
+hsp_ir_finalize(clean, ir) = [HSP_INVALID_IR, ir] at [clean * hsp_ir_nonneg_ok(ir)]
+hsp_parse_ir_valid_src(src, kind) = hsp_ir_finalize(hsp_is_step_clean(src), hsi_ir_make(kind, hsp_get_kv_int(src, "w", HSP_DEF_W), hsp_get_kv_int(src, "h", HSP_DEF_H), hsp_get_kv_int(src, "m", HSP_DEF_M), hsp_get_kv_int(src, "ticks", HSP_DEF_TICKS), hsp_extract_c0(src), hsp_extract_cr(src), hsp_extract_cl(src), hsp_get_kv_int(src, "bias", HSP_DEF_BIAS), hsp_get_kv_int(src, "seed", HSP_DEF_SEED)))
+hsp_parse_ir_k(src, kind) = [HSP_INVALID_IR, hsp_parse_ir_valid_src(["", src] at [kind > 0], kind)] at [kind > 0]
+hsp_parse_ir(src) = hsp_parse_ir_k(src, hsp_detect_kind(src))
+
+-- =============================================================================
+-- SECTION 7: COMPILE-TIME `Deva == IAST` BILINGUAL REGISTRY (ALL 12 TERMS, ZERO `until`)
+-- =============================================================================
+HSP_ALL_DEVA = ["मधुवाक्संकलकः", "संकलकः", "वृक्षशोधनम्", "लङ्घनम्", "कणकूटः", "शिलायन्त्रम्", "परिपथजालम्", "पदविभागः", "घटिकाचक्रम्", "षट्कोणम्", "प्रमाणपत्रम्", "एकीकरणम्"]
+HSP_ALL_IAST = ["madhuvāksaṃkalakaḥ", "saṃkalakaḥ", "vṛkṣaśodhanam", "laṅghanam", "kaṇakūṭaḥ", "śilāyantram", "paripathajālam", "padavibhāgaḥ", "ghaṭikācakram", "ṣaṭkoṇam", "pramāṇapatram", "ekīkaraṇam"]
+
+hsp_eq_cmd(w, idx) = ((w == (HSP_ALL_DEVA at [idx])) + (w == (HSP_ALL_IAST at [idx]))) > 0
+hsp_cmd_hits(w) = hsp_eq_cmd(w, 0) + hsp_eq_cmd(w, 1) + hsp_eq_cmd(w, 2) + hsp_eq_cmd(w, 3) + hsp_eq_cmd(w, 4) + hsp_eq_cmd(w, 5) + hsp_eq_cmd(w, 6) + hsp_eq_cmd(w, 7) + hsp_eq_cmd(w, 8) + hsp_eq_cmd(w, 9) + hsp_eq_cmd(w, 10) + hsp_eq_cmd(w, 11)
+hsp_cmd_id_sum(w) = (1 * hsp_eq_cmd(w, 1)) + (2 * hsp_eq_cmd(w, 2)) + (3 * hsp_eq_cmd(w, 3)) + (4 * hsp_eq_cmd(w, 4)) + (5 * hsp_eq_cmd(w, 5)) + (6 * hsp_eq_cmd(w, 6)) + (7 * hsp_eq_cmd(w, 7)) + (8 * hsp_eq_cmd(w, 8)) + (9 * hsp_eq_cmd(w, 9)) + (10 * hsp_eq_cmd(w, 10)) + (11 * hsp_eq_cmd(w, 11))
+hsp_cmd_id(w) = [HSI_M1, hsp_cmd_id_sum(w)] at [hsp_cmd_hits(w) == 1]
+
+hsp_deva_iast_pair_ok_in(id) = (hsp_cmd_id(HSP_ALL_DEVA at [id]) == id) * (hsp_cmd_id(HSP_ALL_IAST at [id]) == id) * ((HSP_ALL_DEVA at [id]) != (HSP_ALL_IAST at [id]))
+hsp_deva_iast_pair_ok(id) = [0, hsp_deva_iast_pair_ok_in(id * (id >= 0) * (id <= 11))] at [(id >= 0) * (id <= 11)]
+hsp_deva_iast_all_ok = hsp_deva_iast_pair_ok(0) * hsp_deva_iast_pair_ok(1) * hsp_deva_iast_pair_ok(2) * hsp_deva_iast_pair_ok(3) * hsp_deva_iast_pair_ok(4) * hsp_deva_iast_pair_ok(5) * hsp_deva_iast_pair_ok(6) * hsp_deva_iast_pair_ok(7) * hsp_deva_iast_pair_ok(8) * hsp_deva_iast_pair_ok(9) * hsp_deva_iast_pair_ok(10) * hsp_deva_iast_pair_ok(11)
+hsp_cmd_deva(id) = ["", HSP_ALL_DEVA at [id * (id >= 0) * (id <= 11)]] at [(id >= 0) * (id <= 11)]
+hsp_cmd_iast(id) = ["", HSP_ALL_IAST at [id * (id >= 0) * (id <= 11)]] at [(id >= 0) * (id <= 11)]

@@ -1,0 +1,107 @@
+-- HoneySpeakC Test 07: C7 Pure-HoneySpeak Source -> IR Parser, Linearity Classifier & 12-Term Deva==IAST (`t07_parser_linearity.hny`)
+-- Parallel byte-plane lexical counts + 1-turn `--` detector (`at once (in the slots)`), summed-at-once parsing (`Nothing stepped.`),
+-- end-to-end Source -> IR -> Jump `.hny` & SPIR-V 1.3 compilation, and Law L1 `--orders 12 --assert-pass`.
+
+supply "HE-JON-01"
+
+t07_ir_eq(a, b) = (length(a) == 10) * (length(b) == 10) * ((a at [0]) == (b at [0])) * ((a at [1]) == (b at [1])) * ((a at [2]) == (b at [2])) * ((a at [3]) == (b at [3])) * ((a at [4]) == (b at [4])) * ((a at [5]) == (b at [5])) * ((a at [6]) == (b at [6])) * ((a at [7]) == (b at [7])) * ((a at [8]) == (b at [8])) * ((a at [9]) == (b at [9]))
+
+-- =============================================================================
+-- 1. PARALLEL STAGE-2^8 HOLDING BYTE-PLANE LEXER & 1-TURN `--` COMMENT DETECTOR
+-- =============================================================================
+-- 32 bytes: `f(x) = x + 1 -- "ok"\ng(y) = y\n  ` -> lines=2, eqs=2, parens=4, spaces=10, dashes=2, quotes=2, comment_pairs=1
+t07_h_comm = read(holding(square(2), [32, 1], [102, 40, 120, 41, 32, 61, 32, 120, 32, 43, 32, 49, 32, 45, 45, 32, 34, 111, 107, 34, 10, 103, 40, 121, 41, 32, 61, 32, 121, 10, 32, 32]), 2, 8)
+t07_lex_c = hsp_plane_lex_counts(t07_h_comm)
+t07_c1_pos = ((t07_lex_c at [0]) == 2) * ((t07_lex_c at [1]) == 2) * ((t07_lex_c at [2]) == 4) * ((t07_lex_c at [3]) == 10) * ((t07_lex_c at [4]) == 2) * ((t07_lex_c at [5]) == 2) * (hsp_comment_pair_count(t07_h_comm) == 1) * (hsp_has_comment_pair(t07_h_comm) == 1)
+
+-- Planted negative check: 16 bytes `a = x - y - 1\n  ` -> 2 non-adjacent dashes, 0 `--` comment pairs!
+t07_h_nocomm = read(holding(square(2), [16, 1], [97, 32, 61, 32, 120, 32, 45, 32, 121, 32, 45, 32, 49, 10, 32, 32]), 2, 8)
+t07_lex_n = hsp_plane_lex_counts(t07_h_nocomm)
+t07_c1_neg = ((t07_lex_n at [4]) == 2) * (hsp_comment_pair_count(t07_h_nocomm) == 0) * (hsp_has_comment_pair(t07_h_nocomm) == 0)
+t07_c1 = t07_c1_pos * t07_c1_neg
+
+-- =============================================================================
+-- 2. DIRECT HONEYSPEAK SOURCE -> CANONICAL C1 IR EXTRACTION + PLANTED FAULTS
+-- =============================================================================
+t07_ir_deva   = hsp_parse_ir("लङ्घनम् w=64 m=65537 ticks=1000000000000 c0=3 cr=5 seed=7")
+t07_ir_iast   = hsp_parse_ir("laṅghanam w=64 m=65537 ticks=1000000000000 c0=3 cr=5 seed=7")
+t07_ir_raw    = hsp_parse_ir("beam(u) = 3 * u + 5 * along(u, 0) -- w=64 m=65537 after 1000000000000 seed=7")
+t07_ir_exp1   = hsi_ir_stencil(64, 1, 65537, 1000000000000, 3, 5, 0, 0, 7)
+
+t07_ir_spv_d  = hsp_parse_ir("कणकूटः w=256 m=997 c0=3 cr=5 bias=7")
+t07_ir_spv_i  = hsp_parse_ir("kaṇakūṭaḥ w=256 m=997 c0=3 cr=5 bias=7")
+t07_ir_exp_sv = hsi_ir_stencil(256, 1, 997, 1000, 3, 5, 0, 7, 1)
+
+t07_ir_gate_d = hsp_parse_ir("कणकूटः zero w=64 m=97 c0=1 bias=0")
+t07_ir_gate_i = hsp_parse_ir("kaṇakūṭaḥ gate w=64 m=97 c0=1")
+t07_ir_exp_gt = hsi_ir_make(HSI_KIND_GATE, 64, 1, 97, 1000, 1, 0, 0, 0, 1)
+
+t07_ir_aff_d  = hsp_parse_ir("शिलायन्त्रम् m=1000003 ticks=1000000000000 c0=3 bias=5 seed=7")
+t07_ir_aff_i  = hsp_parse_ir("śilāyantram m=1000003 ticks=1000000000000 c0=3 bias=5 seed=7")
+t07_ir_exp_af = hsi_ir_make(HSI_KIND_AFFINE, 64, 1, 1000003, 1000000000000, 3, 0, 0, 5, 7)
+
+t07_ir_cbj    = hsp_parse_ir("cbj w=16 h=16 m=257 ticks=5 c0=1 cr=1 seed=9")
+t07_ir_exp_cj = hsi_ir_cbj(16, 16, 257, 5, 1, 1, 0, 9)
+
+t07_ir_def    = hsp_parse_ir("लङ्घनम्")
+t07_ir_exp_df = hsi_ir_stencil(64, 1, 997, 1000, 1, 0, 0, 0, 1)
+
+t07_kv_ok = (hsp_get_kv_int("param=99 w=32 w=64 m=997", "m", 11) == 997) * (hsp_get_kv_int("param=99 w=32 w=64 m=997", "w", 11) == 32) * (hsp_get_kv_int("beam(u) = u -- after 777", "ticks", 1000) == 777)
+
+-- Planted faults: empty, garbage, negative w, m < 2, negative ticks, non-numeric w, unlabelled until(
+t07_bad1 = hsp_parse_ir("")
+t07_bad2 = hsp_parse_ir("not a valid compiler spec")
+t07_bad3 = hsp_parse_ir("लङ्घनम् w=-64 m=997")
+t07_bad4 = hsp_parse_ir("लङ्घनम् w=64 m=1")
+t07_bad5 = hsp_parse_ir("लङ्घनम् w=64 m=997 ticks=-10")
+t07_bad6 = hsp_parse_ir("लङ्घनम् w=abc m=997")
+t07_bad7 = hsp_parse_ir("लङ्घनम् w=64 m=997 until(step(x), done)")
+
+t07_c2_valid = hsi_ir_valid(t07_ir_deva) * t07_ir_eq(t07_ir_deva, t07_ir_exp1) * t07_ir_eq(t07_ir_iast, t07_ir_exp1) * t07_ir_eq(t07_ir_raw, t07_ir_exp1) * t07_ir_eq(t07_ir_spv_d, t07_ir_exp_sv) * t07_ir_eq(t07_ir_spv_i, t07_ir_exp_sv) * t07_ir_eq(t07_ir_gate_d, t07_ir_exp_gt) * t07_ir_eq(t07_ir_gate_i, t07_ir_exp_gt) * t07_ir_eq(t07_ir_aff_d, t07_ir_exp_af) * t07_ir_eq(t07_ir_aff_i, t07_ir_exp_af) * t07_ir_eq(t07_ir_cbj, t07_ir_exp_cj) * t07_ir_eq(t07_ir_def, t07_ir_exp_df) * t07_kv_ok
+t07_c2_fault = (1 - hsi_ir_valid(t07_bad1)) * t07_ir_eq(t07_bad1, HSP_INVALID_IR) * (1 - hsi_ir_valid(t07_bad2)) * (1 - hsi_ir_valid(t07_bad3)) * (1 - hsi_ir_valid(t07_bad4)) * (1 - hsi_ir_valid(t07_bad5)) * (1 - hsi_ir_valid(t07_bad6)) * (1 - hsi_ir_valid(t07_bad7))
+t07_c2 = t07_c2_valid * t07_c2_fault
+
+-- =============================================================================
+-- 3. AUTOMATIC LINEARITY & ZERO-SLOW-STEPPING CLASSIFIER
+-- =============================================================================
+t07_s_alg = "f(x) = (3 * x + 5) mod 997"
+t07_s_lj1 = "beam(u) = 3 * u + 5 * along(u, 0)"
+t07_s_lj2 = "res = beam(h) after 1000000000000"
+t07_s_hc1 = "dp(u) = zero(u - 45) * zero(along(u, 0) - 45)"
+t07_s_hc2 = "r = read(holding(square(2), [16, 1], [0..15]), 2, 8)"
+t07_s_hc3 = "bad_lin(u) = (u < 5) * along(u, 0)"
+t07_s_ust = "walk(x) = until(step(x), done)"
+t07_s_ts1 = "walk(x) = until(step(x), done) -- choice step: bounded scan"
+t07_s_ts2 = "walk(x) = until(step(x), done) -- no jump step: nonlinear"
+
+t07_c3 = (hsp_classify_rule(t07_s_alg) == HSP_ROAD_PURE_ALGEBRA) * hsp_is_step_clean(t07_s_alg) * (hsp_classify_rule(t07_s_lj1) == HSP_ROAD_LINEAR_JUMP) * hsp_is_step_clean(t07_s_lj1) * (hsp_classify_rule(t07_s_lj2) == HSP_ROAD_LINEAR_JUMP) * hsp_is_step_clean(t07_s_lj2) * (hsp_classify_rule(t07_s_hc1) == HSP_ROAD_HOLDING_CHOICE) * hsp_is_step_clean(t07_s_hc1) * (hsp_classify_rule(t07_s_hc2) == HSP_ROAD_HOLDING_CHOICE) * hsp_is_step_clean(t07_s_hc2) * (hsp_classify_rule(t07_s_hc3) == HSP_ROAD_HOLDING_CHOICE) * hsp_is_step_clean(t07_s_hc3) * (hsp_classify_rule(t07_s_ust) == HSP_ROAD_UNLABELLED_STEP) * (1 - hsp_is_step_clean(t07_s_ust)) * (hsp_classify_rule(t07_s_ts1) == HSP_ROAD_TAGGED_STEP) * hsp_is_step_clean(t07_s_ts1) * (hsp_classify_rule(t07_s_ts2) == HSP_ROAD_TAGGED_STEP) * hsp_is_step_clean(t07_s_ts2)
+
+-- =============================================================================
+-- 4. END-TO-END COMPILATION CHAIN: SOURCE -> IR -> JUMP `.hny` & SPIR-V 1.3 GPU
+-- =============================================================================
+t07_hny_deva = hsj_emit_hny(t07_ir_deva)
+t07_hny_raw  = hsj_emit_hny(t07_ir_raw)
+t07_hny_aff  = hsj_emit_hny(t07_ir_aff_d)
+t07_hny_cbj  = hsj_emit_hny(t07_ir_cbj)
+
+t07_spv_d = hsv_emit_spv(t07_ir_spv_d)
+t07_spv_i = hsv_emit_spv(t07_ir_spv_i)
+t07_spv_g = hsv_emit_spv(t07_ir_gate_d)
+
+t07_c4_hny = (t07_hny_deva == t07_hny_raw) * (length(t07_hny_deva) > 100) * hsp_contains(t07_hny_deva, "after 1000000000000") * hsp_contains(t07_hny_deva, "along(u, 0)") * hsp_is_step_clean(t07_hny_deva) * (length(t07_hny_aff) > 100) * hsp_is_step_clean(t07_hny_aff) * (length(t07_hny_cbj) > 100) * hsp_is_step_clean(t07_hny_cbj)
+t07_c4_spv = (hsi_len(t07_spv_d) == 844) * hsi_bin_eq(t07_spv_d, t07_spv_i) * (hsi_u32le_at(t07_spv_d, 0) == 119734787) * hsv_verify_spv(t07_spv_d) * (hsi_len(t07_spv_g) == 896) * hsv_verify_spv(t07_spv_g)
+t07_c4 = t07_c4_hny * t07_c4_spv
+
+-- =============================================================================
+-- 5. ALL 12/12 `Deva == IAST` COMPILER TERMS (C1..C10, ZERO `until`)
+-- =============================================================================
+t07_c5_terms = (HSP_VERSION == "v0.2.0") * (length(HSP_ALL_DEVA) == 12) * (length(HSP_ALL_IAST) == 12) * hsp_deva_iast_all_ok * (hsp_cmd_id("मधुवाक्संकलकः") == 0) * (hsp_cmd_id("madhuvāksaṃkalakaḥ") == 0) * (hsp_cmd_id("संकलकः") == 1) * (hsp_cmd_id("saṃkalakaḥ") == 1) * (hsp_cmd_id("वृक्षशोधनम्") == 2) * (hsp_cmd_id("vṛkṣaśodhanam") == 2) * (hsp_cmd_id("लङ्घनम्") == 3) * (hsp_cmd_id("laṅghanam") == 3) * (hsp_cmd_id("कणकूटः") == 4) * (hsp_cmd_id("kaṇakūṭaḥ") == 4) * (hsp_cmd_id("शिलायन्त्रम्") == 5) * (hsp_cmd_id("śilāyantram") == 5) * (hsp_cmd_id("परिपथजालम्") == 6) * (hsp_cmd_id("paripathajālam") == 6) * (hsp_cmd_id("पदविभागः") == 7) * (hsp_cmd_id("padavibhāgaḥ") == 7) * (hsp_cmd_id("घटिकाचक्रम्") == 8) * (hsp_cmd_id("ghaṭikācakram") == 8) * (hsp_cmd_id("षट्कोणम्") == 9) * (hsp_cmd_id("ṣaṭkoṇam") == 9) * (hsp_cmd_id("प्रमाणपत्रम्") == 10) * (hsp_cmd_id("pramāṇapatram") == 10) * (hsp_cmd_id("एकीकरणम्") == 11) * (hsp_cmd_id("ekīkaraṇam") == 11)
+t07_c5_bad = (hsp_cmd_id("unknown") == HSI_M1) * (hsp_cmd_id("") == HSI_M1) * (1 - hsp_deva_iast_pair_ok(12)) * (1 - hsp_deva_iast_pair_ok(HSI_M1))
+t07_c5 = t07_c5_terms * t07_c5_bad
+
+ask ["T07_PLANE_LEX_COMMENT_PASS", t07_c1]
+ask ["T07_SOURCE_TO_IR_PASS", t07_c2]
+ask ["T07_LINEARITY_CLASSIFIER_PASS", t07_c3]
+ask ["T07_E2E_COMPILE_CHAIN_PASS", t07_c4]
+ask ["T07_DEVA_IAST_12_PASS", t07_c5]
+ask ["T07_ALL_PASS", t07_c1 * t07_c2 * t07_c3 * t07_c4 * t07_c5]

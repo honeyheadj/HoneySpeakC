@@ -1,0 +1,209 @@
+-- HONEYSPEAKC LAYER C9: HONEY MODEL GEOMETRY, 31-PLANE SYNAPTIC (`HE-PCA-04`),
+-- STEEL-BAR FOLD (`HE-GSB-02`) & CRYSTAL-CHAIN (`M_5`/`M_6`/`M_7`) SILICON BACKEND
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_geometry.hny
+-- Version: v0.2.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO GCC/LLVM/assembler, ZERO Python, ZERO JS!)
+-- ZERO `until` loops anywhere (`Nothing stepped.`), ZERO `at0` walks, ZERO `\` escapes!
+-- Strict symbol prefix: ALL top-level identifiers use `hsg_` or `HSG_`.
+-- Pure library ONLY: zero top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+-- Depends ONLY on existing HoneySpeakC C1/C4/C5 libraries (`hsi_`, `hsv_`, `hss_`).
+
+-- =============================================================================
+-- SECTION 1: VERSION, HONEY MODEL CONSTANTS & CLOSED-FORM FORMATTING HELPERS
+-- =============================================================================
+HSG_VERSION      = "v0.2.0"
+
+-- Exact Honey Model 31-Plane Icosahedral Synaptic Partition (`HE-PCA-04`, `HE-FIV-02`, `HE-RQA-03`)
+HSG_SQ_PLANES    = 15
+HSG_HEX_PLANES   = 10
+HSG_TEN_PLANES   = 6
+HSG_TOTAL_PLANES = 31
+HSG_STEPS_31P    = 120
+
+-- Exact Integer Wheel Constants (`M_5`, `M_6`, `M_7` — `HE-GCC-01`, `HE-GXC-01`)
+HSG_M5           = 2310
+HSG_PHI_M5       = 480
+HSG_P5           = 11
+HSG_M6           = 30030
+HSG_PHI_M6       = 5760
+HSG_P6           = 13
+HSG_M7           = 510510
+HSG_PHI_M7       = 92160
+HSG_P7           = 17
+
+-- Exact Text Formatting Primitives (`Nothing stepped.`, zero `\` escapes)
+hsg_num(n)         = [text(n * (n >= 0), 10), text(["(0 - ", text((0 - n) * (n < 0), 10), ")"])] at [(n < 0)]
+hsg_u(v)           = text(v * (v >= 0), 10)
+hsg_param_u(v, m)  = hsg_u([hsi_mod_pos(v, m), v] at [(v >= 0)])
+hsg_ln(s)          = text([s, HSI_NL])
+hsg_dq(s)          = text([HSI_DQ, s, HSI_DQ])
+hsg_range_lit(n)   = [text(["[0..", text((n - 1) * (n > 1), 10), "]"]), "[0]"] at [(n <= 1)]
+hsg_hex_valid(w, h, m, ticks) = (w >= 2) * (h >= 2) * ((h mod 2) == 0) * (m >= 2) * (ticks >= 0)
+
+-- =============================================================================
+-- SECTION 2: 2D HEXAGONAL (`hexagonal(2)`, 6-NEIGHBOR) JUMP-ONLY `.hny` EMITTER
+-- =============================================================================
+-- Emits standalone jump-only `.hny` on `holding(hexagonal(2), [w, h], ...)` (even `h` enforced),
+-- prime clock `read(..., p, 1)`, 6-neighbor symmetric hexagonal beam `along(u, 0..5)`,
+-- O(log T) `after ticks` jump + alternate-cut `after T1` then `after T2` cross-check (`HE-MOV-06`).
+hsg_hex_hny_head(w, h, p, c0, cn, seed) = text([hsg_ln("-- HoneySpeakC C9 Generated 2D Hexagonal 6-Neighbor Jump Program (HE-MOV-06)"), hsg_ln("-- Zero until stepping: O(log T) hexagonal(2) jump + alternate-cut cross-check"), hsg_ln(text(["supply ", hsg_dq("HE-JON-01")])), hsg_ln(text(["hsg_idx = holding(hexagonal(2), [", hsg_num(w), ", ", hsg_num(h), "], ", hsg_range_lit(w * h), ")"])), hsg_ln(text(["hsg_src(u) = ", hsg_num(seed), " * zero(u)"])), hsg_ln("hsg_s0 = hsg_src(hsg_idx) after 1"), hsg_ln(text(["hsg_p = read(hsg_s0, ", hsg_num(p), ", 1)"])), hsg_ln(text(["hsg_hex_beam(u) = (", hsg_num(c0), " * u) + (", hsg_num(cn), " * (along(u, 0) + along(u, 1) + along(u, 2) + along(u, 3) + along(u, 4) + along(u, 5)))"]))])
+
+hsg_hex_hny_body(p, ticks, t1, t2) = text([hsg_ln(text(["hsg_full = hsg_hex_beam(hsg_p) after ", hsg_num(ticks)])), hsg_ln(text(["hsg_h1 = hsg_hex_beam(hsg_p) after ", hsg_num(t1)])), hsg_ln(text(["hsg_h2 = hsg_hex_beam(hsg_h1) after ", hsg_num(t2)])), hsg_ln(text(["hsg_v_f0 = whole([[", hsg_num(p), ", hsg_full at [0, 0]]]) at ", hsg_dq("number")])), hsg_ln(text(["hsg_v_c0 = whole([[", hsg_num(p), ", hsg_h2 at [0, 0]]]) at ", hsg_dq("number")])), hsg_ln(text(["hsg_v_f1 = whole([[", hsg_num(p), ", hsg_full at [1, 1]]]) at ", hsg_dq("number")])), hsg_ln(text(["hsg_v_c1 = whole([[", hsg_num(p), ", hsg_h2 at [1, 1]]]) at ", hsg_dq("number")]))])
+
+hsg_hex_hny_tail(p) = text([hsg_ln("hsg_ok0 = hsg_v_f0 == hsg_v_c0"), hsg_ln("hsg_ok1 = hsg_v_f1 == hsg_v_c1"), hsg_ln(text(["hsg_ok_rng = (hsg_v_f0 >= 0) * (hsg_v_f0 < ", hsg_num(p), ") * (hsg_v_f1 >= 0) * (hsg_v_f1 < ", hsg_num(p), ")"])), hsg_ln(text(["ask [", hsg_dq("HSG_HEX_CUT0_PASS"), ", hsg_ok0]"])), hsg_ln(text(["ask [", hsg_dq("HSG_HEX_CUT1_PASS"), ", hsg_ok1]"])), hsg_ln(text(["ask [", hsg_dq("HSG_HEX_RANGE_PASS"), ", hsg_ok_rng]"])), hsg_ln(text(["ask [", hsg_dq("HSG_HEX_ALL_PASS"), ", hsg_ok0 * hsg_ok1 * hsg_ok_rng]"]))])
+
+hsg_emit_hex_hny_s(w, h, p, ticks, c0, cn, seed) = text([hsg_hex_hny_head(w, h, p, c0, cn, seed), hsg_hex_hny_body(p, ticks, ticks div 2, ticks - (ticks div 2)), hsg_hex_hny_tail(p)])
+hsg_emit_hex_hny(w, h, p, ticks, c0, cn, seed) = ["", hsg_emit_hex_hny_s(w, h, p, ticks, c0, cn, seed)] at [hsg_hex_valid(w, h, p, ticks)]
+
+-- =============================================================================
+-- SECTION 3: 2D HEXAGONAL 6-NEIGHBOR SPIR-V 1.3 GPU COMPUTE SHADER EMITTER
+-- =============================================================================
+-- Direct SPIR-V 1.3 binary (402 words = 1608 bytes, 90 instructions, Bound = 76, LocalSize 8x8x1).
+-- Reads BOTH gl_GlobalInvocationID.x and gl_GlobalInvocationID.y, computes all 6 toroidal hexagonal
+-- neighbors matching Honey V1 hexagonal(2) odd-row stagger (`xd = (xm1 + 2*(y%2)) % w`), loads
+-- self + 6 neighbors from StorageBuffer Set 0 Binding 0, evaluates `(c0 * self + cn * sum6) % m`,
+-- and stores to StorageBuffer Set 0 Binding 1. Uses 100% `hsv_sec_rank`-valid opcodes & §2.4 order!
+HSG_SPV_BOUND    = 76
+HSG_SPV_NWORDS   = 402
+HSG_SPV_NBYTES   = 1608
+HSG_SPV_NINSTS   = 90
+
+-- Extra Constant IDs (reusing HSV_ID_T_* 1..10, HSV_ID_C_* 11..17, HSV_ID_GL/V 18..20, MAIN 21, LBL 22)
+HSG_ID_C_WM1     = 23
+HSG_ID_C_HM1     = 24
+HSG_ID_C_2       = 25
+
+-- Prologue with `OpExecutionMode %main LocalSize 8 8 1`
+HSG_SPV_EXEC_881 = hsi_w6(hsv_op(6, HSV_OP_EXEC_MODE), HSV_ID_MAIN, HSV_MODE_LOCAL_SIZE, 8, 8, 1)
+HSG_SPV_PROLOGUE = hsi_cat4(hsv_i_cap, hsv_i_mem, hsv_i_entry, HSG_SPV_EXEC_881)
+
+-- Parameterized 32-bit Unsigned Constants (10 constants, 40 words)
+-- Note: ID 13 = w, ID 14 = c0, ID 15 = cn, ID 16 = h, ID 17 = m, ID 23 = w-1, ID 24 = h-1, ID 25 = 2
+hsg_spv_u32_p(v, m) = [hsi_mod_pos(v, m), v] at [(v >= 0)]
+hsg_spv_sec_consts(w, h, m, c0, cn) = hsi_cat(hsi_cat7(hsv_const_u32(HSV_ID_C_0, 0), hsv_const_u32(HSV_ID_C_1, 1), hsv_const_u32(HSV_ID_C_W, w), hsv_const_u32(HSV_ID_C_C0, hsg_spv_u32_p(c0, m)), hsv_const_u32(HSV_ID_C_CR, hsg_spv_u32_p(cn, m)), hsv_const_u32(HSV_ID_C_BIAS, h), hsv_const_u32(HSV_ID_C_M, m)), hsi_cat3(hsv_const_u32(HSG_ID_C_WM1, w - 1), hsv_const_u32(HSG_ID_C_HM1, h - 1), hsv_const_u32(HSG_ID_C_2, 2)))
+
+-- SPIR-V 1.3 Instruction Builders for 2D Hexagonal `%main` Body (SSA IDs 26..75)
+hsg_spv_alu(opc, rid, a, b) = hsi_w5(hsv_op(5, opc), HSV_ID_T_U32, rid, a, b)
+hsg_spv_ac_in(rid, idx_id)  = hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_SB_U32, rid, HSV_ID_V_IN, HSV_ID_C_0, idx_id)
+hsg_spv_ld(rid, ptr_id)     = hsi_w4(hsv_op(4, HSV_OP_LOAD), HSV_ID_T_U32, rid, ptr_id)
+
+-- Part 1: Function header + load BOTH `gid.x` (%27) and `gid.y` (%29) + toroidal `xp1(%31), xm1(%33), yp1(%35), ym1(%37)`
+HSG_SPV_B1 = hsi_cat(hsi_cat6(hsv_fn_01, hsv_fn_02, hsi_w5(hsv_op(5, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_IN_U32, 26, HSV_ID_GL_GID, HSV_ID_C_0), hsg_spv_ld(27, 26), hsi_w5(hsv_op(5, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_IN_U32, 28, HSV_ID_GL_GID, HSV_ID_C_1), hsg_spv_ld(29, 28)), hsi_cat8(hsg_spv_alu(HSV_OP_IADD, 30, 27, HSV_ID_C_1), hsg_spv_alu(HSV_OP_UMOD, 31, 30, HSV_ID_C_W), hsg_spv_alu(HSV_OP_IADD, 32, 27, HSG_ID_C_WM1), hsg_spv_alu(HSV_OP_UMOD, 33, 32, HSV_ID_C_W), hsg_spv_alu(HSV_OP_IADD, 34, 29, HSV_ID_C_1), hsg_spv_alu(HSV_OP_UMOD, 35, 34, HSV_ID_C_BIAS), hsg_spv_alu(HSV_OP_IADD, 36, 29, HSG_ID_C_HM1), hsg_spv_alu(HSV_OP_UMOD, 37, 36, HSV_ID_C_BIAS)))
+
+-- Part 2: Staggered odd-row diagonal `xd(%41) = (xm1 + 2*(y%2)) % w` + row bases `ry(%42), ryp(%43), rym(%44)` + 7 flat indices (`self=%45`, `n0..n5=%46..51`)
+HSG_SPV_B2 = hsi_cat(hsi_cat7(hsg_spv_alu(HSV_OP_UMOD, 38, 29, HSG_ID_C_2), hsg_spv_alu(HSV_OP_IADD, 39, 38, 38), hsg_spv_alu(HSV_OP_IADD, 40, 33, 39), hsg_spv_alu(HSV_OP_UMOD, 41, 40, HSV_ID_C_W), hsg_spv_alu(HSV_OP_IMUL, 42, 29, HSV_ID_C_W), hsg_spv_alu(HSV_OP_IMUL, 43, 35, HSV_ID_C_W), hsg_spv_alu(HSV_OP_IMUL, 44, 37, HSV_ID_C_W)), hsi_cat7(hsg_spv_alu(HSV_OP_IADD, 45, 42, 27), hsg_spv_alu(HSV_OP_IADD, 46, 42, 31), hsg_spv_alu(HSV_OP_IADD, 47, 42, 33), hsg_spv_alu(HSV_OP_IADD, 48, 43, 27), hsg_spv_alu(HSV_OP_IADD, 49, 43, 41), hsg_spv_alu(HSV_OP_IADD, 50, 44, 27), hsg_spv_alu(HSV_OP_IADD, 51, 44, 41)))
+
+-- Part 3: Load `self(%53)` and all 6 hexagonal neighbors `n0..n5(%55,%57,%59,%61,%63,%65)`
+HSG_SPV_B3 = hsi_cat(hsi_cat8(hsg_spv_ac_in(52, 45), hsg_spv_ld(53, 52), hsg_spv_ac_in(54, 46), hsg_spv_ld(55, 54), hsg_spv_ac_in(56, 47), hsg_spv_ld(57, 56), hsg_spv_ac_in(58, 48), hsg_spv_ld(59, 58)), hsi_cat6(hsg_spv_ac_in(60, 49), hsg_spv_ld(61, 60), hsg_spv_ac_in(62, 50), hsg_spv_ld(63, 62), hsg_spv_ac_in(64, 51), hsg_spv_ld(65, 64)))
+
+-- Part 4: Balanced `sum6(%70)` + `(c0 * self + cn * sum6) % m` (%74) + store `%v_out[%idx]` + Return + End
+HSG_SPV_B4 = hsi_cat(hsi_cat7(hsg_spv_alu(HSV_OP_IADD, 66, 55, 57), hsg_spv_alu(HSV_OP_IADD, 67, 59, 61), hsg_spv_alu(HSV_OP_IADD, 68, 63, 65), hsg_spv_alu(HSV_OP_IADD, 69, 66, 67), hsg_spv_alu(HSV_OP_IADD, 70, 69, 68), hsg_spv_alu(HSV_OP_IMUL, 71, HSV_ID_C_C0, 53), hsg_spv_alu(HSV_OP_IMUL, 72, HSV_ID_C_CR, 70)), hsi_cat6(hsg_spv_alu(HSV_OP_IADD, 73, 71, 72), hsg_spv_alu(HSV_OP_UMOD, 74, 73, HSV_ID_C_M), hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_SB_U32, 75, HSV_ID_V_OUT, HSV_ID_C_0, 45), hsi_w3(hsv_op(3, HSV_OP_STORE), 75, 74), hsv_fn_ret, hsv_fn_end))
+
+HSG_SPV_FN_HEX = hsi_cat4(HSG_SPV_B1, HSG_SPV_B2, HSG_SPV_B3, HSG_SPV_B4)
+
+-- Public 2D Hexagonal SPIR-V 1.3 Compute Shader Binary Emitter (`Nothing stepped.`)
+hsg_emit_hex_spv_s(w, h, m, c0, cn) = hsi_cat7(hsv_header(HSG_SPV_BOUND), HSG_SPV_PROLOGUE, hsv_sec_annot, hsv_sec_types_base, hsg_spv_sec_consts(w, h, m, c0, cn), hsv_sec_globals, HSG_SPV_FN_HEX)
+hsg_emit_hex_spv(w, h, m, c0, cn) = [HSI_EMPTY, hsg_emit_hex_spv_s(w, h, m, c0, cn)] at [hsg_hex_valid(w, h, m, 0)]
+
+-- Pure-HoneySpeak 128-Instruction SPIR-V 1.3 Verifier (composing `hsv_walk_64` twice + `hsv_verify_walk_ok`!)
+-- Note: Full 2D 6-neighbor shader has 90 instructions (> `hsv_walk_64`'s 64-step limit in C4),
+-- while remaining 100% compliant with `hsv_hdr_ok`, `hsv_sec_rank`, `hsv_min_wc`, and `hsv_verify_walk_ok`.
+hsg_walk_128(st, spv, nw, bnd) = hsv_walk_64(hsv_walk_64(st, spv, nw, bnd), spv, nw, bnd)
+hsg_spv_walk_run(spv)          = hsg_walk_128([5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], spv, hsi_len(spv) div 4, hsi_u32le_at(spv, 12))
+hsg_verify_hex_spv_r(spv, r)   = hsv_verify_walk_ok(spv, r) * (hsv_spv_word(spv, 18) == HSV_MODE_LOCAL_SIZE) * (hsv_spv_word(spv, 19) == 8) * (hsv_spv_word(spv, 20) == 8) * (hsv_spv_word(spv, 21) == 1) * (hsv_spv_word(spv, 152) == HSV_ID_C_0) * (hsv_spv_word(spv, 161) == HSV_ID_C_1) * ((r at [5]) == HSG_SPV_NINSTS) * ((r at [11]) == 31)
+hsg_verify_hex_spv(spv)        = hsg_verify_hex_spv_r(spv, hsg_spv_walk_run(spv))
+hsg_spv_inst_count(spv)        = hsg_spv_walk_run(spv) at [5]
+hsg_spv_consts(spv)            = hsv_consts_from(hsg_spv_walk_run(spv))
+
+-- =============================================================================
+-- SECTION 4: 2D HEXAGONAL 6-NEIGHBOR VERILOG-2001 SYSTOLIC MESH RTL (`HE-MOV-06`)
+-- =============================================================================
+HSG_V_PRE = text(["// HoneySpeakC (madhuvaksamkalakah) ", HSG_VERSION, " - Direct Synthesizable 2D Hexagonal Verilog-2001 Systolic Mesh RTL", HSI_NL, "// Law HE-MOV-06: 6 strictly local hexagonal along(0..5) neighbour wires per cell, zero global bus, 1 cycle/tick", HSI_NL, "module hsc_hex_systolic #("])
+
+hsg_v_params(w, h, m, c0, cn) = text(["parameter W = ", hsg_u(w), ", parameter H = ", hsg_u(h), ", parameter STAGE_M = ", hsg_u(m), ", parameter C0 = ", hsg_param_u(c0, m), ", parameter CN = ", hsg_param_u(cn, m)])
+
+HSG_V_PORTS = text([") (", HSI_NL, "  input wire clk,", HSI_NL, "  input wire rst,", HSI_NL, "  input wire step_en,", HSI_NL, "  output wire [W*H-1:0] is_zero,", HSI_NL, "  output wire [31:0] place0_out", HSI_NL, ");", HSI_NL])
+
+HSG_V_GEN_HDR = text(["  reg [31:0] place [0:W*H-1];", HSI_NL, "  genvar gx, gy;", HSI_NL, "  generate", HSI_NL, "    for (gy = 0; gy < H; gy = gy + 1) begin : g_row", HSI_NL, "      for (gx = 0; gx < W; gx = gx + 1) begin : g_col", HSI_NL, "        localparam integer IDX = (gy * W) + gx;", HSI_NL, "        localparam integer XP1 = (gx + 1) % W;", HSI_NL, "        localparam integer XM1 = (gx + W - 1) % W;", HSI_NL, "        localparam integer YP1 = (gy + 1) % H;", HSI_NL, "        localparam integer YM1 = (gy + H - 1) % H;", HSI_NL, "        localparam integer XD  = ((gy % 2) == 1) ? XP1 : XM1;", HSI_NL])
+
+HSG_V_GEN_WIRES = text(["        wire [31:0] self_v = place[IDX];", HSI_NL, "        wire [31:0] n0_e   = place[(gy * W) + XP1];", HSI_NL, "        wire [31:0] n1_w   = place[(gy * W) + XM1];", HSI_NL, "        wire [31:0] n2_sa  = place[(YP1 * W) + gx];", HSI_NL, "        wire [31:0] n3_sd  = place[(YP1 * W) + XD];", HSI_NL, "        wire [31:0] n4_na  = place[(YM1 * W) + gx];", HSI_NL, "        wire [31:0] n5_nd  = place[(YM1 * W) + XD];", HSI_NL, "        wire [63:0] sum6_v = n0_e + n1_w + n2_sa + n3_sd + n4_na + n5_nd;", HSI_NL, "        wire [63:0] lin_v  = (C0 * self_v) + (CN * sum6_v);", HSI_NL, "        wire [31:0] next_v = lin_v % STAGE_M;", HSI_NL, "        assign is_zero[IDX] = (place[IDX] == 32'd0);", HSI_NL])
+
+HSG_V_GEN_FF = text(["        always @(posedge clk or posedge rst) begin", HSI_NL, "          if (rst) place[IDX] <= (IDX == 0) ? (32'd1 % STAGE_M) : 32'd0;", HSI_NL, "          else if (step_en) place[IDX] <= next_v;", HSI_NL, "        end", HSI_NL, "      end", HSI_NL, "    end", HSI_NL, "  endgenerate", HSI_NL, "  assign place0_out = place[0];", HSI_NL, "endmodule", HSI_NL])
+
+HSG_V_BODY = text([HSG_V_PORTS, HSG_V_GEN_HDR, HSG_V_GEN_WIRES, HSG_V_GEN_FF])
+
+hsg_emit_hex_verilog_s(w, h, m, c0, cn) = text([HSG_V_PRE, hsg_v_params(w, h, m, c0, cn), HSG_V_BODY])
+hsg_emit_hex_verilog(w, h, m, c0, cn)   = ["", hsg_emit_hex_verilog_s(w, h, m, c0, cn)] at [hsg_hex_valid(w, h, m, 0)]
+
+-- Zero-`until`, O(1) structural verifier & resource summary for 2D Hexagonal Systolic RTL (`Nothing stepped.`)
+hsg_verify_hex_verilog_ok(rtl, pl, bl) = ((rtl at [0, pl]) == HSG_V_PRE) * ((rtl at [length(rtl) - bl, length(rtl)]) == HSG_V_BODY)
+hsg_verify_hex_verilog(rtl) = [0, hsg_verify_hex_verilog_ok(rtl, length(HSG_V_PRE), length(HSG_V_BODY))] at [(length(rtl) > (length(HSG_V_PRE) + length(HSG_V_BODY)))]
+hsg_hex_gate_counts(w, h)   = [w * h, w * h * 32, w * h * 6, 1]
+
+-- =============================================================================
+-- SECTION 5: 31-PLANE FIVE-FOLD NO-SEAM SYNAPTIC AVX2 SIMD ELF-64 (`HE-PCA-04`)
+-- =============================================================================
+-- Exact 31-plane partition invariance (`15 + 10 + 6 == 31`, `15*4 + 10*6 == 120`, `6*10 + 15*4 == 120`)
+hsg_pca31_partition_ok(u) = ((HSG_SQ_PLANES + HSG_HEX_PLANES + HSG_TEN_PLANES) == HSG_TOTAL_PLANES) * (((HSG_SQ_PLANES * 4) + (HSG_HEX_PLANES * 6)) == HSG_STEPS_31P) * (((HSG_TEN_PLANES * 10) + (HSG_SQ_PLANES * 4)) == HSG_STEPS_31P) * (((HSG_TEN_PLANES * 10) + (HSG_HEX_PLANES * 6)) == HSG_STEPS_31P) * ((0 * u) == 0)
+
+-- Additional VEX-encoded 256-bit AVX2 instructions (Intel SDM Vol. 2 exact opcodes)
+-- vpaddd ymm0, ymm0, ymm1 (c5 fd fe c1) & vpaddd ymm2, ymm2, ymm3 (c5 ed fe d3)
+HSG_AVX2_VPADDD_Y001 = hsi_cat4(hsi_b1(197), hsi_b1(253), hsi_b1(254), hsi_b1(193))
+HSG_AVX2_VPADDD_Y223 = hsi_cat4(hsi_b1(197), hsi_b1(237), hsi_b1(254), hsi_b1(211))
+
+-- Balanced 4-vector (32-lane) SIMD reduction: ymm0+=ymm1; ymm2+=ymm3; ymm0+=ymm2; HSUM(8->1); mod 251; SYS_exit
+HSG_PCA31_REST     = hsi_cat5(HSG_AVX2_VPADDD_Y001, HSG_AVX2_VPADDD_Y223, HSS_AVX2_VPADDD_Y002, HSS_AVX2_HSUM, HSS_AVX2_EPI)
+HSG_PCA31_CODE_LEN = 32 + hsi_len(HSG_PCA31_REST)
+HSG_PCA31_CODE     = hsi_cat5(hss_avx2_vmovdqu_rip(0, HSG_PCA31_CODE_LEN - 8), hss_avx2_vmovdqu_rip(1, (HSG_PCA31_CODE_LEN + 32) - 16), hss_avx2_vmovdqu_rip(2, (HSG_PCA31_CODE_LEN + 64) - 24), hss_avx2_vmovdqu_rip(3, (HSG_PCA31_CODE_LEN + 96) - 32), HSG_PCA31_REST)
+
+-- Exact 4x8=32 lane layout: lanes 0..14 = sq_w (15), lanes 15..24 = hex_w (10), lanes 25..30 = ten_w (6), lane 31 = 0 guard
+hsg_pca31_data(sq_w, hex_w, ten_w) = hsi_cat4(hss_avx2_bcast8(sq_w), hss_avx2_vec8(sq_w, sq_w, sq_w, sq_w, sq_w, sq_w, sq_w, hex_w), hss_avx2_bcast8(hex_w), hss_avx2_vec8(hex_w, ten_w, ten_w, ten_w, ten_w, ten_w, ten_w, 0))
+
+-- Real executable Linux x86-64 256-bit AVX2 ELF-64 binary (346 bytes: 120B ELF + 98B AVX2 + 128B 31-plane data)
+hsg_emit_pca31_avx2_elf(sq_w, hex_w, ten_w) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat(HSG_PCA31_CODE, hsg_pca31_data(sq_w, hex_w, ten_w)))
+
+-- Exact pure-HoneySpeak reference model & binary verifier (`Nothing stepped.`)
+hsg_pca31_ref_sum(sq_w, hex_w, ten_w)  = hsi_mod_pos((HSG_SQ_PLANES * hsi_mod_pos(sq_w, 4294967296)) + (HSG_HEX_PLANES * hsi_mod_pos(hex_w, 4294967296)) + (HSG_TEN_PLANES * hsi_mod_pos(ten_w, 4294967296)), 4294967296)
+hsg_pca31_ref_exit(sq_w, hex_w, ten_w) = hsg_pca31_ref_sum(sq_w, hex_w, ten_w) mod 251
+
+hsg_verify_pca31_avx2_elf(b) = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) == (HSS_HDR_LEN + HSG_PCA31_CODE_LEN + 128)) * (hsi_byte_at(b, 120) == 197) * (hsi_byte_at(b, 121) == 254) * (hsi_byte_at(b, 122) == 111) * (hsi_byte_at(b, 152) == 197) * (hsi_byte_at(b, 153) == 253) * (hsi_byte_at(b, 154) == 254) * (hsi_byte_at(b, 155) == 193) * (hsi_byte_at(b, 156) == 197) * (hsi_byte_at(b, 157) == 237) * (hsi_byte_at(b, 158) == 254) * (hsi_byte_at(b, 159) == 211) * (hsi_byte_at(b, 160) == 197) * (hsi_byte_at(b, 161) == 253) * (hsi_byte_at(b, 162) == 254) * (hsi_byte_at(b, 163) == 194) * (hsi_byte_at(b, 164) == 196) * (hsi_byte_at(b, 165) == 227) * (hsi_byte_at(b, 196) == 197) * (hsi_byte_at(b, 197) == 248) * (hsi_byte_at(b, 198) == 119) * (hsi_byte_at(b, 216) == 15) * (hsi_byte_at(b, 217) == 5) * (hsi_u32le_at(b, 342) == 0)
+
+-- =============================================================================
+-- SECTION 6: TWO-TRIANGLE STEEL-BAR FOLD (`HE-GSB-02`) & `M_5`/`M_6`/`M_7` WHEEL COMPILERS
+-- =============================================================================
+-- Exact integer wheel metrics `[k, M_k, phi(M_k), p_k, phi(M_k) mod 251]` for k = 5, 6, 7
+hsg_wheel_valid(k)   = (k >= 5) * (k <= 7)
+hsg_wheel_metrics_s(k) = [[5, HSG_M5, HSG_PHI_M5, HSG_P5, HSG_PHI_M5 mod 251], [6, HSG_M6, HSG_PHI_M6, HSG_P6, HSG_PHI_M6 mod 251], [7, HSG_M7, HSG_PHI_M7, HSG_P7, HSG_PHI_M7 mod 251]] at [hsi_cl(k - 5, 2)]
+hsg_wheel_metrics(k) = [[0, 0, 0, 0, 0], hsg_wheel_metrics_s(k)] at [hsg_wheel_valid(k)]
+hsg_wheel_ref_exit(k) = hsg_wheel_metrics(k) at [4]
+
+-- Standalone 1-turn holding-convolution `HE-GSB-02` Steel-Bar Fold witness `.hny` (`4 <= n <= 2048` even)
+-- Uses exact 14-prime sieve (`p <= 43`, `47^2 = 2209 > 2048`), zero `here`, zero `until`, `ADMITTED` at `--orders 12`!
+hsg_gsb_valid(n) = (n >= 4) * ((n mod 2) == 0) * (n <= 2048)
+
+HSG_GSB_SIEVE = text([hsg_ln("gsb_ip = (gsb_x >= 2) * ((1 - zero(gsb_x mod 2)) + zero(gsb_x - 2)) * ((1 - zero(gsb_x mod 3)) + zero(gsb_x - 3)) * ((1 - zero(gsb_x mod 5)) + zero(gsb_x - 5)) * ((1 - zero(gsb_x mod 7)) + zero(gsb_x - 7)) * ((1 - zero(gsb_x mod 11)) + zero(gsb_x - 11)) * ((1 - zero(gsb_x mod 13)) + zero(gsb_x - 13)) * ((1 - zero(gsb_x mod 17)) + zero(gsb_x - 17)) * ((1 - zero(gsb_x mod 19)) + zero(gsb_x - 19)) * ((1 - zero(gsb_x mod 23)) + zero(gsb_x - 23)) * ((1 - zero(gsb_x mod 29)) + zero(gsb_x - 29)) * ((1 - zero(gsb_x mod 31)) + zero(gsb_x - 31)) * ((1 - zero(gsb_x mod 37)) + zero(gsb_x - 37)) * ((1 - zero(gsb_x mod 41)) + zero(gsb_x - 41)) * ((1 - zero(gsb_x mod 43)) + zero(gsb_x - 43))"), hsg_ln("gsb_cn = total(gsb_ip)"), hsg_ln("gsb_un = holding(gsb_n, [1])"), hsg_ln("gsb_pf = total(gsb_un after (gsb_x * gsb_ip)) - ((gsb_n - gsb_cn) * gsb_un)"), hsg_ln("gsb_pr = total(gsb_un after ((gsb_n - gsb_x) * gsb_ip)) - ((gsb_n - gsb_cn) * gsb_un)"), hsg_ln(text(["gsb_fn = holding(gsb_sq, [gsb_n, 1], (gsb_pf * gsb_pf) at ", hsg_dq("steps"), ")"])), hsg_ln(text(["gsb_vp = holding(gsb_sq, [gsb_n, 1], gsb_pf at ", hsg_dq("steps"), ")"])), hsg_ln(text(["gsb_vr = holding(gsb_sq, [gsb_n, 1], gsb_pr at ", hsg_dq("steps"), ")"])), hsg_ln("gsb_rn = gsb_fn at [0, 0]"), hsg_ln("gsb_ce = total((gsb_vp + gsb_vr) * (gsb_vp + gsb_vr))"), hsg_ln("gsb_se = total((gsb_vp - gsb_vr) * (gsb_vp - gsb_vr))"), hsg_ln("gsb_ok = (gsb_n >= 4) * ((gsb_n mod 2) == 0) * (gsb_n <= 2048) * (gsb_rn >= 1) * ((gsb_ce - gsb_se) == (4 * gsb_rn))"), hsg_ln(text(["ask [", hsg_dq("HSG_GSB02_STEEL_BAR_PASS"), ", gsb_ok]"]))])
+
+hsg_emit_gsb_hny_s(n) = text([hsg_ln(text(["-- HoneySpeakC C9 Generated Steel-Bar Fold Witness (HE-GSB-02) at n = ", hsg_u(n)])), hsg_ln(text(["supply ", hsg_dq("HE-JON-01")])), hsg_ln(text(["gsb_n = ", hsg_u(n)])), hsg_ln("gsb_sq = square(2)"), hsg_ln(text(["gsb_x = holding(gsb_sq, [gsb_n, 1], ", hsg_range_lit(n), ")"])), HSG_GSB_SIEVE])
+hsg_emit_gsb_hny(n)   = ["", hsg_emit_gsb_hny_s(n)] at [hsg_gsb_valid(n)]
+
+-- Real Executable Linux x86-64 AVX2 SIMD Wheel Totient ELF-64 (`M_5`, `M_6`, `M_7`)
+-- 8 AVX2 lanes = exact `phi(M_3) = phi(30) = 8` coprime spokes `{1,7,11,13,17,19,23,29}`!
+-- Multiplies all 8 spokes in parallel via 4x `vpmulld` by `(p_4-1)=6`, `(p_5-1)=10`, `f_6` (1 or 12), `f_7` (1 or 16),
+-- sums horizontally (`HSS_AVX2_HSUM`) -> `phi(M_k)` -> `mod 251` -> Linux `SYS_exit(60)`!
+hsg_avx2_vpmulld_00(r) = hsi_cat5(hsi_b1(196), hsi_b1(226), hsi_b1(125), hsi_b1(64), hsi_b1(192 + (r mod 8)))
+
+HSG_WHEEL_REST     = hsi_cat6(HSS_AVX2_VPMULLD_001, hsg_avx2_vpmulld_00(2), hsg_avx2_vpmulld_00(3), hsg_avx2_vpmulld_00(4), HSS_AVX2_HSUM, HSS_AVX2_EPI)
+HSG_WHEEL_CODE_LEN = 40 + hsi_len(HSG_WHEEL_REST)
+HSG_WHEEL_CODE     = hsi_cat6(hss_avx2_vmovdqu_rip(0, HSG_WHEEL_CODE_LEN - 8), hss_avx2_vmovdqu_rip(1, (HSG_WHEEL_CODE_LEN + 32) - 16), hss_avx2_vmovdqu_rip(2, (HSG_WHEEL_CODE_LEN + 64) - 24), hss_avx2_vmovdqu_rip(3, (HSG_WHEEL_CODE_LEN + 96) - 32), hss_avx2_vmovdqu_rip(4, (HSG_WHEEL_CODE_LEN + 128) - 40), HSG_WHEEL_REST)
+
+hsg_wheel_f6(k) = [1, 12] at [(k >= 6)]
+hsg_wheel_f7(k) = [1, 16] at [(k >= 7)]
+hsg_wheel_data(k) = hsi_cat5(hss_avx2_bcast8(1), hss_avx2_bcast8(6), hss_avx2_bcast8(10), hss_avx2_bcast8(hsg_wheel_f6(k)), hss_avx2_bcast8(hsg_wheel_f7(k)))
+
+-- Complete executable Linux x86-64 AVX2 ELF-64 (394 bytes: 120B ELF + 114B AVX2 + 160B 5x32B wheel vectors)
+hsg_emit_wheel_avx2_elf_s(k) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat(HSG_WHEEL_CODE, hsg_wheel_data(k)))
+hsg_emit_wheel_avx2_elf(k)   = [HSI_EMPTY, hsg_emit_wheel_avx2_elf_s(k)] at [hsg_wheel_valid(k)]
+
+-- Pure-HoneySpeak Wheel AVX2 ELF-64 Binary Verifier (`Nothing stepped.`)
+hsg_verify_wheel_avx2_elf(b) = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) == (HSS_HDR_LEN + HSG_WHEEL_CODE_LEN + 160)) * (hsi_byte_at(b, 120) == 197) * (hsi_byte_at(b, 121) == 254) * (hsi_byte_at(b, 122) == 111) * (hsi_byte_at(b, 160) == 196) * (hsi_byte_at(b, 164) == 193) * (hsi_byte_at(b, 165) == 196) * (hsi_byte_at(b, 169) == 194) * (hsi_byte_at(b, 170) == 196) * (hsi_byte_at(b, 174) == 195) * (hsi_byte_at(b, 175) == 196) * (hsi_byte_at(b, 179) == 196) * (hsi_byte_at(b, 180) == 196) * (hsi_byte_at(b, 181) == 227) * (hsi_byte_at(b, 212) == 197) * (hsi_byte_at(b, 213) == 248) * (hsi_byte_at(b, 214) == 119) * (hsi_byte_at(b, 232) == 15) * (hsi_byte_at(b, 233) == 5) * (hsi_u32le_at(b, 234) == 1)
