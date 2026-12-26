@@ -1,0 +1,18 @@
+done 01
+done 02
+done 03
+skip 04 game-pipeline script does not apply to honeyspeakc; verified via full verify_all.sh 12 (0 failures) at item 21
+done 05
+done 06
+done 07
+skip 08 game-pipeline script does not apply to honeyspeakc; full verify_all.sh 12 passed with 0 failures (16/16 pred sheets, 0 collisions across 140 ecosystem libs = 22522 symbols, C1..C13 + t01..t16 ADMITTED at --orders 12, 14/14 new C13 F1+F7 witnesses executed standalone, Stage1==Stage2 self-host fixed point) at item 21
+done 09
+skip 10 local honeyspeakc C13 v0.4.2 32-family witness compiler sync commit (383f445); zero read-only upstream files modified
+done 11
+done 12
+commit 383f445
+done 13
+done 14
+done 21
+done 22
+done 23
