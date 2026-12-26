@@ -1,0 +1,18 @@
+done 01
+done 02
+done 03
+skip 04 game-pipeline script does not apply to honeyspeakc; verified via verify_all.sh 12 at item 21
+done 05
+done 06
+done 07
+skip 08 game-pipeline script does not apply to honeyspeakc; full verify_all.sh 12 passed with 0 failures at item 21
+done 09
+skip 10 local honeyspeakc C13 25-family Honey-Model extension + synced ceilings commit (ed69004); zero read-only upstream files modified
+done 11
+done 12
+commit ed69004
+done 13
+done 14
+done 21
+done 22
+done 23
