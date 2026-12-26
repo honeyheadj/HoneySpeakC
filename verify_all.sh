@@ -99,11 +99,11 @@ if [[ -f "$SWARM_BUNDLE" ]]; then
   echo "[OK] 0 symbol collisions across Unified Ecosystem ($(basename "$SWARM_BUNDLE") + 13 HoneySpeakC = $E_UNIQ unique symbols)"
 fi
 
-# 4. Pre-run prediction SHA-256 integrity check (all 15 sheets!)
+# 4. Pre-run prediction SHA-256 integrity check (all 16 sheets!)
 PRED_CNT=$(ls -1 "$ROOT"/tests/*.pred.sha256 | wc -l)
-(( PRED_CNT == 15 )) || { echo "FAIL: expected 15 prediction sheets, found $PRED_CNT"; exit 1; }
+(( PRED_CNT == 16 )) || { echo "FAIL: expected 16 prediction sheets, found $PRED_CNT"; exit 1; }
 ( cd "$ROOT" && sha256sum -c tests/*.pred.sha256 )
-echo "[OK] All 15/15 pre-run prediction SHA-256 sheets verified"
+echo "[OK] All 16/16 pre-run prediction SHA-256 sheets verified"
 
 # 5. Pure-library Law L1 gates (C1..C13 at --orders 12, including C13 standalone C1+C7+C13!)
 "$ROOT/hsc_gate.sh" "$ROOT/src/hsc_ir.hny"               --standalone --pure-lib --orders "$ORDERS"
@@ -139,6 +139,8 @@ echo "[OK] All 15/15 pre-run prediction SHA-256 sheets verified"
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t14_witness_compiler.hny" --libs 13 --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t15_witness_compiler_v041.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_parser.hny" --extra "$ROOT/src/hsc_witness_compiler.hny" --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t15_witness_compiler_v041.hny" --libs 13 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t16_witness_compiler_v042.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_parser.hny" --extra "$ROOT/src/hsc_witness_compiler.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t16_witness_compiler_v042.hny" --libs 13 --orders "$ORDERS" --assert-pass
 
 # 7. Real Silicon & End-to-End CLI Pipeline Verification
 _VT="$(mktemp -d "/tmp/hsc_verify_${$}_XXXXXX")"

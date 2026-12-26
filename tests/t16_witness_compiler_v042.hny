@@ -1,0 +1,51 @@
+-- TEST 16: C13 NATIVE HONEYSPEAK WITNESS COMPILER v0.4.2 UPGRADE (32 FAMILIES: F1 KINDS 30..32 + F7 KINDS 33..36)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t16_witness_compiler_v042.hny
+-- Gate (standalone): ./hsc_gate.sh tests/t16_witness_compiler_v042.hny --standalone --extra src/hsc_ir.hny --extra src/hsc_parser.hny --extra src/hsc_witness_compiler.hny --orders 12 --assert-pass
+-- Gate (merged):     ./hsc_gate.sh tests/t16_witness_compiler_v042.hny --libs 13 --orders 12 --assert-pass
+-- ZERO `until` loops (`Nothing stepped.`), zero backslash escapes, strict `t16_` prefix.
+
+-- =============================================================================
+-- 1. 32-FAMILY REGISTRY METADATA & BILINGUAL ZERO-`until` COMPILER HELPER
+-- =============================================================================
+t16_meta_ok = (HSX_FAM_SNF_OBSTRUCT == 26) * (HSX_FAM_KORSELT == 27) * (HSX_FAM_TOWER_LIFT == 28) * (HSX_FAM_GLUING_SEAM == 29) * (HSX_FAM_HOLONOMY_GAP == 30) * (HSX_FAM_ICOSAHEDRAL == 31) * (HSX_FAM_HARPER_HALL == 32) * (length(HSX_FAM_DEVA) == 33) * (length(HSX_FAM_IAST) == 33) * hsp_contains(hsx_summary, text([HSI_DQ, "families", HSI_DQ, ":32"])) * (hsx_fam_id("स्थानीयबाधा") == 26) * (hsx_fam_id("sthānīyabādhā") == 26) * (hsx_fam_id("कपटमूलम्") == 27) * (hsx_fam_id("kapaṭamūlam") == 27) * (hsx_fam_id("स्तम्भबाधा") == 28) * (hsx_fam_id("stambhabādhā") == 28) * (hsx_fam_id("सन्धितलम्") == 29) * (hsx_fam_id("sandhitalam") == 29) * (hsx_fam_id("भ्रमणान्तरम्") == 30) * (hsx_fam_id("bhramaṇāntaram") == 30) * (hsx_fam_id("विंशतिफलकम्") == 31) * (hsx_fam_id("viṃśatiphalakam") == 31) * (hsx_fam_id("चुम्बकबन्धः") == 32) * (hsx_fam_id("cumbakabandhaḥ") == 32)
+
+t16_ast_eq(a, b) = ((a at [0]) == (b at [0])) * ((a at [1]) == (b at [1])) * ((a at [2]) == (b at [2])) * ((a at [3]) == (b at [3])) * ((a at [4]) == (b at [4])) * ((a at [5]) == (b at [5])) * ((a at [6]) == (b at [6])) * ((a at [7]) == (b at [7])) * ((a at [8]) == (b at [8])) * ((a at [9]) == (b at [9]))
+
+t16_chk_res(rd, ri, ad, ai, ep, ef, etag, ds, is) = t16_ast_eq(ad, ai) * ((ad at [0]) == 1) * ((ad at [1]) == ep) * ((ad at [2]) == ef) * (hsx_render_deva(ad) == ds) * (hsx_render_iast(ai) == is) * ((rd at [0]) == 1) * ((ri at [0]) == 1) * ((rd at [1]) == ep) * ((rd at [2]) == ef) * ((rd at [6]) == 1) * ((ri at [6]) == 1) * ((rd at [3]) == (ri at [3])) * ((rd at [4]) == ds) * ((rd at [5]) == is) * ((ri at [4]) == ds) * ((ri at [5]) == is) * hsp_contains(rd at [3], "-- HoneySpeak (Deva): ") * hsp_contains(rd at [3], "-- HoneySpeak (IAST): ") * hsp_contains(rd at [3], etag) * hsp_is_step_clean(rd at [3]) * (1 - hsp_has_until(rd at [3]))
+
+t16_pair(ds, is, ep, ef, etag) = t16_chk_res(hsx_compile_witness(ds), hsx_compile_witness(is), hsx_parse_witness(ds), hsx_parse_witness(is), ep, ef, etag, ds, is)
+
+ask ["T16_META_32_PASS", t16_meta_ok]
+
+-- =============================================================================
+-- 2. F1 FAMILIES 26..28: DEVA == IAST BIT-EXACT & ZERO `until`
+-- =============================================================================
+t16_f26 = t16_pair("प्रमेयम् स्थानीयबाधा 1 3 15 45 सिद्धम् ।", "prameyam sthānīyabādhā 1 3 15 45 siddham |", 1, 26, "HSW_SNF_OBSTRUCTION_PASS") * t16_pair("खण्डनम् स्थानीयबाधा 1 5 9 45 विरोधः ।", "khaṇḍanam sthānīyabādhā 1 5 9 45 virodhaḥ |", 2, 26, "FA_SNF_OBSTRUCTION_CEX_PASS") * t16_pair("खण्डनम् स्थानीयबाधा 1 2 15 45 विरोधः ।", "khaṇḍanam sthānīyabādhā 1 2 15 45 virodhaḥ |", 2, 26, "FA_SNF_OBSTRUCTION_CEX_PASS")
+
+t16_f27 = t16_pair("प्रमेयम् कपटमूलम् 101 सिद्धम् ।", "prameyam kapaṭamūlam 101 siddham |", 1, 27, "HSW_KORSELT_PRIME_PASS") * t16_pair("खण्डनम् कपटमूलम् 561 विरोधः ।", "khaṇḍanam kapaṭamūlam 561 virodhaḥ |", 2, 27, "FA_KORSELT_CEX_PASS") * t16_pair("खण्डनम् कपटमूलम् 1729 विरोधः ।", "khaṇḍanam kapaṭamūlam 1729 virodhaḥ |", 2, 27, "FA_KORSELT_CEX_PASS")
+
+t16_f28 = t16_pair("प्रमेयम् स्तम्भबाधा 1 0 सिद्धम् ।", "prameyam stambhabādhā 1 0 siddham |", 1, 28, "HSW_TOWER_LIFT_PASS") * t16_pair("प्रमेयम् स्तम्भबाधा 4 1 सिद्धम् ।", "prameyam stambhabādhā 4 1 siddham |", 1, 28, "HSW_TOWER_LIFT_PASS") * t16_pair("खण्डनम् स्तम्भबाधा 4 0 विरोधः ।", "khaṇḍanam stambhabādhā 4 0 virodhaḥ |", 2, 28, "FA_TOWER_LIFT_CEX_PASS") * t16_pair("खण्डनम् स्तम्भबाधा 1 1 विरोधः ।", "khaṇḍanam stambhabādhā 1 1 virodhaḥ |", 2, 28, "FA_TOWER_LIFT_CEX_PASS")
+
+ask ["T16_F1_FAM_26_28_PASS", t16_f26 * t16_f27 * t16_f28]
+
+-- =============================================================================
+-- 3. F7 TOPOLOGICAL FAMILIES 29..32: DEVA == IAST BIT-EXACT & ZERO `until`
+-- =============================================================================
+t16_f29 = t16_pair("प्रमेयम् सन्धितलम् 3 6 12 सिद्धम् ।", "prameyam sandhitalam 3 6 12 siddham |", 1, 29, "HSW_GLUING_SEAM_PASS") * t16_pair("प्रमेयम् सन्धितलम् 2 6 18 सिद्धम् ।", "prameyam sandhitalam 2 6 18 siddham |", 1, 29, "HSW_GLUING_SEAM_PASS") * t16_pair("खण्डनम् सन्धितलम् 4 6 12 विरोधः ।", "khaṇḍanam sandhitalam 4 6 12 virodhaḥ |", 2, 29, "FA_GLUING_SEAM_CEX_PASS") * t16_pair("खण्डनम् सन्धितलम् 2 3 5 विरोधः ।", "khaṇḍanam sandhitalam 2 3 5 virodhaḥ |", 2, 29, "FA_GLUING_SEAM_CEX_PASS")
+
+t16_f30 = t16_pair("प्रमेयम् भ्रमणान्तरम् 0 1 1 0 सिद्धम् ।", "prameyam bhramaṇāntaram 0 1 1 0 siddham |", 1, 30, "HSW_HOLONOMY_GAP_PASS") * t16_pair("प्रमेयम् भ्रमणान्तरम् 3 1 1 0 सिद्धम् ।", "prameyam bhramaṇāntaram 3 1 1 0 siddham |", 1, 30, "HSW_HOLONOMY_GAP_PASS") * t16_pair("खण्डनम् भ्रमणान्तरम् 1 0 1 1 विरोधः ।", "khaṇḍanam bhramaṇāntaram 1 0 1 1 virodhaḥ |", 2, 30, "FA_HOLONOMY_GAP_CEX_PASS") * t16_pair("खण्डनम् भ्रमणान्तरम् 2 1 1 1 विरोधः ।", "khaṇḍanam bhramaṇāntaram 2 1 1 1 virodhaḥ |", 2, 30, "FA_HOLONOMY_GAP_CEX_PASS")
+
+t16_f31 = t16_pair("प्रमेयम् विंशतिफलकम् 1 1 1 1 सिद्धम् ।", "prameyam viṃśatiphalakam 1 1 1 1 siddham |", 1, 31, "HSW_ICOSAHEDRAL_CUT_PASS") * t16_pair("प्रमेयम् विंशतिफलकम् 2 1 1 2 सिद्धम् ।", "prameyam viṃśatiphalakam 2 1 1 2 siddham |", 1, 31, "HSW_ICOSAHEDRAL_CUT_PASS") * t16_pair("खण्डनम् विंशतिफलकम् 2 0 0 2 विरोधः ।", "khaṇḍanam viṃśatiphalakam 2 0 0 2 virodhaḥ |", 2, 31, "FA_ICOSAHEDRAL_CUT_CEX_PASS") * t16_pair("खण्डनम् विंशतिफलकम् 2 1 0 2 विरोधः ।", "khaṇḍanam viṃśatiphalakam 2 1 0 2 virodhaḥ |", 2, 31, "FA_ICOSAHEDRAL_CUT_CEX_PASS")
+
+t16_f32 = t16_pair("प्रमेयम् चुम्बकबन्धः 2 5 1 सिद्धम् ।", "prameyam cumbakabandhaḥ 2 5 1 siddham |", 1, 32, "HSW_HARPER_HALL_PASS") * t16_pair("प्रमेयम् चुम्बकबन्धः 3 8 1 सिद्धम् ।", "prameyam cumbakabandhaḥ 3 8 1 siddham |", 1, 32, "HSW_HARPER_HALL_PASS") * t16_pair("खण्डनम् चुम्बकबन्धः 3 8 4 विरोधः ।", "khaṇḍanam cumbakabandhaḥ 3 8 4 virodhaḥ |", 2, 32, "FA_HARPER_HALL_CEX_PASS") * t16_pair("खण्डनम् चुम्बकबन्धः 2 6 1 विरोधः ।", "khaṇḍanam cumbakabandhaḥ 2 6 1 virodhaḥ |", 2, 32, "FA_HARPER_HALL_CEX_PASS")
+
+ask ["T16_F7_FAM_29_32_PASS", t16_f29 * t16_f30 * t16_f31 * t16_f32]
+
+-- =============================================================================
+-- 4. STRICT PLANTED-FAULT & POLARITY REJECTION FIREWALL (FAMILIES 26..32)
+-- =============================================================================
+t16_rej(s) = ((hsx_parse_witness(s) at [0]) == 0) * ((hsx_compile_witness(s) at [0]) == 0) * ((hsx_compile_witness(s) at [6]) == 0) * (hsx_emit_hny(hsx_parse_witness(s)) == "")
+
+t16_rej_all = t16_rej("प्रमेयम् स्थानीयबाधा 1 5 9 45 सिद्धम् ।") * t16_rej("खण्डनम् स्थानीयबाधा 1 3 15 45 विरोधः ।") * t16_rej("प्रमेयम् कपटमूलम् 561 सिद्धम् ।") * t16_rej("प्रमेयम् कपटमूलम् 100 सिद्धम् ।") * t16_rej("प्रमेयम् स्तम्भबाधा 4 0 सिद्धम् ।") * t16_rej("खण्डनम् स्तम्भबाधा 4 1 विरोधः ।") * t16_rej("प्रमेयम् सन्धितलम् 4 6 12 सिद्धम् ।") * t16_rej("खण्डनम् सन्धितलम् 3 6 12 विरोधः ।") * t16_rej("प्रमेयम् भ्रमणान्तरम् 1 0 1 1 सिद्धम् ।") * t16_rej("खण्डनम् भ्रमणान्तरम् 3 1 1 0 विरोधः ।") * t16_rej("प्रमेयम् विंशतिफलकम् 2 1 0 2 सिद्धम् ।") * t16_rej("खण्डनम् विंशतिफलकम् 2 1 1 2 विरोधः ।") * t16_rej("प्रमेयम् चुम्बकबन्धः 3 8 4 सिद्धम् ।") * t16_rej("प्रमेयम् चुम्बकबन्धः 2 6 1 सिद्धम् ।") * t16_rej("खण्डनम् चुम्बकबन्धः 3 8 1 विरोधः ।")
+
+ask ["T16_PLANTED_FAULT_REJ_PASS", t16_rej_all]

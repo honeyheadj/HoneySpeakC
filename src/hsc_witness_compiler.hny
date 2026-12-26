@@ -53,6 +53,14 @@ HSX_FAM_JOIN_NOGO        = 22
 HSX_FAM_CLOSURE_ORBIT12  = 23
 HSX_FAM_SELECTOR_RAY     = 24
 HSX_FAM_EM_TORUS         = 25
+HSX_FAM_SNF_OBSTRUCT     = 26
+HSX_FAM_KORSELT          = 27
+HSX_FAM_TOWER_LIFT       = 28
+HSX_FAM_GLUING_SEAM      = 29
+HSX_FAM_HOLONOMY_GAP     = 30
+HSX_FAM_ICOSAHEDRAL      = 31
+HSX_FAM_HARPER_HALL      = 32
+HSX_S32                  = 4294967296
 
 HSX_INVALID_AST = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 HSX_INVALID_RES = [0, 0, 0, "", "", "", 0]
@@ -82,12 +90,55 @@ hsx_cr_pp(q)    = [[[[[[[0, q] at [(q >= 2) * (hsx_cr_rem(q) == q)], 13] at [(hs
 hsx_cr_mm(mn, mx) = [1, [1, hsx_pos1(hsx_cr_pp(mx div hsx_pos1(mn))) ^ hsi_min2(128, hsx_cr_phi(mn))] at [(hsx_cr_pp(mx div hsx_pos1(mn)) > 0)]] at [((mx mod hsx_pos1(mn)) == 0)]
 hsx_cyclo_res(r, s) = [1, hsx_cr_mm(hsi_max2(2, hsi_min2(256, hsi_min2(r, s))), hsi_max2(2, hsi_min2(256, hsi_max2(r, s))))] at [(r >= 2) * (r <= 256) * (s >= 2) * (s <= 256) * (r != s)]
 
+-- Exact Zero-`until` Oracles for Families 27 & 29..32 (Korselt MR, Gluing Seam, Icosahedral Q(phi), Harper-Hall)
+hsx_sel(c, t, f) = f + (c * (t - f))
+hsx_pm1(acc, b, e, m, p2)  = hsx_sel(((e div p2) mod 2) == 1, (((acc * acc) mod m) * b) mod m, (acc * acc) mod m)
+hsx_pm3(acc, b, e, m, p2)  = hsx_pm1(hsx_pm1(hsx_pm1(acc, b, e, m, p2 * 4), b, e, m, p2 * 2), b, e, m, p2)
+hsx_pm6(acc, b, e, m, p2)  = hsx_pm3(hsx_pm3(acc, b, e, m, p2 * 8), b, e, m, p2)
+hsx_pm12(acc, b, e, m, p2) = hsx_pm6(hsx_pm6(acc, b, e, m, p2 * 64), b, e, m, p2)
+hsx_pm18(acc, b, e, m, p2) = hsx_pm6(hsx_pm12(acc, b, e, m, p2 * 64), b, e, m, p2)
+hsx_pm30(b, e, m)          = hsx_pm12(hsx_pm18(1, b mod hsx_sel(m >= 2, m, 2), e, hsx_sel(m >= 2, m, 2), 4096), b mod hsx_sel(m >= 2, m, 2), e, hsx_sel(m >= 2, m, 2), 1)
+hsx_od1(e)   = hsx_sel(((e mod 2) == 0) * (e > 0), e div 2, e)
+hsx_od3(e)   = hsx_od1(hsx_od1(hsx_od1(e)))
+hsx_od6(e)   = hsx_od3(hsx_od3(e))
+hsx_od15(e)  = hsx_od6(hsx_od6(hsx_od3(e)))
+hsx_od30(e)  = hsx_od15(hsx_od15(e))
+hsx_mr_s1(st, d, n, p2)  = (((st mod HSX_S32) * (st mod HSX_S32)) mod n) + (((((st div HSX_S32) + (((d * p2) < (n - 1)) * ((((st mod HSX_S32) * (st mod HSX_S32)) mod n) == (n - 1)))) > 0)) * HSX_S32)
+hsx_mr_s3(st, d, n, p2)  = hsx_mr_s1(hsx_mr_s1(hsx_mr_s1(st, d, n, p2), d, n, p2 * 2), d, n, p2 * 4)
+hsx_mr_s6(st, d, n, p2)  = hsx_mr_s3(hsx_mr_s3(st, d, n, p2), d, n, p2 * 8)
+hsx_mr_s12(st, d, n, p2) = hsx_mr_s6(hsx_mr_s6(st, d, n, p2), d, n, p2 * 64)
+hsx_mr_s24(st, d, n, p2) = hsx_mr_s12(hsx_mr_s12(st, d, n, p2), d, n, p2 * 4096)
+hsx_mr_s29(st, d, n)     = hsx_mr_s1(hsx_mr_s1(hsx_mr_s3(hsx_mr_s24(st, d, n, 2), d, n, 33554432), d, n, 268435456), d, n, 536870912)
+hsx_mr_init(x0, n)       = x0 + ((((x0 == 1) + (x0 == (n - 1))) > 0) * HSX_S32)
+hsx_mr_go(n, a, d)       = hsx_mr_s29(hsx_mr_init(hsx_pm30(a, d, n), n), d, n) div HSX_S32
+hsx_mr_pass(n, a)        = hsx_sel((n > a) * ((n mod a) != 0), hsx_mr_go(hsx_sel(n >= 3, n, 3), a, hsx_od30(hsx_sel(n >= 3, n - 1, 2))), n == a)
+hsx_is_prime_det(n)      = (((n == 2) + (n == 3) + (n == 5) + (n == 7)) > 0) + ((n > 7) * (n <= 1000000000) * ((n mod 2) == 1) * ((n mod 3) != 0) * ((n mod 5) != 0) * ((n mod 7) != 0) * hsx_mr_pass(n, 2) * hsx_mr_pass(n, 3) * hsx_mr_pass(n, 5) * hsx_mr_pass(n, 7))
+
+hsx_res1(r, s)      = [1, [1, hsx_pos1(hsx_cr_pp(s div hsx_pos1(r))) ^ hsx_cr_phi(r)] at [(hsx_cr_pp(s div hsx_pos1(r)) > 0)]] at [(r >= 1) * (r < s) * ((s mod hsx_pos1(r)) == 0)]
+hsx_glue_idx3(a, b, c) = hsx_res1(a, b) * hsx_res1(a, c) * hsx_res1(b, c)
+hsx_seam_p2(pa, pb) = [0, pa] at [(pa > 0) * (pa == pb)]
+hsx_seam_prime(a, b, c) = [0, hsx_seam_p2(hsx_cr_pp(b div hsx_pos1(a)), hsx_cr_pp(c div hsx_pos1(b)))] at [(a >= 1) * (a < b) * (b < c) * ((b mod hsx_pos1(a)) == 0) * ((c mod hsx_pos1(b)) == 0)]
+
+hsx_ico_u(a, b, c)     = 2 * ((a * a) + (b * b) + (c * c))
+hsx_ico_v(a, b, c)     = (a + b + c) * (a + b + c)
+hsx_ico_d(a, b, c, r)  = (2 * hsx_ico_u(a, b, c)) + hsx_ico_v(a, b, c) - (2 * r * r)
+hsx_ico_in_g(D, V)     = ((D <= 0) + ((D * D) <= (5 * V * V))) > 0
+hsx_ico_in(a, b, c, r) = (r >= 1) * hsx_ico_in_g(hsx_ico_d(a, b, c, r), hsx_ico_v(a, b, c))
+
+hsx_hh_hit(p, q, r, k)  = k * (k < q) * (((p * k) mod hsx_pos1(q)) == (r mod hsx_pos1(q)))
+hsx_hh_s8(p, q, r, o)   = hsx_hh_hit(p, q, r, o) + hsx_hh_hit(p, q, r, o + 1) + hsx_hh_hit(p, q, r, o + 2) + hsx_hh_hit(p, q, r, o + 3) + hsx_hh_hit(p, q, r, o + 4) + hsx_hh_hit(p, q, r, o + 5) + hsx_hh_hit(p, q, r, o + 6) + hsx_hh_hit(p, q, r, o + 7)
+hsx_hh_tp(p, q, r)      = hsx_hh_s8(p, q, r, 1) + hsx_hh_s8(p, q, r, 9) + hsx_hh_s8(p, q, r, 17) + hsx_hh_s8(p, q, r, 25)
+hsx_hall_int(p, q, r)   = [hsx_hh_tp(p, q, r), hsx_hh_tp(p, q, r) - q] at [((2 * hsx_hh_tp(p, q, r)) > q)]
+hsx_hall_idx(q, r)      = (r - 1) - (((q mod 2) == 0) * ((2 * r) > q))
+hsx_harper_wh(q)        = ((q == 3) + (q == 4) + (q == 6)) > 0
+hsx_slit(v)             = [hsx_u(v), text(["(0 - ", hsx_u(0 - v), ")"])] at [(v < 0)]
+
 -- =============================================================================
 -- SECTION 2: FROZEN HSX-1.0 NATURAL HONEYSPEAK VOCABULARY & STREAMING PARSER
 -- =============================================================================
 -- All 35 Sanskrit Deva == IAST pairs verified bit-exact via `nsa_sounds` (`decided 1`).
-HSX_FAM_DEVA = ["", "फर्मा", "द्विमूलयोगः", "घटिकाद्वयम्", "घटिकात्रयम्", "क्रमः", "द्वित्रिकोणम्", "स्फटिकशृङ्खला", "त्रिकघटिका", "षट्कोणम्", "प्रमाणपत्रम्", "चक्रफलम्", "चक्रकालः", "विद्युत्दुर्बलम्", "वर्णक्रमः", "शृङ्खलाचतुष्टयम्", "सन्धिशृङ्खला", "क्षेत्रसन्धिः", "चक्रन्यूनम्", "कालसन्धिः", "मूलसाक्ष्यम्", "द्वादशभेदः", "सन्धिबाधा", "द्वादशभ्रमणम्", "मानकिरणः", "द्विघातवलयः"]
-HSX_FAM_IAST = ["", "pharmā", "dvimūlayogaḥ", "ghaṭikādvayam", "ghaṭikātrayam", "kramaḥ", "dvitrikoṇam", "sphaṭikaśṛṅkhalā", "trikaghaṭikā", "ṣaṭkoṇam", "pramāṇapatram", "cakraphalam", "cakrakālaḥ", "vidyutdurbalam", "varṇakramaḥ", "śṛṅkhalācatuṣṭayam", "sandhiśṛṅkhalā", "kṣetrasandhiḥ", "cakranyūnam", "kālasandhiḥ", "mūlasākṣyam", "dvādaśabhedaḥ", "sandhibādhā", "dvādaśabhramaṇam", "mānakiraṇaḥ", "dvighātavalayaḥ"]
+HSX_FAM_DEVA = ["", "फर्मा", "द्विमूलयोगः", "घटिकाद्वयम्", "घटिकात्रयम्", "क्रमः", "द्वित्रिकोणम्", "स्फटिकशृङ्खला", "त्रिकघटिका", "षट्कोणम्", "प्रमाणपत्रम्", "चक्रफलम्", "चक्रकालः", "विद्युत्दुर्बलम्", "वर्णक्रमः", "शृङ्खलाचतुष्टयम्", "सन्धिशृङ्खला", "क्षेत्रसन्धिः", "चक्रन्यूनम्", "कालसन्धिः", "मूलसाक्ष्यम्", "द्वादशभेदः", "सन्धिबाधा", "द्वादशभ्रमणम्", "मानकिरणः", "द्विघातवलयः", "स्थानीयबाधा", "कपटमूलम्", "स्तम्भबाधा", "सन्धितलम्", "भ्रमणान्तरम्", "विंशतिफलकम्", "चुम्बकबन्धः"]
+HSX_FAM_IAST = ["", "pharmā", "dvimūlayogaḥ", "ghaṭikādvayam", "ghaṭikātrayam", "kramaḥ", "dvitrikoṇam", "sphaṭikaśṛṅkhalā", "trikaghaṭikā", "ṣaṭkoṇam", "pramāṇapatram", "cakraphalam", "cakrakālaḥ", "vidyutdurbalam", "varṇakramaḥ", "śṛṅkhalācatuṣṭayam", "sandhiśṛṅkhalā", "kṣetrasandhiḥ", "cakranyūnam", "kālasandhiḥ", "mūlasākṣyam", "dvādaśabhedaḥ", "sandhibādhā", "dvādaśabhramaṇam", "mānakiraṇaḥ", "dvighātavalayaḥ", "sthānīyabādhā", "kapaṭamūlam", "stambhabādhā", "sandhitalam", "bhramaṇāntaram", "viṃśatiphalakam", "cumbakabandhaḥ"]
 
 hsx_open_pol(tok) = (1 * (((tok == "प्रमेयम्") + (tok == "prameyam")) > 0)) + (2 * (((tok == "खण्डनम्") + (tok == "khaṇḍanam")) > 0))
 hsx_is_danda(tok) = ((tok == "।") + (tok == "|")) > 0
@@ -100,7 +151,7 @@ hsx_close_kind(tok, pol) = [0, hsx_close1(tok), hsx_close2(tok)] at [hsi_cl(pol,
 hsx_feq(tok, i) = ((tok == (HSX_FAM_DEVA at [i])) + (tok == (HSX_FAM_IAST at [i]))) > 0
 hsx_fam_id_a(tok) = (1 * hsx_feq(tok, 1)) + (2 * hsx_feq(tok, 2)) + (3 * hsx_feq(tok, 3)) + (4 * hsx_feq(tok, 4)) + (5 * hsx_feq(tok, 5)) + (6 * hsx_feq(tok, 6)) + (7 * hsx_feq(tok, 7)) + (8 * hsx_feq(tok, 8)) + (9 * hsx_feq(tok, 9)) + (10 * hsx_feq(tok, 10))
 hsx_fam_id_b(tok) = (11 * hsx_feq(tok, 11)) + (12 * hsx_feq(tok, 12)) + (13 * hsx_feq(tok, 13)) + (14 * hsx_feq(tok, 14)) + (15 * hsx_feq(tok, 15)) + (16 * hsx_feq(tok, 16)) + (17 * hsx_feq(tok, 17)) + (18 * hsx_feq(tok, 18)) + (19 * hsx_feq(tok, 19)) + (20 * hsx_feq(tok, 20))
-hsx_fam_id_c(tok) = (21 * hsx_feq(tok, 21)) + (22 * hsx_feq(tok, 22)) + (23 * hsx_feq(tok, 23)) + (24 * hsx_feq(tok, 24)) + (25 * hsx_feq(tok, 25))
+hsx_fam_id_c(tok) = (21 * hsx_feq(tok, 21)) + (22 * hsx_feq(tok, 22)) + (23 * hsx_feq(tok, 23)) + (24 * hsx_feq(tok, 24)) + (25 * hsx_feq(tok, 25)) + (26 * hsx_feq(tok, 26)) + (27 * hsx_feq(tok, 27)) + (28 * hsx_feq(tok, 28)) + (29 * hsx_feq(tok, 29)) + (30 * hsx_feq(tok, 30)) + (31 * hsx_feq(tok, 31)) + (32 * hsx_feq(tok, 32))
 hsx_fam_id(tok) = hsx_fam_id_a(tok) + hsx_fam_id_b(tok) + hsx_fam_id_c(tok)
 
 -- Exact non-negative 1..18-digit decimal integer parser reusing Layer C7 `hsp_fd_18` (ZERO `until`)
@@ -159,11 +210,18 @@ hsx_v22(p, n, a0, a1) = ((p == 1) + (p == 2) > 0) * (n == 2) * (a0 >= 2) * (a0 <
 hsx_v23(p, n, a0, a1) = ((p == 1) + (p == 2) > 0) * (n == 2) * (a0 >= 2) * (a0 <= 500) * (a1 >= 2) * (a1 <= 500)
 hsx_v24(p, n, a0) = (n == 1) * (((p == 1) * (((a0 == 3) + (a0 == 4) + (a0 == 6)) > 0)) + ((p == 2) * (a0 >= 2) * (a0 <= 120) * (a0 != 3) * (a0 != 4) * (a0 != 6)) > 0)
 hsx_v25(p, n, a0, a1) = (n == 2) * (a0 >= 0) * (a0 <= 12) * (((a1 == 0) + (a1 == 1)) > 0) * ((((p == 1) * ((((a1 == 0) * (a0 >= 1)) + ((a1 == 1) * (a0 == 3))) > 0)) + ((p == 2) * ((((a1 == 0) * (a0 == 0)) + ((a1 == 1) * (a0 != 3))) > 0))) > 0)
+hsx_v26(p, n, a0, a1, a2, a3) = (n == 4) * (a0 >= 1) * (a1 >= 1) * (a2 >= 1) * (a3 >= 1) * (a0 <= 1000000) * (a1 <= 1000000) * (a2 <= 1000000) * (a3 <= 1000000) * ((((p == 1) * (((a0 * a3) == (a1 * a2)) * (gcd(a0, a3) != gcd(a1, a2)))) + ((p == 2) * (1 - (((a0 * a3) == (a1 * a2)) * (gcd(a0, a3) != gcd(a1, a2)))))) > 0)
+hsx_v27(p, n, a0) = (n == 1) * (a0 >= 3) * (a0 <= 1000000000) * ((a0 mod 2) == 1) * ((((p == 1) * hsx_is_prime_det(a0)) + ((p == 2) * (1 - hsx_is_prime_det(a0)))) > 0)
+hsx_v28(p, n, a0, a1) = (n == 2) * (a0 >= 1) * (a0 <= 64) * (((a1 == 0) + (a1 == 1)) > 0) * ((((p == 1) * ((((a1 == 0) * (a0 == 1)) + ((a1 == 1) * (a0 >= 2))) > 0)) + ((p == 2) * ((((a1 == 0) * (a0 >= 2)) + ((a1 == 1) * (a0 == 1))) > 0))) > 0)
+hsx_v29(p, n, a0, a1, a2) = (n == 3) * (a0 >= 1) * (a0 < a1) * (a1 < a2) * (a2 <= 60) * ((((p == 1) * (hsx_seam_prime(a0, a1, a2) > 0)) + ((p == 2) * (hsx_seam_prime(a0, a1, a2) == 0))) > 0)
+hsx_v30(p, n, a0, a1, a2, a3) = (n == 4) * (a0 <= 60) * (a1 <= 60) * (a2 <= 60) * (a3 <= 60) * ((((p == 1) * ((((a0 * a3) + (a1 * a2)) == 1) * ((a0 + a3) != 2))) + ((p == 2) * (1 - ((((a0 * a3) + (a1 * a2)) == 1) * ((a0 + a3) != 2))))) > 0)
+hsx_v31(p, n, a0, a1, a2, a3) = (n == 4) * (a0 <= 12) * (a1 <= 12) * (a2 <= 12) * (a3 >= 1) * (a3 <= 12) * ((((p == 1) * hsx_ico_in(a0, a1, a2, a3)) + ((p == 2) * (1 - hsx_ico_in(a0, a1, a2, a3)))) > 0)
+hsx_v32(p, n, a0, a1, a2) = (n == 3) * (a1 >= 3) * (a1 <= 32) * (a0 >= 1) * (a0 < a1) * (a2 >= 1) * (a2 < a1) * ((((p == 1) * ((gcd(a0, a1) == 1) * ((2 * a2) != a1))) + ((p == 2) * (1 - ((gcd(a0, a1) == 1) * ((2 * a2) != a1))))) > 0)
 
 hsx_args_valid_a(p, f, n, a0, a1, a2, a3, a4, a5) = [0, hsx_v1(p, n, a0, a1), hsx_v2(p, n, a0, a1, a2), hsx_v3(p, n, a0, a1, a2, a3), hsx_v4(p, n, a0, a1, a2, a3, a4, a5), hsx_v5(p, n, a0, a1, a2), hsx_v6(p, n, a0), hsx_v7(p, n, a0), hsx_v8(p, n, a0, a1, a2, a3), hsx_v9(p, n, a0, a1, a2, a3, a4), hsx_v10(p, n, a0, a1, a2, a3, a4)] at [hsi_cl(f, 10)]
 hsx_args_valid_b(p, f, n, a0, a1, a2, a3) = [0, hsx_v11(p, n, a0, a1), hsx_v12(p, n, a0, a1), hsx_v13(p, n, a0), hsx_v14(p, n, a0), hsx_v15(p, n, a0, a1, a2, a3), hsx_v16(p, n, a0, a1), hsx_v17(p, n, a0, a1), hsx_v18(p, n, a0, a1), hsx_v19(p, n, a0, a1, a2), hsx_v20(p, n, a0)] at [hsi_cl((f - 10) * (f > 10), 10)]
-hsx_args_valid_c(p, f, n, a0, a1) = [0, hsx_v21(p, n, a0), hsx_v22(p, n, a0, a1), hsx_v23(p, n, a0, a1), hsx_v24(p, n, a0), hsx_v25(p, n, a0, a1)] at [hsi_cl((f - 20) * (f > 20), 5)]
-hsx_args_valid(p, f, n, a0, a1, a2, a3, a4, a5) = [[hsx_args_valid_a(p, f, n, a0, a1, a2, a3, a4, a5), hsx_args_valid_b(p, f, n, a0, a1, a2, a3)] at [(f > 10)], hsx_args_valid_c(p, f, n, a0, a1)] at [(f > 20)]
+hsx_args_valid_c(p, f, n, a0, a1, a2, a3) = [0, hsx_v21(p, n, a0), hsx_v22(p, n, a0, a1), hsx_v23(p, n, a0, a1), hsx_v24(p, n, a0), hsx_v25(p, n, a0, a1), hsx_v26(p, n, a0, a1, a2, a3), hsx_v27(p, n, a0), hsx_v28(p, n, a0, a1), hsx_v29(p, n, a0, a1, a2), hsx_v30(p, n, a0, a1, a2, a3), hsx_v31(p, n, a0, a1, a2, a3), hsx_v32(p, n, a0, a1, a2)] at [hsi_cl((f - 20) * (f > 20), 12)]
+hsx_args_valid(p, f, n, a0, a1, a2, a3, a4, a5) = [[hsx_args_valid_a(p, f, n, a0, a1, a2, a3, a4, a5), hsx_args_valid_b(p, f, n, a0, a1, a2, a3)] at [(f > 10)], hsx_args_valid_c(p, f, n, a0, a1, a2, a3)] at [(f > 20)]
 
 hsx_pack_ast(st, L) = [HSX_INVALID_AST, [1, st at [1], st at [2], st at [3], L at [0], L at [1], L at [2], L at [3], L at [4], L at [5]]] at [((st at [5]) == 0) * ((st at [0]) == 4) * ((st at [1]) >= 1) * ((st at [2]) >= 1) * hsx_args_valid(st at [1], st at [2], st at [3], L at [0], L at [1], L at [2], L at [3], L at [4], L at [5])]
 hsx_parse_go(st) = hsx_pack_ast(st, st at [4])
@@ -174,13 +232,13 @@ hsx_parse_witness(src) = [HSX_INVALID_AST, hsx_parse_go(hsx_scan_toks(src, lengt
 -- =============================================================================
 hsx_fmt_args(n, a0, a1, a2, a3, a4, a5) = ["", hsx_u(a0), text([hsx_u(a0), " ", hsx_u(a1)]), text([hsx_u(a0), " ", hsx_u(a1), " ", hsx_u(a2)]), text([hsx_u(a0), " ", hsx_u(a1), " ", hsx_u(a2), " ", hsx_u(a3)]), text([hsx_u(a0), " ", hsx_u(a1), " ", hsx_u(a2), " ", hsx_u(a3), " ", hsx_u(a4)]), text([hsx_u(a0), " ", hsx_u(a1), " ", hsx_u(a2), " ", hsx_u(a3), " ", hsx_u(a4), " ", hsx_u(a5)])] at [hsi_cl(n, 6)]
 hsx_ast_args(ast) = hsx_fmt_args(ast at [3], ast at [4], ast at [5], ast at [6], ast at [7], ast at [8], ast at [9])
-hsx_ast_ok(ast)   = (length(ast) == 10) * ((ast at [0]) == 1) * (((ast at [1]) == 1) + ((ast at [1]) == 2) > 0) * ((ast at [2]) >= 1) * ((ast at [2]) <= 25)
+hsx_ast_ok(ast)   = (length(ast) == 10) * ((ast at [0]) == 1) * (((ast at [1]) == 1) + ((ast at [1]) == 2) > 0) * ((ast at [2]) >= 1) * ((ast at [2]) <= 32)
 
 hsx_rd_deva_ok(pol, fam, astr) = [text(["प्रमेयम् ", HSX_FAM_DEVA at [fam], " ", astr, " सिद्धम् ।"]), text(["खण्डनम् ", HSX_FAM_DEVA at [fam], " ", astr, " विरोधः ।"])] at [(pol == 2)]
 hsx_rd_iast_ok(pol, fam, astr) = [text(["prameyam ", HSX_FAM_IAST at [fam], " ", astr, " siddham |"]), text(["khaṇḍanam ", HSX_FAM_IAST at [fam], " ", astr, " virodhaḥ |"])] at [(pol == 2)]
 
-hsx_render_deva(ast) = ["", hsx_rd_deva_ok(ast at [1], hsi_cl(ast at [2], 25), hsx_ast_args(ast))] at [hsx_ast_ok(ast)]
-hsx_render_iast(ast) = ["", hsx_rd_iast_ok(ast at [1], hsi_cl(ast at [2], 25), hsx_ast_args(ast))] at [hsx_ast_ok(ast)]
+hsx_render_deva(ast) = ["", hsx_rd_deva_ok(ast at [1], hsi_cl(ast at [2], 32), hsx_ast_args(ast))] at [hsx_ast_ok(ast)]
+hsx_render_iast(ast) = ["", hsx_rd_iast_ok(ast at [1], hsi_cl(ast at [2], 32), hsx_ast_args(ast))] at [hsx_ast_ok(ast)]
 
 -- Canonical 3-Line Bilingual Provenance Header (identical whether compiled from Deva OR IAST!)
 hsx_hdr(ast) = text(["-- HoneySpeak (Deva): ", hsx_render_deva(ast), HSI_NL, "-- HoneySpeak (IAST): ", hsx_render_iast(ast), HSI_NL, "-- Compiled-By: HoneySpeakC ", HSX_VERSION, " Layer C13 (साक्ष्यसंकलकः / sākṣyasaṃkalakaḥ)", HSI_NL])
@@ -380,11 +438,51 @@ hsx_e25_m0(pol) = [HSX_B_EMTOR_M0P, HSX_B_EMTOR_M0C] at [(pol == 2)]
 hsx_e25_m1(pol) = [HSX_B_EMTOR_M1P, HSX_B_EMTOR_M1C] at [(pol == 2)]
 hsx_e25(pol, n, md) = text(["em_n = ", hsx_u(n), HSI_NL, "em_mode = ", hsx_u(md), HSI_NL, [hsx_e25_m0(pol), hsx_e25_m1(pol)] at [(md == 1)]])
 
+-- Family 26: स्थानीयबाधा / sthānīyabādhā (F1 Kind 30 `snf_obstruction`, HE-LGD-03, ZERO `until`)
+HSX_B_SNF_P = text(["snf_ok = (snf_a >= 1) * (snf_b >= 1) * (snf_c >= 1) * (snf_d >= 1) * ((snf_a * snf_d) == (snf_b * snf_c)) * (gcd(snf_a, snf_d) != gcd(snf_b, snf_c))", HSI_NL, "ask [", hsx_q("HSW_SNF_OBSTRUCTION_PASS"), ", snf_ok]", HSI_NL])
+HSX_B_SNF_C = text(["snf_bad = (snf_a >= 1) * (snf_b >= 1) * (snf_c >= 1) * (snf_d >= 1) * ((((snf_a * snf_d) != (snf_b * snf_c)) + (gcd(snf_a, snf_d) == gcd(snf_b, snf_c))) > 0)", HSI_NL, "ask [", hsx_q("FA_SNF_OBSTRUCTION_CEX_PASS"), ", snf_bad]", HSI_NL])
+hsx_e26(pol, a, b, c, d) = text(["snf_a = ", hsx_u(a), HSI_NL, "snf_b = ", hsx_u(b), HSI_NL, "snf_c = ", hsx_u(c), HSI_NL, "snf_d = ", hsx_u(d), HSI_NL, [HSX_B_SNF_P, HSX_B_SNF_C] at [(pol == 2)]])
+
+-- Family 27: कपटमूलम् / kapaṭamūlam (F1 Kind 31 `korselt_carmichael`, HE-F5-REV, ZERO `until`)
+HSX_B_KOR_COM = text(["KC_S32 = 4294967296", HSI_NL, "kc_sel(c, t, f) = f + (c * (t - f))", HSI_NL, "kc_pm1(acc, b, e, m, p2) = kc_sel(((e div p2) mod 2) == 1, (((acc * acc) mod m) * b) mod m, (acc * acc) mod m)", HSI_NL, "kc_pm3(acc, b, e, m, p2) = kc_pm1(kc_pm1(kc_pm1(acc, b, e, m, p2 * 4), b, e, m, p2 * 2), b, e, m, p2)", HSI_NL, "kc_pm6(acc, b, e, m, p2) = kc_pm3(kc_pm3(acc, b, e, m, p2 * 8), b, e, m, p2)", HSI_NL, "kc_pm12(acc, b, e, m, p2) = kc_pm6(kc_pm6(acc, b, e, m, p2 * 64), b, e, m, p2)", HSI_NL, "kc_pm18(acc, b, e, m, p2) = kc_pm6(kc_pm12(acc, b, e, m, p2 * 64), b, e, m, p2)", HSI_NL, "kc_pm30(b, e, m) = kc_pm12(kc_pm18(1, b mod m, e, m, 4096), b mod m, e, m, 1)", HSI_NL, "kc_od1(e) = kc_sel(((e mod 2) == 0) * (e > 0), e div 2, e)", HSI_NL, "kc_od3(e) = kc_od1(kc_od1(kc_od1(e)))", HSI_NL, "kc_od6(e) = kc_od3(kc_od3(e))", HSI_NL, "kc_od15(e) = kc_od6(kc_od6(kc_od3(e)))", HSI_NL, "kc_od30(e) = kc_od15(kc_od15(e))", HSI_NL, "kc_s1(st, d, n, p2) = (((st mod KC_S32) * (st mod KC_S32)) mod n) + (((((st div KC_S32) + (((d * p2) < (n - 1)) * ((((st mod KC_S32) * (st mod KC_S32)) mod n) == (n - 1)))) > 0)) * KC_S32)", HSI_NL, "kc_s3(st, d, n, p2) = kc_s1(kc_s1(kc_s1(st, d, n, p2), d, n, p2 * 2), d, n, p2 * 4)", HSI_NL, "kc_s6(st, d, n, p2) = kc_s3(kc_s3(st, d, n, p2), d, n, p2 * 8)", HSI_NL, "kc_s12(st, d, n, p2) = kc_s6(kc_s6(st, d, n, p2), d, n, p2 * 64)", HSI_NL, "kc_s24(st, d, n, p2) = kc_s12(kc_s12(st, d, n, p2), d, n, p2 * 4096)", HSI_NL, "kc_s29(st, d, n) = kc_s1(kc_s1(kc_s3(kc_s24(st, d, n, 2), d, n, 33554432), d, n, 268435456), d, n, 536870912)", HSI_NL, "kc_go(n, a, d) = kc_s29(kc_pm30(a, d, n) + ((((kc_pm30(a, d, n) == 1) + (kc_pm30(a, d, n) == (n - 1))) > 0) * KC_S32), d, n) div KC_S32", HSI_NL, "kc_mr(n, a) = kc_sel((n > a) * ((n mod a) != 0), kc_go(n, a, kc_od30(n - 1)), n == a)", HSI_NL, "kc_ip = (((kc_n == 3) + (kc_n == 5) + (kc_n == 7)) > 0) + ((kc_n > 7) * ((kc_n mod 3) != 0) * ((kc_n mod 5) != 0) * ((kc_n mod 7) != 0) * kc_mr(kc_n, 2) * kc_mr(kc_n, 3) * kc_mr(kc_n, 5) * kc_mr(kc_n, 7))", HSI_NL])
+HSX_B_KOR_P = text(["kc_ok = (kc_n >= 3) * (kc_n <= 1000000000) * ((kc_n mod 2) == 1) * kc_ip * (kc_pm30(2, kc_n - 1, kc_n) == 1)", HSI_NL, "ask [", hsx_q("HSW_KORSELT_PRIME_PASS"), ", kc_ok]", HSI_NL])
+HSX_B_KOR_C = text(["kc_bad = (kc_n >= 3) * (kc_n <= 1000000000) * ((kc_n mod 2) == 1) * (1 - kc_ip)", HSI_NL, "ask [", hsx_q("FA_KORSELT_CEX_PASS"), ", kc_bad]", HSI_NL])
+hsx_e27(pol, n) = text(["kc_n = ", hsx_u(n), HSI_NL, HSX_B_KOR_COM, [HSX_B_KOR_P, HSX_B_KOR_C] at [(pol == 2)]])
+
+-- Family 28: स्तम्भबाधा / stambhabādhā (F1 Kind 32 `tower_lift_nogo`, HE-EMU-57/HE-ROT-07, ZERO `until`)
+HSX_B_TL_P0 = text(["tl_ok = (tl_k == 0) * (tl_n == 1) * ((((1 * 1) + 1) mod 2) == 0)", HSI_NL, "ask [", hsx_q("HSW_TOWER_LIFT_PASS"), ", tl_ok]", HSI_NL])
+HSX_B_TL_P1 = text(["tl_m = 3 ^ tl_n", HSI_NL, "tl_r = 1 + (3 ^ (tl_n - 1))", HSI_NL, "tl_ok = (tl_k == 1) * (tl_n >= 2) * (tl_n <= 64) * (tl_r > 1) * (tl_r < tl_m) * (((tl_r * tl_r * tl_r) mod tl_m) == 1)", HSI_NL, "ask [", hsx_q("HSW_TOWER_LIFT_PASS"), ", tl_ok]", HSI_NL])
+HSX_B_TL_C0 = text(["tl_bad = (tl_k == 0) * (tl_n >= 2) * (tl_n <= 64) * ((((0 * 0) + 1) mod 4) != 0) * ((((1 * 1) + 1) mod 4) != 0) * ((((2 * 2) + 1) mod 4) != 0) * ((((3 * 3) + 1) mod 4) != 0)", HSI_NL, "ask [", hsx_q("FA_TOWER_LIFT_CEX_PASS"), ", tl_bad]", HSI_NL])
+HSX_B_TL_C1 = text(["tl_bad = (tl_k == 1) * (tl_n == 1) * (((0 * 0 * 0) mod 3) != 1) * (((2 * 2 * 2) mod 3) != 1)", HSI_NL, "ask [", hsx_q("FA_TOWER_LIFT_CEX_PASS"), ", tl_bad]", HSI_NL])
+hsx_e28(pol, n, k) = text(["tl_n = ", hsx_u(n), HSI_NL, "tl_k = ", hsx_u(k), HSI_NL, [[HSX_B_TL_P0, HSX_B_TL_P1] at [(k == 1)], [HSX_B_TL_C0, HSX_B_TL_C1] at [(k == 1)]] at [(pol == 2)]])
+
+-- Family 29: सन्धितलम् / sandhitalam (F7 Kind 33 `gluing_seam`, HE-TCL-01/HE-PIC-01, native `gluing`/`parts`/`seams`, ZERO `until`)
+hsx_e29_p(a, b, c, p, ph, idx) = text(["gs_a = ", hsx_u(a), HSI_NL, "gs_b = ", hsx_u(b), HSI_NL, "gs_c = ", hsx_u(c), HSI_NL, "gs_p = ", hsx_u(p), HSI_NL, "gs_phi = ", hsx_u(ph), HSI_NL, "gs_idx = ", hsx_u(idx), HSI_NL, "state gs_s on [", hsx_u(a), ", ", hsx_u(b), ", ", hsx_u(c), "]", HSI_NL, "gs_d = parts(gs_s) at ", hsx_q("defect"), HSI_NL, "gs_ok = (gs_a >= 1) * (gs_a < gs_b) * (gs_b < gs_c) * ((gs_b mod gs_a) == 0) * ((gs_c mod gs_b) == 0) * (gluing(engine([", hsx_u(a), ", ", hsx_u(b), ", ", hsx_u(c), "])) == gs_idx) * ((parts(gs_s) at ", hsx_q("index"), ") == gs_idx) * (decided(seams(gs_s)) == 1) * (length(gs_d) == gs_phi) * ((gs_d at [0]) == gs_p)", HSI_NL, "ask [", hsx_q("HSW_GLUING_SEAM_PASS"), ", gs_ok]", HSI_NL])
+hsx_e29_c(a, b, c, idx) = text(["gs_a = ", hsx_u(a), HSI_NL, "gs_b = ", hsx_u(b), HSI_NL, "gs_c = ", hsx_u(c), HSI_NL, "gs_idx = ", hsx_u(idx), HSI_NL, "state gs_s on [", hsx_u(a), ", ", hsx_u(b), ", ", hsx_u(c), "]", HSI_NL, "gs_d = parts(gs_s) at ", hsx_q("defect"), HSI_NL, "gs_bad = (gs_a >= 1) * (gs_a < gs_b) * (gs_b < gs_c) * (gluing(engine([", hsx_u(a), ", ", hsx_u(b), ", ", hsx_u(c), "])) == gs_idx) * ((parts(gs_s) at ", hsx_q("index"), ") == gs_idx) * (decided(seams(gs_s)) == 1) * (length(gs_d) == 0)", HSI_NL, "ask [", hsx_q("FA_GLUING_SEAM_CEX_PASS"), ", gs_bad]", HSI_NL])
+hsx_e29(pol, a, b, c) = [hsx_e29_p(a, b, c, hsx_seam_prime(a, b, c), hsx_cr_phi(a), hsx_glue_idx3(a, b, c)), hsx_e29_c(a, b, c, hsx_glue_idx3(a, b, c))] at [(pol == 2)]
+
+-- Family 30: भ्रमणान्तरम् / bhramaṇāntaram (F7 Kind 34 `holonomy_gap`, HE-HOL-04/05/06, native `holonomy`, ZERO `until`)
+hsx_e30_p(a, b, c, d) = text(["hg_a = ", hsx_u(a), HSI_NL, "hg_b = ", hsx_u(b), HSI_NL, "hg_c = ", hsx_u(c), HSI_NL, "hg_d = ", hsx_u(d), HSI_NL, "hg_det = (hg_a * hg_d) + (hg_b * hg_c)", HSI_NL, "hg_tr = hg_a + hg_d", HSI_NL, "hg_tau = hg_tr * hg_tr", HSI_NL, "hg_h = holonomy([[", hsx_u(a), ", 0 - ", hsx_u(b), "], [", hsx_u(c), ", ", hsx_u(d), "]])", HSI_NL, "hg_htau = hg_h at ", hsx_q("tau"), HSI_NL, "hg_m2 = hg_h at ", hsx_q("measure squared"), HSI_NL, "hg_ok = (hg_det == 1) * (hg_tr != 2) * ((hg_htau at [0]) == hg_tau) * ((hg_htau at [1]) == 0) * (hg_m2 == ratio((hg_tau - 4) * (hg_tau - 4), 16)) * (hg_m2 >= ratio(1, 4))", HSI_NL, "ask [", hsx_q("HSW_HOLONOMY_GAP_PASS"), ", hg_ok]", HSI_NL])
+hsx_e30_cp(a, b, c, d) = text(["hg_a = ", hsx_u(a), HSI_NL, "hg_b = ", hsx_u(b), HSI_NL, "hg_c = ", hsx_u(c), HSI_NL, "hg_d = ", hsx_u(d), HSI_NL, "hg_det = (hg_a * hg_d) + (hg_b * hg_c)", HSI_NL, "hg_tr = hg_a + hg_d", HSI_NL, "hg_h = holonomy([[", hsx_u(a), ", 0 - ", hsx_u(b), "], [", hsx_u(c), ", ", hsx_u(d), "]])", HSI_NL, "hg_htau = hg_h at ", hsx_q("tau"), HSI_NL, "hg_m2 = hg_h at ", hsx_q("measure squared"), HSI_NL, "hg_bad = (hg_det == 1) * (hg_tr == 2) * ((hg_htau at [0]) == 4) * ((hg_htau at [1]) == 0) * (hg_m2 == 0)", HSI_NL, "ask [", hsx_q("FA_HOLONOMY_GAP_CEX_PASS"), ", hg_bad]", HSI_NL])
+hsx_e30_cd(a, b, c, d) = text(["hg_a = ", hsx_u(a), HSI_NL, "hg_b = ", hsx_u(b), HSI_NL, "hg_c = ", hsx_u(c), HSI_NL, "hg_d = ", hsx_u(d), HSI_NL, "hg_det = (hg_a * hg_d) + (hg_b * hg_c)", HSI_NL, "hg_bad = (hg_det != 1)", HSI_NL, "ask [", hsx_q("FA_HOLONOMY_GAP_CEX_PASS"), ", hg_bad]", HSI_NL])
+hsx_e30(pol, a, b, c, d) = [hsx_e30_p(a, b, c, d), [hsx_e30_cd(a, b, c, d), hsx_e30_cp(a, b, c, d)] at [(((a * d) + (b * c)) == 1)]] at [(pol == 2)]
+
+-- Family 31: विंशतिफलकम् / viṃśatiphalakam (F7 Kind 35 `icosahedral_cut`, HE-ICO-01/02/07, native `icosahedral`, ZERO `until`)
+hsx_e31_p(a, b, c, r) = text(["ic_a = ", hsx_u(a), HSI_NL, "ic_b = ", hsx_u(b), HSI_NL, "ic_c = ", hsx_u(c), HSI_NL, "ic_r = ", hsx_u(r), HSI_NL, "ic_U = 2 * ((ic_a * ic_a) + (ic_b * ic_b) + (ic_c * ic_c))", HSI_NL, "ic_V = (ic_a + ic_b + ic_c) * (ic_a + ic_b + ic_c)", HSI_NL, "ic_D = (2 * ic_U) + ic_V - (2 * ic_r * ic_r)", HSI_NL, "ic_alg = ((ic_D <= 0) + ((ic_D * ic_D) <= (5 * ic_V * ic_V))) > 0", HSI_NL, "ic_h = icosahedral([", hsx_u(a), ", ", hsx_u(b), ", ", hsx_u(c), ", 0, 0, 0], ", hsx_u(r), ")", HSI_NL, "ic_ls = ic_h at ", hsx_q("length squared"), HSI_NL, "ic_ok = (ic_r >= 1) * ic_alg * ((ic_h at ", hsx_q("inside"), ") == 1) * ((ic_ls at [0]) == ic_U) * ((ic_ls at [1]) == ic_V)", HSI_NL, "ask [", hsx_q("HSW_ICOSAHEDRAL_CUT_PASS"), ", ic_ok]", HSI_NL])
+hsx_e31_c(a, b, c, r) = text(["ic_a = ", hsx_u(a), HSI_NL, "ic_b = ", hsx_u(b), HSI_NL, "ic_c = ", hsx_u(c), HSI_NL, "ic_r = ", hsx_u(r), HSI_NL, "ic_U = 2 * ((ic_a * ic_a) + (ic_b * ic_b) + (ic_c * ic_c))", HSI_NL, "ic_V = (ic_a + ic_b + ic_c) * (ic_a + ic_b + ic_c)", HSI_NL, "ic_D = (2 * ic_U) + ic_V - (2 * ic_r * ic_r)", HSI_NL, "ic_out = (ic_D > 0) * ((ic_D * ic_D) > (5 * ic_V * ic_V))", HSI_NL, "ic_h = icosahedral([", hsx_u(a), ", ", hsx_u(b), ", ", hsx_u(c), ", 0, 0, 0], ", hsx_u(r), ")", HSI_NL, "ic_ls = ic_h at ", hsx_q("length squared"), HSI_NL, "ic_bad = (ic_r >= 1) * ic_out * ((ic_h at ", hsx_q("inside"), ") == 0) * ((ic_ls at [0]) == ic_U) * ((ic_ls at [1]) == ic_V)", HSI_NL, "ask [", hsx_q("FA_ICOSAHEDRAL_CUT_CEX_PASS"), ", ic_bad]", HSI_NL])
+hsx_e31(pol, a, b, c, r) = [hsx_e31_p(a, b, c, r), hsx_e31_c(a, b, c, r)] at [(pol == 2)]
+
+-- Family 32: चुम्बकबन्धः / cumbakabandhaḥ (F7 Kind 36 `harper_hall`, HE-MAG-09/10, native `hall`/`harper`, ZERO `until`)
+hsx_e32_p(p, q, r, tr, idx, wh) = text(["hh_p = ", hsx_u(p), HSI_NL, "hh_q = ", hsx_u(q), HSI_NL, "hh_r = ", hsx_u(r), HSI_NL, "hh_tr = ", hsx_slit(tr), HSI_NL, "hh_idx = ", hsx_u(idx), HSI_NL, "hh_wh = ", hsx_u(wh), HSI_NL, "hh_ints = hall(", hsx_u(p), ", ", hsx_u(q), ") at ", hsx_q("integers"), HSI_NL, "hh_elen = hh_q - 1 - ((hh_q mod 2) == 0)", HSI_NL, "hh_mod_ok = ((((hh_p * hh_tr) - hh_r) mod hh_q) + hh_q) mod hh_q == 0", HSI_NL, "hh_bnd_ok = ((2 * hh_tr) < hh_q) * ((2 * hh_tr) > (0 - hh_q))", HSI_NL, "hh_ok = (gcd(hh_p, hh_q) == 1) * ((2 * hh_r) != hh_q) * hh_mod_ok * hh_bnd_ok * (length(hh_ints) == hh_elen) * ((hh_ints at [hh_idx]) == hh_tr) * ((harper(", hsx_u(p), ", ", hsx_u(q), ") at ", hsx_q("whole"), ") == hh_wh)", HSI_NL, "ask [", hsx_q("HSW_HARPER_HALL_PASS"), ", hh_ok]", HSI_NL])
+hsx_e32_cd(p, q, r) = text(["hh_p = ", hsx_u(p), HSI_NL, "hh_q = ", hsx_u(q), HSI_NL, "hh_r = ", hsx_u(r), HSI_NL, "hh_ints = hall(", hsx_u(p), ", ", hsx_u(q), ") at ", hsx_q("integers"), HSI_NL, "hh_bad = (gcd(hh_p, hh_q) == 1) * ((hh_q mod 2) == 0) * ((2 * hh_r) == hh_q) * (length(hh_ints) == (hh_q - 2))", HSI_NL, "ask [", hsx_q("FA_HARPER_HALL_CEX_PASS"), ", hh_bad]", HSI_NL])
+hsx_e32_cg(p, q, r) = text(["hh_p = ", hsx_u(p), HSI_NL, "hh_q = ", hsx_u(q), HSI_NL, "hh_r = ", hsx_u(r), HSI_NL, "hh_g = gcd(hh_p, hh_q)", HSI_NL, "hh_bad = (hh_p >= 1) * (hh_p < hh_q) * (hh_g > 1) * ((hh_p mod hh_g) == 0) * ((hh_q mod hh_g) == 0)", HSI_NL, "ask [", hsx_q("FA_HARPER_HALL_CEX_PASS"), ", hh_bad]", HSI_NL])
+hsx_e32(pol, p, q, r) = [hsx_e32_p(p, q, r, hsx_hall_int(p, q, r), hsx_hall_idx(q, r), hsx_harper_wh(q)), [hsx_e32_cg(p, q, r), hsx_e32_cd(p, q, r)] at [(gcd(p, q) == 1)]] at [(pol == 2)]
+
 -- Family Body Router (`hsx_emit_body` + `hsx_emit_hny`, ZERO `until`!)
 hsx_body_1_10(pol, fam, na, a0, a1, a2, a3, a4, a5) = ["", hsx_e1(pol, na, a0, a1), hsx_e2(a0, a1, a2), hsx_e3(pol, a0, a1, a2, a3), hsx_e4(pol, a0, a1, a2, a3, a4, a5), hsx_e5(pol, a0, a1, a2), hsx_e6(a0), hsx_e7(a0), hsx_e8(a0, a1, a2, a3), hsx_e9(pol, na, a0, a1, a2, a3, a4), hsx_e10(pol, a0, a1, a2, a3, a4)] at [hsi_cl(fam, 10)]
 hsx_body_11_20(pol, fam, a0, a1, a2, a3) = ["", hsx_e11(a0, a1), hsx_e12(a0, a1), hsx_e13(pol, a0), hsx_e14(pol, a0), hsx_e15(pol, a0, a1, a2, a3), hsx_e16(pol, a0, a1), hsx_e17(pol, a0, a1), hsx_e18(pol, a0, a1), hsx_e19(pol, a0, a1, a2), hsx_e20(a0)] at [hsi_cl((fam - 10) * (fam > 10), 10)]
-hsx_body_21_25(pol, fam, a0, a1) = ["", hsx_e21(pol, a0), hsx_e22(pol, a0, a1), hsx_e23(pol, a0, a1), hsx_e24(pol, a0), hsx_e25(pol, a0, a1)] at [hsi_cl((fam - 20) * (fam > 20), 5)]
-hsx_emit_body(ast) = [[hsx_body_1_10(ast at [1], ast at [2], ast at [3], ast at [4], ast at [5], ast at [6], ast at [7], ast at [8], ast at [9]), hsx_body_11_20(ast at [1], ast at [2], ast at [4], ast at [5], ast at [6], ast at [7])] at [((ast at [2]) > 10)], hsx_body_21_25(ast at [1], ast at [2], ast at [4], ast at [5])] at [((ast at [2]) > 20)]
+hsx_body_21_32(pol, fam, a0, a1, a2, a3) = ["", hsx_e21(pol, a0), hsx_e22(pol, a0, a1), hsx_e23(pol, a0, a1), hsx_e24(pol, a0), hsx_e25(pol, a0, a1), hsx_e26(pol, a0, a1, a2, a3), hsx_e27(pol, a0), hsx_e28(pol, a0, a1), hsx_e29(pol, a0, a1, a2), hsx_e30(pol, a0, a1, a2, a3), hsx_e31(pol, a0, a1, a2, a3), hsx_e32(pol, a0, a1, a2)] at [hsi_cl((fam - 20) * (fam > 20), 12)]
+hsx_emit_body(ast) = [[hsx_body_1_10(ast at [1], ast at [2], ast at [3], ast at [4], ast at [5], ast at [6], ast at [7], ast at [8], ast at [9]), hsx_body_11_20(ast at [1], ast at [2], ast at [4], ast at [5], ast at [6], ast at [7])] at [((ast at [2]) > 10)], hsx_body_21_32(ast at [1], ast at [2], ast at [4], ast at [5], ast at [6], ast at [7])] at [((ast at [2]) > 20)]
 
 hsx_emit_hny(ast) = ["", text([hsx_hdr(ast), hsx_emit_body(ast)])] at [hsx_ast_ok(ast)]
 
@@ -430,8 +528,8 @@ hsx_plan_10(ir) = text(["TARGET[10/pramanapatram]: 6-standing epistemic silicon 
 hsx_plan_11(ir) = text(["TARGET[11/ekikaranam]: three-layer HoneySpeak nativity unifier (L1=45 + L2=13 + L3=12 = 70 native / 130 ecosystem libs, 0 collisions) | ", hsx_ir_brief(ir)])
 hsx_plan_12(ir) = text(["TARGET[12/ksetraganitam]: Honey Model v0.90 exact physics & cyclotomic silicon (HE-AMA-05, HE-GFC-01/04, HE-CPE-01 period=13860, HE-U2E-06, HE-RMC-04, HE-CCT-01, HE-AIC-04, HE-MSB-02, AVX2/x86-64/SPIR-V) | ", hsx_ir_brief(ir)])
 hsx_plan_13(ir) = text(["TARGET[13/silavegah]: native bare-metal scout silicon (x86-64 batch Fermat base-2 ELF-64 301B, AVX2 8-lane coprime-30 wheel sieve ELF-64 341B, SPIR-V 1.3 GPU batch scout 960B, 0 until) | ", hsx_ir_brief(ir)])
-hsx_plan_14(ir) = text(["TARGET[14/saksyasamkalakah]: native Natural-Language HoneySpeak Witness Compiler (HSX-1.0, Deva == IAST bit-exact, all 25 families / 28 HoneySwarm kinds, C1+C7+C13 standalone, Law L1 --orders 12) | ", hsx_ir_brief(ir)])
+hsx_plan_14(ir) = text(["TARGET[14/saksyasamkalakah]: native Natural-Language HoneySpeak Witness Compiler (HSX-1.0, Deva == IAST bit-exact, all 32 families / 36 HoneySwarm kinds, C1+C7+C13 standalone, Law L1 --orders 12) | ", hsx_ir_brief(ir)])
 
 hsx_dispatch_v5(term, ir) = [hsx_plan_0(ir), hsx_plan_1(ir), hsx_plan_2(ir), hsx_plan_3(ir), hsx_plan_4(ir), hsx_plan_5(ir), hsx_plan_6(ir), hsx_plan_7(ir), hsx_plan_8(ir), hsx_plan_9(ir), hsx_plan_10(ir), hsx_plan_11(ir), hsx_plan_12(ir), hsx_plan_13(ir), hsx_plan_14(ir), ""] at [hsx_cmd_idx_v5(term)]
 
-hsx_summary = text(["{", hsx_q("layer"), ":", hsx_q("C13"), ",", hsx_q("version"), ":", hsx_q(HSX_VERSION), ",", hsx_q("cmd"), ":", hsx_q("saksyasamkalakah"), ",", hsx_q("cmd_id"), ":", hsx_u(HSX_CMD_WITNESS_COMPILER), ",", hsx_q("commands"), ":", hsx_u(HSX_CMD_COUNT_V5), ",", hsx_q("families"), ":25,", hsx_q("deps"), ":", hsx_q("C1+C7"), "}", HSI_NL])
+hsx_summary = text(["{", hsx_q("layer"), ":", hsx_q("C13"), ",", hsx_q("version"), ":", hsx_q(HSX_VERSION), ",", hsx_q("cmd"), ":", hsx_q("saksyasamkalakah"), ",", hsx_q("cmd_id"), ":", hsx_u(HSX_CMD_WITNESS_COMPILER), ",", hsx_q("commands"), ":", hsx_u(HSX_CMD_COUNT_V5), ",", hsx_q("families"), ":32,", hsx_q("deps"), ":", hsx_q("C1+C7"), "}", HSI_NL])
