@@ -7,7 +7,7 @@
 -- =============================================================================
 -- 1. LIBRARY METADATA & CANONICAL BILINGUAL COMPILER HELPER
 -- =============================================================================
-t14_meta_ok = (HSX_VERSION == "v0.4.0") * (hsx_version == "v0.4.0") * (HSX_CMD_WITNESS_COMPILER == 14) * (HSX_CMD_COUNT_V5 == 15) * (HSX_MAX_FERM == 1073741824) * (HSX_GB_MAX == 1000000) * (length(hsx_summary) > 80) * (length(HSX_FAM_DEVA) == 21) * (length(HSX_FAM_IAST) == 21)
+t14_meta_ok = (HSX_VERSION == "v0.4.0") * (hsx_version == "v0.4.0") * (HSX_CMD_WITNESS_COMPILER == 14) * (HSX_CMD_COUNT_V5 == 15) * (HSX_MAX_FERM == 1073741824) * (HSX_GB_MAX == 1000000) * (length(hsx_summary) > 80) * (length(HSX_FAM_DEVA) >= 21) * (length(HSX_FAM_IAST) >= 21)
 
 -- Verify Deva == IAST parse equality, round-trip render, bit-exact compiled .hny, 3 provenance headers, exact ask tag & step_clean == 1
 t14_ast_eq(a, b) = ((a at [0]) == (b at [0])) * ((a at [1]) == (b at [1])) * ((a at [2]) == (b at [2])) * ((a at [3]) == (b at [3])) * ((a at [4]) == (b at [4])) * ((a at [5]) == (b at [5])) * ((a at [6]) == (b at [6])) * ((a at [7]) == (b at [7])) * ((a at [8]) == (b at [8])) * ((a at [9]) == (b at [9]))

@@ -1175,15 +1175,13 @@ cmd_unify_shake() {
   : > "$bundle"
   local l_base=0 l_hsc=0 ln
 
-  # Load complete closed Layer-1+3 stack (117/116 unified HoneySpeak+HoneyMind+HoneySwarm libs via lib_manifest.sh)
-  if [[ -f "$HSW_ROOT/state/compiled/swarm117.hny" ]]; then
-    cat "$HSW_ROOT/state/compiled/swarm117.hny" >> "$bundle"
+  # Load complete closed Layer-1+3 stack (latest swarm<N>.hny unified HoneySpeak+HoneyMind+HoneySwarm bundle)
+  local swarm_bundle=""
+  swarm_bundle="$(ls -1 "$HSW_ROOT"/state/compiled/swarm[0-9]*.hny 2>/dev/null | sort -V | tail -n 1 || true)"
+  if [[ -n "$swarm_bundle" && -f "$swarm_bundle" ]]; then
+    cat "$swarm_bundle" >> "$bundle"
     printf '\n' >> "$bundle"
-    l_base=117
-  elif [[ -f "$HSW_ROOT/state/compiled/swarm116.hny" ]]; then
-    cat "$HSW_ROOT/state/compiled/swarm116.hny" >> "$bundle"
-    printf '\n' >> "$bundle"
-    l_base=116
+    l_base="$(basename "$swarm_bundle" | sed -E 's/^swarm([0-9]+)\.hny$/\1/')"
   elif [[ -f "$HS_ROOT/libs.list" ]]; then
     while IFS= read -r ln; do
       ln="${ln%$'\r'}"

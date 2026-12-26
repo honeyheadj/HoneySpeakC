@@ -9,8 +9,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="/home/kingchipo/AGDEV/honeyspeak"
 HSW_ROOT="/home/kingchipo/AGDEV/HoneySwarm"
-SWARM_BUNDLE="$HSW_ROOT/state/compiled/swarm117.hny"
-[[ -f "$SWARM_BUNDLE" ]] || SWARM_BUNDLE="$HSW_ROOT/state/compiled/swarm116.hny"
+SWARM_BUNDLE="$(ls -1 "$HSW_ROOT"/state/compiled/swarm[0-9]*.hny 2>/dev/null | sort -V | tail -n 1 || true)"
 ORDERS="${1:-12}"
 
 echo "========================================================================"
@@ -100,11 +99,11 @@ if [[ -f "$SWARM_BUNDLE" ]]; then
   echo "[OK] 0 symbol collisions across Unified Ecosystem ($(basename "$SWARM_BUNDLE") + 13 HoneySpeakC = $E_UNIQ unique symbols)"
 fi
 
-# 4. Pre-run prediction SHA-256 integrity check (all 14 sheets!)
+# 4. Pre-run prediction SHA-256 integrity check (all 15 sheets!)
 PRED_CNT=$(ls -1 "$ROOT"/tests/*.pred.sha256 | wc -l)
-(( PRED_CNT == 14 )) || { echo "FAIL: expected 14 prediction sheets, found $PRED_CNT"; exit 1; }
+(( PRED_CNT == 15 )) || { echo "FAIL: expected 15 prediction sheets, found $PRED_CNT"; exit 1; }
 ( cd "$ROOT" && sha256sum -c tests/*.pred.sha256 )
-echo "[OK] All 14/14 pre-run prediction SHA-256 sheets verified"
+echo "[OK] All 15/15 pre-run prediction SHA-256 sheets verified"
 
 # 5. Pure-library Law L1 gates (C1..C13 at --orders 12, including C13 standalone C1+C7+C13!)
 "$ROOT/hsc_gate.sh" "$ROOT/src/hsc_ir.hny"               --standalone --pure-lib --orders "$ORDERS"
@@ -138,6 +137,8 @@ echo "[OK] All 14/14 pre-run prediction SHA-256 sheets verified"
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t13_scout_silicon.hny"    --libs 13 --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t14_witness_compiler.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_parser.hny" --extra "$ROOT/src/hsc_witness_compiler.hny" --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t14_witness_compiler.hny" --libs 13 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t15_witness_compiler_v041.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_parser.hny" --extra "$ROOT/src/hsc_witness_compiler.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t15_witness_compiler_v041.hny" --libs 13 --orders "$ORDERS" --assert-pass
 
 # 7. Real Silicon & End-to-End CLI Pipeline Verification
 _VT="$(mktemp -d "/tmp/hsc_verify_${$}_XXXXXX")"
@@ -169,10 +170,10 @@ for pr in "${PAIRS[@]}"; do
 done
 if [[ -f "$HS_ROOT/src/unified/core.hny" && -f "$HS_ROOT/src/unified/native_sound_agent.hny" ]]; then
   cat "$HS_ROOT/src/unified/core.hny" "$HS_ROOT/src/unified/native_sound_agent.hny" > "$_VT/chk_nsa.hny"
-  printf '\nask (nsa_sounds("साक्ष्यसंकलकः") == nsa_sounds("sākṣyasaṃkalakaḥ"))\n' >> "$_VT/chk_nsa.hny"
-  [[ "$("$HNY" run "$_VT/chk_nsa.hny" --values | tr -d '[:space:]')" == "1" ]] || { echo "FAIL: nsa_sounds Deva != IAST for साक्ष्यसंकलकः"; exit 1; }
+  printf '\nask ((nsa_sounds("साक्ष्यसंकलकः") == nsa_sounds("sākṣyasaṃkalakaḥ")) * (nsa_sounds("द्वादशभेदः") == nsa_sounds("dvādaśabhedaḥ")) * (nsa_sounds("सन्धिबाधा") == nsa_sounds("sandhibādhā")) * (nsa_sounds("द्वादशभ्रमणम्") == nsa_sounds("dvādaśabhramaṇam")) * (nsa_sounds("मानकिरणः") == nsa_sounds("mānakiraṇaḥ")) * (nsa_sounds("द्विघातवलयः") == nsa_sounds("dvighātavalayaḥ")))\n' >> "$_VT/chk_nsa.hny"
+  [[ "$("$HNY" run "$_VT/chk_nsa.hny" --values | tr -d '[:space:]')" == "1" ]] || { echo "FAIL: nsa_sounds Deva != IAST for C13 terms/families 21..25"; exit 1; }
 fi
-echo "[OK] 15/15 Bilingual Sanskrit compiler dispatch parity (Deva == IAST, nsa_sounds verified for साक्ष्यसंकलकः == sākṣyasaṃkalakaḥ)"
+echo "[OK] 15/15 Bilingual Sanskrit compiler dispatch parity + 5/5 Families 21..25 nsa_sounds Deva == IAST verified"
 
 # 7a2. C13 Live `compile-witness --verify` (Deva == IAST SHA-256 byte-for-byte identity + planted-fault refusal!)
 WIT_PAIRS=(
@@ -182,9 +183,26 @@ WIT_PAIRS=(
   "ferm_c341~खण्डनम् फर्मा 341 विरोधः ।~khaṇḍanam pharmā 341 virodhaḥ |"
   "gb_100k~प्रमेयम् द्विमूलयोगः 100000 11 99989 सिद्धम् ।~prameyam dvimūlayogaḥ 100000 11 99989 siddham |"
   "ew_p2~प्रमेयम् विद्युत्दुर्बलम् 2 सिद्धम् ।~prameyam vidyutdurbalam 2 siddham |"
+  "ew_p256~प्रमेयम् विद्युत्दुर्बलम् 256 सिद्धम् ।~prameyam vidyutdurbalam 256 siddham |"
   "ew_c1~खण्डनम् विद्युत्दुर्बलम् 1 विरोधः ।~khaṇḍanam vidyutdurbalam 1 virodhaḥ |"
   "ccyc_11_17~प्रमेयम् सन्धिशृङ्खला 11 17 सिद्धम् ।~prameyam sandhiśṛṅkhalā 11 17 siddham |"
   "cewa_2_3~प्रमेयम् क्षेत्रसन्धिः 2 3 सिद्धम् ।~prameyam kṣetrasandhiḥ 2 3 siddham |"
+  "cewa_128_3~प्रमेयम् क्षेत्रसन्धिः 128 3 सिद्धम् ।~prameyam kṣetrasandhiḥ 128 3 siddham |"
+  "cdwh_97_2~प्रमेयम् चक्रन्यूनम् 97 2 सिद्धम् ।~prameyam cakranyūnam 97 2 siddham |"
+  "cdwh_c91_2~खण्डनम् चक्रन्यूनम् 91 2 विरोधः ।~khaṇḍanam cakranyūnam 91 2 virodhaḥ |"
+  "f21_p7~प्रमेयम् द्वादशभेदः 7 सिद्धम् ।~prameyam dvādaśabhedaḥ 7 siddham |"
+  "f21_c0~खण्डनम् द्वादशभेदः 0 विरोधः ।~khaṇḍanam dvādaśabhedaḥ 0 virodhaḥ |"
+  "f22_p4_12~प्रमेयम् सन्धिबाधा 4 12 सिद्धम् ।~prameyam sandhibādhā 4 12 siddham |"
+  "f22_c2_15~खण्डनम् सन्धिबाधा 2 15 विरोधः ।~khaṇḍanam sandhibādhā 2 15 virodhaḥ |"
+  "f23_p10_16~प्रमेयम् द्वादशभ्रमणम् 10 16 सिद्धम् ।~prameyam dvādaśabhramaṇam 10 16 siddham |"
+  "f23_c10_11~खण्डनम् द्वादशभ्रमणम् 10 11 विरोधः ।~khaṇḍanam dvādaśabhramaṇam 10 11 virodhaḥ |"
+  "f24_p6~प्रमेयम् मानकिरणः 6 सिद्धम् ।~prameyam mānakiraṇaḥ 6 siddham |"
+  "f24_c2~खण्डनम् मानकिरणः 2 विरोधः ।~khaṇḍanam mānakiraṇaḥ 2 virodhaḥ |"
+  "f24_c5~खण्डनम् मानकिरणः 5 विरोधः ।~khaṇḍanam mānakiraṇaḥ 5 virodhaḥ |"
+  "f25_p7_0~प्रमेयम् द्विघातवलयः 7 0 सिद्धम् ।~prameyam dvighātavalayaḥ 7 0 siddham |"
+  "f25_c0_0~खण्डनम् द्विघातवलयः 0 0 विरोधः ।~khaṇḍanam dvighātavalayaḥ 0 0 virodhaḥ |"
+  "f25_p3_1~प्रमेयम् द्विघातवलयः 3 1 सिद्धम् ।~prameyam dvighātavalayaḥ 3 1 siddham |"
+  "f25_c7_1~खण्डनम् द्विघातवलयः 7 1 विरोधः ।~khaṇḍanam dvighātavalayaḥ 7 1 virodhaḥ |"
 )
 for wp in "${WIT_PAIRS[@]}"; do
   IFS='~' read -r wlbl wdeva wiast <<< "$wp"
@@ -196,15 +214,20 @@ for wp in "${WIT_PAIRS[@]}"; do
 done
 "$ROOT/honeyspeakc.sh" compile-witness "$_VT/w_gb_100k.hsk" -o "$_VT/w_gb_rt.hny" --verify >/dev/null
 cmp -s "$_VT/w_gb_100k_d.hny" "$_VT/w_gb_rt.hny" || { echo "FAIL: C13 .hsk file round-trip mismatch"; exit 1; }
-if "$ROOT/honeyspeakc.sh" compile-witness "प्रमेयम् फर्मा 15 सिद्धम् ।" --verify >/dev/null 2>&1; then
-  echo "FAIL: C13 failed to refuse composite Fermat proof planted fault!"
-  exit 1
-fi
-if "$ROOT/honeyspeakc.sh" compile-witness "प्रमेयम् फर्मा 101 विरोधः ।" --verify >/dev/null 2>&1; then
-  echo "FAIL: C13 failed to refuse mismatched polarity planted fault!"
-  exit 1
-fi
-echo "[OK] C13 live compile-witness --verify (9 bilingual pairs = 18 standalone --orders $ORDERS witnesses: Fermat, 100k Goldbach, Electroweak + m=1 refutation, comp_cyclo_crt, comp_ew_alpha; Deva == IAST SHA-256 identical + .hsk round-trip + planted faults refused)"
+for pf in \
+  "प्रमेयम् फर्मा 15 सिद्धम् ।" \
+  "प्रमेयम् फर्मा 101 विरोधः ।" \
+  "प्रमेयम् सन्धिबाधा 4 6 सिद्धम् ।" \
+  "खण्डनम् सन्धिबाधा 4 12 विरोधः ।" \
+  "प्रमेयम् द्वादशभ्रमणम् 10 11 सिद्धम् ।" \
+  "प्रमेयम् चक्रन्यूनम् 91 2 सिद्धम् ।"
+do
+  if "$ROOT/honeyspeakc.sh" compile-witness "$pf" --verify >/dev/null 2>&1; then
+    echo "FAIL: C13 failed to refuse planted fault: $pf"
+    exit 1
+  fi
+done
+echo "[OK] C13 live compile-witness --verify (26 bilingual pairs = 52 standalone --orders $ORDERS witnesses incl. lifted ceilings & all 5 Families 21..25; Deva == IAST SHA-256 identical + .hsk round-trip + 6 planted faults refused)"
 
 # 7b. C7 Pure-HoneySpeak Source -> IR Parser & Zero-Slow-Stepping Linearity Classifier
 "$ROOT/honeyspeakc.sh" parse "beam(u) = 3 * u + 5 * along(u, 0) -- w=64 m=65537 after 1000000000000 seed=7" --emit ir | grep -q '\[1, 1, 1, \[1, 64, 1, 65537, 1000000000000, 3, 5, 0, 0, 7\]\]'
