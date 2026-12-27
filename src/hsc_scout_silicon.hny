@@ -187,3 +187,145 @@ hsk_plan_13(ir) = text(["TARGET[13/silavegah]: native bare-metal scout silicon (
 hsk_dispatch_v4(term, ir) = [hsk_plan_0(ir), hsn_plan_1(ir), hsn_plan_2(ir), hsn_plan_3(ir), hsn_plan_4(ir), hsn_plan_5(ir), hsn_plan_6(ir), hse_plan_7(ir), hse_plan_8(ir), hse_plan_9(ir), hse_plan_10(ir), hse_plan_11(ir), hsm_plan_12(ir), hsk_plan_13(ir), ""] at [hsk_cmd_idx_v4(term)]
 
 hsk_summary = text(["{", hsn_kv_str("layer", "C12"), ",", hsn_kv_str("version", HSK_VERSION), ",", hsn_kv_str("cmd", "silavegah"), ",", hsn_kv_num("cmd_id", HSK_CMD_SCOUT_SILICON), ",", hsn_kv_num("commands", HSK_CMD_COUNT_V4), ",", hsn_kv_num("fermat_elf_bytes", HSK_FB_ELF_LEN), ",", hsn_kv_num("wheel_avx2_elf_bytes", HSK_WH_ELF_LEN), ",", hsn_kv_num("scout_spv_bytes", HSK_SPV_NBYTES), ",", hsn_kv_num("until_loops", 0), "}", HSI_NL])
+
+-- =============================================================================
+-- SECTION 6 (C12 v0.5.0): NATIVE SILICON TOPOLOGICAL & OBSTRUCTION SCOUTS (0 `until`)
+-- =============================================================================
+-- Milestone F13: Bare-metal Linux x86-64 ELF-64 & Direct Khronos SPIR-V 1.3 scouts for
+-- Honey-Model topological & algebraic obstruction families (`HE-HOL-05`, `HE-LGD-03`, `HE-ICO-07`):
+--   1. `hsk_holo_elf(base_a, count)`: x86-64 Batch Holonomy-Gap Scout (`g = [[a,-1],[1,0]]`, `'G'`/`'R'` + LF, exits `hits mod 251`)
+--   2. `hsk_snf_elf(base_k, count)`:  x86-64 Batch SNF Obstruction Scout (`diag(1,3k)` vs `diag(3,k)`, Euclidean `div`, `'O'`/`'E'` + LF, exits `hits mod 251`)
+--   3. `hsk_ico_elf(base_a, count, r_sq)`: x86-64 Batch Icosahedral Cut Scout (`[a,1,1,0,0,0]` at `r_sq`, `'I'`/`'O'` + LF, exits `hits mod 251`)
+--   4. `hsk_ico_spirv(r_sq)`:         Direct Khronos SPIR-V 1.3 Icosahedral Cut-and-Project GPU Compute Shader (1332 B, 76 insts, Bound=62, passes `hsv_verify_spv`)
+-- ZERO `until` loops (`Nothing stepped.`), ZERO Rust/C/LLVM/Python!
+HSK_TOPO_VERSION = "v0.5.0"
+
+-- 6A. Pure-HoneySpeak Exact Topological & Obstruction Oracles (`Nothing stepped.`)
+hsk_holo_pass(a)        = (a != 2)
+hsk_holo_char(a)        = ["R", "G"] at [hsk_holo_pass(a)]
+hsk_holo_count_8(b)     = hsk_holo_pass(b) + hsk_holo_pass(b + 1) + hsk_holo_pass(b + 2) + hsk_holo_pass(b + 3) + hsk_holo_pass(b + 4) + hsk_holo_pass(b + 5) + hsk_holo_pass(b + 6) + hsk_holo_pass(b + 7)
+hsk_holo_str_8(b)       = text([hsk_holo_char(b), hsk_holo_char(b + 1), hsk_holo_char(b + 2), hsk_holo_char(b + 3), hsk_holo_char(b + 4), hsk_holo_char(b + 5), hsk_holo_char(b + 6), hsk_holo_char(b + 7)])
+hsk_holo_str_16(b)      = text([hsk_holo_str_8(b), hsk_holo_str_8(b + 8)])
+
+hsk_snf_pass(k)         = (k >= 1) * (((1 * (3 * k)) == (3 * k)) * (gcd(1, 3 * k) != gcd(3, k)))
+hsk_snf_char(k)         = ["E", "O"] at [hsk_snf_pass(k)]
+hsk_snf_count_8_b(b)    = hsk_snf_pass(b) + hsk_snf_pass(b + 1) + hsk_snf_pass(b + 2) + hsk_snf_pass(b + 3) + hsk_snf_pass(b + 4) + hsk_snf_pass(b + 5) + hsk_snf_pass(b + 6) + hsk_snf_pass(b + 7)
+hsk_snf_count_8(base_k) = hsk_snf_count_8_b(hsk_pos1(base_k))
+hsk_snf_str_8_b(b)      = text([hsk_snf_char(b), hsk_snf_char(b + 1), hsk_snf_char(b + 2), hsk_snf_char(b + 3), hsk_snf_char(b + 4), hsk_snf_char(b + 5), hsk_snf_char(b + 6), hsk_snf_char(b + 7)])
+hsk_snf_str_8(base_k)   = hsk_snf_str_8_b(hsk_pos1(base_k))
+hsk_snf_str_16_b(b)     = text([hsk_snf_str_8_b(b), hsk_snf_str_8_b(b + 8)])
+hsk_snf_str_16(base_k)  = hsk_snf_str_16_b(hsk_pos1(base_k))
+
+hsk_ico_u(a, b, c)         = 2 * ((a * a) + (b * b) + (c * c))
+hsk_ico_v(a, b, c)         = (a + b + c) * (a + b + c)
+hsk_ico_d(a, b, c, r_sq)   = (2 * hsk_ico_u(a, b, c)) + hsk_ico_v(a, b, c) - (2 * r_sq)
+hsk_ico_in_go(D, V)        = ((D <= 0) + ((D * D) <= (5 * V * V))) > 0
+hsk_ico_pass(a, b, c, r_sq) = (r_sq >= 1) * hsk_ico_in_go(hsk_ico_d(a, b, c, r_sq), hsk_ico_v(a, b, c))
+hsk_ico_char(a, r_sq)      = ["O", "I"] at [hsk_ico_pass(a, 1, 1, r_sq)]
+hsk_ico_str_8(b, r_sq)     = text([hsk_ico_char(b, r_sq), hsk_ico_char(b + 1, r_sq), hsk_ico_char(b + 2, r_sq), hsk_ico_char(b + 3, r_sq), hsk_ico_char(b + 4, r_sq), hsk_ico_char(b + 5, r_sq), hsk_ico_char(b + 6, r_sq), hsk_ico_char(b + 7, r_sq)])
+hsk_ico_count_8(b, r_sq)   = hsk_ico_pass(b, 1, 1, r_sq) + hsk_ico_pass(b + 1, 1, 1, r_sq) + hsk_ico_pass(b + 2, 1, 1, r_sq) + hsk_ico_pass(b + 3, 1, 1, r_sq) + hsk_ico_pass(b + 4, 1, 1, r_sq) + hsk_ico_pass(b + 5, 1, 1, r_sq) + hsk_ico_pass(b + 6, 1, 1, r_sq) + hsk_ico_pass(b + 7, 1, 1, r_sq)
+
+-- Exact uint32 SPIR-V modular-sign oracle proving exact parity with `hsk_ico_pass`
+hsk_u32_add(x, y)           = hsi_mod_pos(x + y, 4294967296)
+hsk_u32_mul(x, y)           = hsi_mod_pos(x * y, 4294967296)
+hsk_u32_ge0(x)              = ((x mod 2147483648) == x)
+hsk_ico_spv_s(a, b, c)      = hsk_u32_add(hsk_u32_mul(2, hsk_u32_mul(2, hsk_u32_add(hsk_u32_add(hsk_u32_mul(a, a), hsk_u32_mul(b, b)), hsk_u32_mul(c, c)))), hsk_u32_mul(hsk_u32_add(hsk_u32_add(a, b), c), hsk_u32_add(hsk_u32_add(a, b), c)))
+hsk_ico_spv_t1(a, b, c, r2) = hsk_u32_add(hsi_mod_pos(2 * r2, 4294967296), hsk_u32_mul(4294967295, hsk_ico_spv_s(a, b, c)))
+hsk_ico_spv_v(a, b, c)      = hsk_u32_mul(hsk_u32_add(hsk_u32_add(a, b), c), hsk_u32_add(hsk_u32_add(a, b), c))
+hsk_ico_spv_t2(a, b, c, r2) = hsk_u32_add(hsk_u32_mul(5, hsk_u32_mul(hsk_ico_spv_v(a, b, c), hsk_ico_spv_v(a, b, c))), hsk_u32_mul(4294967295, hsk_u32_mul(hsk_ico_spv_t1(a, b, c, r2), hsk_ico_spv_t1(a, b, c, r2))))
+hsk_ico_spv_ref_lane(a, b, c, r_sq) = (r_sq >= 1) * ((hsk_u32_ge0(hsk_ico_spv_t1(a, b, c, r_sq)) + hsk_u32_ge0(hsk_ico_spv_t2(a, b, c, r_sq))) > 0)
+
+-- Shared x86-64 `CMP r64, r64` encoder (Intel SDM Vol. 2: REX.W 39 /r)
+hsk_x86_cmp_r64_r64(dst, src) = hsi_cat3(hsi_b1(72 + (4 * (src div 8)) + (dst div 8)), hsi_b1(57), hsi_b1(192 + (8 * (src mod 8)) + (dst mod 8)))
+
+-- 6B. Bare-Metal Linux x86-64 Batch Holonomy-Gap Scout ELF-64 (`hsk_holo_elf(base_a, count)`)
+-- Sweeps `a = base_a .. base_a+count-1` on `g = [[a, -1], [1, 0]]`, checks `(a*0 + 1 == 1) && (a + 0 != 2)`.
+-- Register map: r12=a, r13=remaining, r14=idx, r15=hits, r8=d=0, r9=b*c=1
+hsk_ho_init(base_a, count) = hsi_cat8(hsk_x86_sub_rsp_i32(288), hss_x86_mov_r64_imm64(12, base_a), hss_x86_mov_r64_imm64(13, count), hss_x86_xor_r32_r32(14), hss_x86_xor_r32_r32(15), hss_x86_xor_r32_r32(8), hss_x86_xor_r32_r32(9), hsk_x86_inc_r64(9))
+HSK_HO_BRANCH_R = hsk_x86_mov_m_rsp_r14_i8(82)
+HSK_HO_BRANCH_G = hsi_cat3(hsk_x86_mov_m_rsp_r14_i8(71), hsk_x86_inc_r64(15), hss_x86_jmp_rel8(hsi_len(HSK_HO_BRANCH_R)))
+HSK_HO_TR_CHK   = hsi_cat4(hss_x86_mov_r64_r64(0, 12), hss_x86_add_r64_r64(0, 8), hsk_x86_cmp_r64_i8(0, 2), hss_x86_jz_rel8(hsi_len(HSK_HO_BRANCH_G)))
+HSK_HO_DET_CHK  = hsi_cat5(hss_x86_mov_r64_r64(0, 12), hsm_x86_imul_r64(8), hss_x86_add_r64_r64(0, 9), hsk_x86_cmp_r64_i8(0, 1), hse_x86_jnz_rel8(hsi_len(HSK_HO_TR_CHK) + hsi_len(HSK_HO_BRANCH_G)))
+HSK_HO_ADV      = hsi_cat3(hsk_x86_inc_r64(14), hsk_x86_inc_r64(12), hsk_x86_dec_r64(13))
+HSK_HO_BODY     = hsi_cat5(HSK_HO_DET_CHK, HSK_HO_TR_CHK, HSK_HO_BRANCH_G, HSK_HO_BRANCH_R, HSK_HO_ADV)
+HSK_HO_LOOP     = hsi_cat(HSK_HO_BODY, hse_x86_jnz_rel8(0 - (hsi_len(HSK_HO_BODY) + 2)))
+HSK_HO_TAIL     = hsi_cat3(HSK_HO_LOOP, HSK_FB_WRITE, HSK_FB_EXIT)
+HSK_HO_CODE_LEN = 42 + hsi_len(HSK_HO_TAIL)
+HSK_HO_ELF_LEN  = HSS_HDR_LEN + HSK_HO_CODE_LEN
+
+hsk_holo_elf(base_a, count) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat(hsk_ho_init(base_a, hsk_clamp_count(count)), HSK_HO_TAIL))
+hsk_verify_holo_elf(b)      = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) == HSK_HO_ELF_LEN) * (hsi_byte_at(b, HSS_HDR_LEN) == 72) * (hsi_byte_at(b, HSS_HDR_LEN + 1) == 129) * (hsi_byte_at(b, HSS_HDR_LEN + 2) == 236) * (hsi_u32le_at(b, HSS_HDR_LEN + 3) == 288) * (hsi_byte_at(b, HSS_HDR_LEN + 7) == 73) * (hsi_byte_at(b, HSS_HDR_LEN + 8) == 188) * (hsi_byte_at(b, HSK_HO_ELF_LEN - 2) == 15) * (hsi_byte_at(b, HSK_HO_ELF_LEN - 1) == 5)
+
+-- 6C. Bare-Metal Linux x86-64 Batch SNF Obstruction Scout ELF-64 (`hsk_snf_elf(base_k, count)`)
+-- Sweeps `k = max(1, base_k) ..` testing `diag(1, 3*k)` vs `diag(3, k)` via bare-metal det check + two Euclidean `div` loops!
+-- When `3 | k` (`k=3m`), the pair is `diag(1, 9m)` vs `diag(3, 3m)` with `gcd(1,9m)=1 != 3=gcd(3,3m)` -> `'O'`, else `'E'`.
+hsk_sn_init(base_k, count) = hsi_cat5(hsk_x86_sub_rsp_i32(288), hss_x86_mov_r64_imm64(12, base_k), hss_x86_mov_r64_imm64(13, count), hss_x86_xor_r32_r32(14), hss_x86_xor_r32_r32(15))
+HSK_SN_BRANCH_E = hsk_x86_mov_m_rsp_r14_i8(69)
+HSK_SN_BRANCH_O = hsi_cat3(hsk_x86_mov_m_rsp_r14_i8(79), hsk_x86_inc_r64(15), hss_x86_jmp_rel8(hsi_len(HSK_SN_BRANCH_E)))
+HSK_SN_GCD_HEAD = hsi_cat(hsk_x86_cmp_r64_r64(9, 3), hss_x86_jz_rel8(hsi_len(HSK_SN_BRANCH_O)))
+HSK_SN_GCD2     = hsi_cat3(hss_x86_mov_r32_imm32(3, 3), hss_x86_mov_r64_r64(1, 12), HSE_X86_GCD_LOOP)
+HSK_SN_GCD1     = hsi_cat4(hss_x86_mov_r32_imm32(3, 1), hss_x86_mov_r64_r64(1, 8), HSE_X86_GCD_LOOP, hss_x86_mov_r64_r64(9, 3))
+HSK_SN_DET      = hsi_cat8(hss_x86_mov_r32_imm32(0, 3), hss_x86_mul_r64(12), hss_x86_mov_r64_r64(8, 0), hss_x86_mov_r64_r64(10, 0), hss_x86_mov_r32_imm32(0, 1), hss_x86_mul_r64(8), hsk_x86_cmp_r64_r64(0, 10), hse_x86_jnz_rel8(hsi_len(HSK_SN_GCD1) + hsi_len(HSK_SN_GCD2) + hsi_len(HSK_SN_GCD_HEAD) + hsi_len(HSK_SN_BRANCH_O)))
+HSK_SN_BODY     = hsi_cat6(HSK_SN_DET, HSK_SN_GCD1, HSK_SN_GCD2, HSK_SN_GCD_HEAD, HSK_SN_BRANCH_O, hsi_cat(HSK_SN_BRANCH_E, HSK_HO_ADV))
+HSK_SN_LOOP     = hsi_cat(HSK_SN_BODY, hse_x86_jnz_rel8(0 - (hsi_len(HSK_SN_BODY) + 2)))
+HSK_SN_TAIL     = hsi_cat3(HSK_SN_LOOP, HSK_FB_WRITE, HSK_FB_EXIT)
+HSK_SN_CODE_LEN = 33 + hsi_len(HSK_SN_TAIL)
+HSK_SN_ELF_LEN  = HSS_HDR_LEN + HSK_SN_CODE_LEN
+
+hsk_snf_elf(base_k, count) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat(hsk_sn_init(hsk_pos1(base_k), hsk_clamp_count(count)), HSK_SN_TAIL))
+hsk_verify_snf_elf(b)      = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) == HSK_SN_ELF_LEN) * (hsi_byte_at(b, HSS_HDR_LEN) == 72) * (hsi_byte_at(b, HSS_HDR_LEN + 1) == 129) * (hsi_byte_at(b, HSS_HDR_LEN + 2) == 236) * (hsi_u32le_at(b, HSS_HDR_LEN + 3) == 288) * (hsi_byte_at(b, HSS_HDR_LEN + 7) == 73) * (hsi_byte_at(b, HSS_HDR_LEN + 8) == 188) * (hsi_byte_at(b, HSK_SN_ELF_LEN - 2) == 15) * (hsi_byte_at(b, HSK_SN_ELF_LEN - 1) == 5)
+
+-- 6D. Bare-Metal Linux x86-64 Batch Icosahedral Cut Scout ELF-64 (`hsk_ico_elf(base_a, count, r_sq)`)
+-- Sweeps `a = base_a .. base_a+count-1` testing `[a, 1, 1, 0, 0, 0]` at window `r_sq`: writes `'I'`/`'O'` + LF, exits `hits mod 251`.
+-- Register map: r12=a, r13=remaining, r14=idx, r15=hits, r8=2*r_sq, r9=tmp, rbx=V, rcx=D, r10=5
+hsk_ic_init(base_a, count, r_sq) = hsi_cat7(hsk_x86_sub_rsp_i32(288), hss_x86_mov_r64_imm64(12, base_a), hss_x86_mov_r64_imm64(13, count), hss_x86_xor_r32_r32(14), hss_x86_xor_r32_r32(15), hss_x86_mov_r64_imm64(8, 2 * hsk_pos1(r_sq)), hss_x86_mov_r64_imm64(10, 5))
+HSK_IC_BRANCH_O     = hsk_x86_mov_m_rsp_r14_i8(79)
+HSK_IC_BRANCH_I_END = hsi_cat(hsk_x86_mov_m_rsp_r14_i8(73), hsk_x86_inc_r64(15))
+HSK_IC_OUT_SKIP     = hsi_cat(HSK_IC_BRANCH_O, hss_x86_jmp_rel8(hsi_len(HSK_IC_BRANCH_I_END)))
+-- Compute 2*U = 4*(a^2 + 2) -> r9; V = (a+2)^2 -> rbx; D = 2*U + V - 2*r_sq -> rcx
+HSK_IC_CALC_UVD = hsi_cat8(hss_x86_mov_r64_r64(0, 12), hsm_x86_imul_r64(12), hsk_x86_add_r64_i8(0, 2), hss_x86_add_r64_r64(0, 0), hss_x86_add_r64_r64(0, 0), hss_x86_mov_r64_r64(9, 0), hsi_cat4(hss_x86_mov_r64_r64(0, 12), hsk_x86_add_r64_i8(0, 2), hsm_x86_imul_r64(0), hss_x86_mov_r64_r64(3, 0)), hsi_cat3(hss_x86_mov_r64_r64(1, 9), hss_x86_add_r64_r64(1, 3), hse_x86_sub_r64_r64(1, 8)))
+-- Check (D <= 0) || (D^2 <= 5*V^2) -> 'I' else 'O'
+HSK_IC_CHK_D2   = hsi_cat8(hss_x86_mov_r64_r64(0, 1), hsm_x86_imul_r64(1), hss_x86_mov_r64_r64(9, 0), hss_x86_mov_r64_r64(0, 3), hsm_x86_imul_r64(3), hsm_x86_imul_r64(10), hsk_x86_cmp_r64_r64(9, 0), hse_x86_jle_rel8(hsi_len(HSK_IC_OUT_SKIP)))
+HSK_IC_CHK_D0   = hsi_cat(hss_x86_test_r64_r64(1), hse_x86_jle_rel8(hsi_len(HSK_IC_CHK_D2) + hsi_len(HSK_IC_OUT_SKIP)))
+HSK_IC_BODY     = hsi_cat6(HSK_IC_CALC_UVD, HSK_IC_CHK_D0, HSK_IC_CHK_D2, HSK_IC_OUT_SKIP, HSK_IC_BRANCH_I_END, HSK_HO_ADV)
+HSK_IC_LOOP     = hsi_cat(HSK_IC_BODY, hse_x86_jnz_rel8(0 - (hsi_len(HSK_IC_BODY) + 2)))
+HSK_IC_TAIL     = hsi_cat3(HSK_IC_LOOP, HSK_FB_WRITE, HSK_FB_EXIT)
+HSK_IC_CODE_LEN = 53 + hsi_len(HSK_IC_TAIL)
+HSK_IC_ELF_LEN  = HSS_HDR_LEN + HSK_IC_CODE_LEN
+
+hsk_ico_elf(base_a, count, r_sq) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat(hsk_ic_init(base_a, hsk_clamp_count(count), r_sq), HSK_IC_TAIL))
+hsk_verify_ico_elf(b)            = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) == HSK_IC_ELF_LEN) * (hsi_byte_at(b, HSS_HDR_LEN) == 72) * (hsi_byte_at(b, HSS_HDR_LEN + 1) == 129) * (hsi_byte_at(b, HSS_HDR_LEN + 2) == 236) * (hsi_u32le_at(b, HSS_HDR_LEN + 3) == 288) * (hsi_byte_at(b, HSK_IC_ELF_LEN - 2) == 15) * (hsi_byte_at(b, HSK_IC_ELF_LEN - 1) == 5)
+
+-- 6E. Direct Khronos SPIR-V 1.3 Icosahedral Cut-and-Project GPU Compute Shader (`hsk_ico_spirv(r_sq)`)
+-- Computes U = 2*(a^2+b^2+c^2), V = (a+b+c)^2, D = 2*U + V - 2*r_sq, inside = (D <= 0) || (D^2 <= 5*V^2)
+-- strictly in pure integer arithmetic (`OpIAdd`/`OpIMul`/`OpUMod(2^31)`/`OpIEqual`/`OpSelect`, 0 `until`,
+-- 100% compliant with `hsv_verify_spv` AND `hsv_verify_gate_spv`: Bound=62, 76 insts, 333 words = 1332 B!).
+HSK_ICO_SPV_BOUND  = 62
+HSK_ICO_SPV_NWORDS = 333
+HSK_ICO_SPV_NBYTES = 1332
+HSK_ICO_SPV_NINSTS = 76
+HSK_ICO_ID_NEG1    = 23
+HSK_ICO_ID_C3      = 24
+
+hsk_ico_spv_consts(r_sq) = hsi_cat(hsi_cat8(hsv_const_u32(HSV_ID_C_0, 0), hsv_const_u32(HSV_ID_C_1, 1), hsv_const_u32(HSV_ID_C_W, 64), hsv_const_u32(HSV_ID_C_C0, 2), hsv_const_u32(HSV_ID_C_CR, 5), hsv_const_u32(HSV_ID_C_BIAS, hsi_mod_pos(2 * r_sq, 4294967296)), hsv_const_u32(HSV_ID_C_M, 2147483648), hsv_const_u32(HSK_ICO_ID_NEG1, 4294967295)), hsv_const_u32(HSK_ICO_ID_C3, 3))
+
+hsk_ico_spv_eq(rid, a, b) = hsi_w5(hsv_op(5, HSV_OP_IEQUAL), HSV_ID_T_BOOL, rid, a, b)
+hsk_ico_spv_sel(rid, cond, t_id, f_id) = hsi_w6(hsv_op(6, HSV_OP_SELECT), HSV_ID_T_U32, rid, cond, t_id, f_id)
+
+HSK_ICO_FN_A = hsi_cat8(hsv_fn_01, hsv_fn_02, hsi_w5(hsv_op(5, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_IN_U32, 25, HSV_ID_GL_GID, HSV_ID_C_0), hsi_w4(hsv_op(4, HSV_OP_LOAD), HSV_ID_T_U32, 26, 25), hsk_spv_alu(HSV_OP_IMUL, 27, 26, HSK_ICO_ID_C3), hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_SB_U32, 28, HSV_ID_V_IN, HSV_ID_C_0, 27), hsi_w4(hsv_op(4, HSV_OP_LOAD), HSV_ID_T_U32, 29, 28), hsk_spv_alu(HSV_OP_IADD, 30, 27, HSV_ID_C_1))
+
+HSK_ICO_FN_B = hsi_cat8(hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_SB_U32, 31, HSV_ID_V_IN, HSV_ID_C_0, 30), hsi_w4(hsv_op(4, HSV_OP_LOAD), HSV_ID_T_U32, 32, 31), hsk_spv_alu(HSV_OP_IADD, 33, 30, HSV_ID_C_1), hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_SB_U32, 34, HSV_ID_V_IN, HSV_ID_C_0, 33), hsi_w4(hsv_op(4, HSV_OP_LOAD), HSV_ID_T_U32, 35, 34), hsk_spv_alu(HSV_OP_IMUL, 36, 29, 29), hsk_spv_alu(HSV_OP_IMUL, 38, 32, 32), hsk_spv_alu(HSV_OP_IMUL, 39, 35, 35))
+
+HSK_ICO_FN_C = hsi_cat8(hsk_spv_alu(HSV_OP_IADD, 40, 36, 38), hsk_spv_alu(HSV_OP_IADD, 41, 40, 39), hsk_spv_alu(HSV_OP_IMUL, 42, HSV_ID_C_C0, 41), hsk_spv_alu(HSV_OP_IADD, 43, 29, 32), hsk_spv_alu(HSV_OP_IADD, 44, 43, 35), hsk_spv_alu(HSV_OP_IMUL, 45, 44, 44), hsk_spv_alu(HSV_OP_IMUL, 46, HSV_ID_C_C0, 42), hsk_spv_alu(HSV_OP_IADD, 47, 46, 45))
+
+HSK_ICO_FN_D = hsi_cat8(hsk_spv_alu(HSV_OP_IMUL, 48, HSK_ICO_ID_NEG1, 47), hsk_spv_alu(HSV_OP_IADD, 49, HSV_ID_C_BIAS, 48), hsk_spv_alu(HSV_OP_UMOD, 50, 49, HSV_ID_C_M), hsk_ico_spv_eq(51, 50, 49), hsk_spv_alu(HSV_OP_IMUL, 52, 49, 49), hsk_spv_alu(HSV_OP_IMUL, 53, 45, 45), hsk_spv_alu(HSV_OP_IMUL, 54, HSV_ID_C_CR, 53), hsk_spv_alu(HSV_OP_IMUL, 55, HSK_ICO_ID_NEG1, 52))
+
+HSK_ICO_FN_E = hsi_cat(hsi_cat6(hsk_spv_alu(HSV_OP_IADD, 56, 54, 55), hsk_spv_alu(HSV_OP_UMOD, 57, 56, HSV_ID_C_M), hsk_ico_spv_eq(58, 57, 56), hsk_ico_spv_sel(59, 58, HSV_ID_C_1, HSV_ID_C_0), hsk_ico_spv_sel(60, 51, HSV_ID_C_1, 59), hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSV_ID_T_PTR_SB_U32, 61, HSV_ID_V_OUT, HSV_ID_C_0, 26)), hsi_cat3(hsi_w3(hsv_op(3, HSV_OP_STORE), 61, 60), hsv_fn_ret, hsv_fn_end))
+
+HSK_ICO_FN = hsi_cat5(HSK_ICO_FN_A, HSK_ICO_FN_B, HSK_ICO_FN_C, HSK_ICO_FN_D, HSK_ICO_FN_E)
+
+hsk_ico_spirv_s(r_sq) = hsi_cat7(hsv_header(HSK_ICO_SPV_BOUND), hsv_sec_prologue, hsv_sec_annot, hsv_sec_types_gate, hsk_ico_spv_consts(r_sq), hsv_sec_globals, HSK_ICO_FN)
+hsk_ico_spirv(r_sq)   = [HSI_EMPTY, hsk_ico_spirv_s(hsk_pos1(r_sq))] at [(r_sq >= 1)]
+
+hsk_verify_ico_spv_c(r_sq, cs) = ((cs at [0]) == 64) * ((cs at [1]) == 2) * ((cs at [2]) == 5) * ((cs at [3]) == hsi_mod_pos(2 * r_sq, 4294967296)) * ((cs at [4]) == 2147483648)
+hsk_verify_ico_spirv(spv, r_sq) = (r_sq >= 1) * (hsi_len(spv) == HSK_ICO_SPV_NBYTES) * hsv_verify_spv(spv) * hsv_verify_gate_spv(spv) * (hsv_spv_bound(spv) == HSK_ICO_SPV_BOUND) * (hsv_spv_inst_count(spv) == HSK_ICO_SPV_NINSTS) * hsk_verify_ico_spv_c(r_sq, hsv_spv_consts(spv))

@@ -99,11 +99,11 @@ if [[ -f "$SWARM_BUNDLE" ]]; then
   echo "[OK] 0 symbol collisions across Unified Ecosystem ($(basename "$SWARM_BUNDLE") + 13 HoneySpeakC = $E_UNIQ unique symbols)"
 fi
 
-# 4. Pre-run prediction SHA-256 integrity check (all 16 sheets!)
+# 4. Pre-run prediction SHA-256 integrity check (all 17 sheets!)
 PRED_CNT=$(ls -1 "$ROOT"/tests/*.pred.sha256 | wc -l)
-(( PRED_CNT == 16 )) || { echo "FAIL: expected 16 prediction sheets, found $PRED_CNT"; exit 1; }
+(( PRED_CNT == 17 )) || { echo "FAIL: expected 17 prediction sheets, found $PRED_CNT"; exit 1; }
 ( cd "$ROOT" && sha256sum -c tests/*.pred.sha256 )
-echo "[OK] All 16/16 pre-run prediction SHA-256 sheets verified"
+echo "[OK] All 17/17 pre-run prediction SHA-256 sheets verified"
 
 # 5. Pure-library Law L1 gates (C1..C13 at --orders 12, including C13 standalone C1+C7+C13!)
 "$ROOT/hsc_gate.sh" "$ROOT/src/hsc_ir.hny"               --standalone --pure-lib --orders "$ORDERS"
@@ -141,6 +141,7 @@ echo "[OK] All 16/16 pre-run prediction SHA-256 sheets verified"
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t15_witness_compiler_v041.hny" --libs 13 --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t16_witness_compiler_v042.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_parser.hny" --extra "$ROOT/src/hsc_witness_compiler.hny" --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t16_witness_compiler_v042.hny" --libs 13 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t17_topo_silicon_scout.hny" --libs 13 --orders "$ORDERS" --assert-pass
 
 # 7. Real Silicon & End-to-End CLI Pipeline Verification
 _VT="$(mktemp -d "/tmp/hsc_verify_${$}_XXXXXX")"
@@ -277,13 +278,15 @@ echo "[OK] All 8 emitted standalone jump-only .hny programs (10^12 stencil/affin
 "$ROOT/honeyspeakc.sh" hex --target spv --w 8 --h 8 --m 997 --c0 3 --cn 2 -o "$_VT/kernel_hex2d.spv"
 "$ROOT/honeyspeakc.sh" model-physics --target cpe-spv --w 64 --delta 17 -o "$_VT/kernel_cpe.spv"
 "$ROOT/honeyspeakc.sh" scout-silicon --target scout-spv --w 64 --base 101 -o "$_VT/kernel_scout.spv"
+"$ROOT/honeyspeakc.sh" scout-silicon --target ico-spv --r-sq 4 -o "$_VT/kernel_ico.spv"
 [[ $(stat -c '%s' "$_VT/kernel_1d.spv")    -eq 844  ]] || { echo "FAIL: 1D SPIR-V size mismatch"; exit 1; }
 [[ $(stat -c '%s' "$_VT/kernel_crt2.spv")  -eq 964  ]] || { echo "FAIL: CRT SPIR-V size mismatch"; exit 1; }
 [[ $(stat -c '%s' "$_VT/kernel_hex2d.spv") -eq 1608 ]] || { echo "FAIL: 2D Hex SPIR-V size mismatch"; exit 1; }
 [[ $(stat -c '%s' "$_VT/kernel_cpe.spv")   -eq 844  ]] || { echo "FAIL: CPE SPIR-V size mismatch"; exit 1; }
 [[ $(stat -c '%s' "$_VT/kernel_scout.spv") -eq 960  ]] || { echo "FAIL: C12 Scout SPIR-V size mismatch"; exit 1; }
+[[ $(stat -c '%s' "$_VT/kernel_ico.spv")   -eq 1332 ]] || { echo "FAIL: C12 v0.5 Ico SPIR-V size mismatch"; exit 1; }
 if command -v file >/dev/null 2>&1; then
-  for sf in "$_VT/kernel_1d.spv" "$_VT/kernel_crt2.spv" "$_VT/kernel_hex2d.spv" "$_VT/kernel_cpe.spv" "$_VT/kernel_scout.spv"; do
+  for sf in "$_VT/kernel_1d.spv" "$_VT/kernel_crt2.spv" "$_VT/kernel_hex2d.spv" "$_VT/kernel_cpe.spv" "$_VT/kernel_scout.spv" "$_VT/kernel_ico.spv"; do
     file "$sf" | grep -q 'SPIR-V binary, little-endian, version 0x010300, generator 0x48535943'
   done
 fi
@@ -333,14 +336,23 @@ set -e
 "$ROOT/honeyspeakc.sh" scout-silicon --target fermat-x86 --base 101 --count 16 -o "$_VT/scout_101.elf"
 "$ROOT/honeyspeakc.sh" scout-silicon --target fermat-x86 --base 998244347 --count 8 -o "$_VT/scout_998m.elf"
 "$ROOT/honeyspeakc.sh" scout-silicon --target wheel-avx2 --base 101 -o "$_VT/sieve_101.elf"
+"$ROOT/honeyspeakc.sh" scout-silicon --target holo-x86 --base 1 --count 16 -o "$_VT/holo_1_16.elf"
+"$ROOT/honeyspeakc.sh" scout-silicon --target snf-x86 --base 1 --count 16 -o "$_VT/snf_1_16.elf"
+"$ROOT/honeyspeakc.sh" scout-silicon --target ico-x86 --base 0 --count 8 --r-sq 4 -o "$_VT/ico_0_8.elf"
 set +e
 "$_VT/ew_3.elf"; RC_EW=$?
 OUT_S101=$("$_VT/scout_101.elf"); RC_S101=$?
 OUT_S998=$("$_VT/scout_998m.elf"); RC_S998=$?
+OUT_HOLO=$("$_VT/holo_1_16.elf"); RC_HOLO=$?
+OUT_SNF=$("$_VT/snf_1_16.elf"); RC_SNF=$?
+OUT_ICO=$("$_VT/ico_0_8.elf"); RC_ICO=$?
 set -e
 [[ "$RC_EW" -eq 5 ]] || { echo "FAIL: C11 EW+Alpha x86 ELF exited $RC_EW (expected 5)"; exit 1; }
 [[ "$OUT_S101" == "PPCPPCPCCCCCCPCP" && "$RC_S101" -eq 7 ]] || { echo "FAIL: C12 Fermat scout(101,16) got '$OUT_S101' rc=$RC_S101"; exit 1; }
 [[ "$OUT_S998" == "CCCPCCCC" && "$RC_S998" -eq 1 ]] || { echo "FAIL: C12 Fermat scout(998244347,8) got '$OUT_S998' rc=$RC_S998"; exit 1; }
+[[ "$OUT_HOLO" == "GRGGGGGGGGGGGGGG" && "$RC_HOLO" -eq 15 ]] || { echo "FAIL: C12 v0.5 Holo scout(1,16) got '$OUT_HOLO' rc=$RC_HOLO"; exit 1; }
+[[ "$OUT_SNF" == "EEOEEOEEOEEOEEOE" && "$RC_SNF" -eq 5 ]] || { echo "FAIL: C12 v0.5 SNF scout(1,16) got '$OUT_SNF' rc=$RC_SNF"; exit 1; }
+[[ "$OUT_ICO" == "IIIOOOOO" && "$RC_ICO" -eq 3 ]] || { echo "FAIL: C12 v0.5 Ico scout(0,8,4) got '$OUT_ICO' rc=$RC_ICO"; exit 1; }
 OBJ_AVX=$(objdump -D -b binary -m i386:x86-64 -M intel --start-address=0x78 --stop-address=0xcf "$_VT/avx2_hold.elf")
 grep -q 'vpmulld' <<< "$OBJ_AVX" && grep -q 'vpaddd' <<< "$OBJ_AVX" && grep -q 'vextracti128' <<< "$OBJ_AVX"
 if grep -q ' avx2 ' /proc/cpuinfo; then

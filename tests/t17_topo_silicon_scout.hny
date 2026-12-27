@@ -1,0 +1,73 @@
+-- TEST 17: LAYER C12 v0.5.0 NATIVE SILICON TOPOLOGICAL & OBSTRUCTION SCOUTS
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t17_topo_silicon_scout.hny
+-- Pre-run sealed prediction: tests/17_topo_silicon_scout.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t17_topo_silicon_scout.hny --libs 13 --orders 12 --assert-pass
+-- ZERO `until` loops (`Nothing stepped.`), zero backslash escapes, strict `t17_` prefix.
+
+-- =============================================================================
+-- 1. PURE-HONEYSPEAK TOPOLOGICAL & OBSTRUCTION ORACLES (`Nothing stepped.`)
+-- =============================================================================
+t17_meta_ok = (HSK_TOPO_VERSION == "v0.5.0") * (HSK_VERSION == "v0.3.1") * (hsk_version == "v0.3.1")
+
+t17_holo_ora_ok = (hsk_holo_pass(0) == 1) * (hsk_holo_pass(1) == 1) * (hsk_holo_pass(2) == 0) * (hsk_holo_pass(3) == 1) * (hsk_holo_str_8(1) == "GRGGGGGG") * (hsk_holo_count_8(1) == 7) * (hsk_holo_str_16(1) == "GRGGGGGGGGGGGGGG") * (hsk_holo_str_8(3) == "GGGGGGGG") * (hsk_holo_count_8(3) == 8) * (hsk_holo_str_8(0) == "GGRGGGGG")
+
+t17_snf_ora_ok = (hsk_snf_pass(1) == 0) * (hsk_snf_pass(2) == 0) * (hsk_snf_pass(3) == 1) * (hsk_snf_pass(6) == 1) * (hsk_snf_pass(0) == 0) * (hsk_snf_str_8(1) == "EEOEEOEE") * (hsk_snf_count_8(1) == 2) * (hsk_snf_str_16(1) == "EEOEEOEEOEEOEEOE") * (hsk_snf_str_8(3) == "OEEOEEOE") * (hsk_snf_count_8(3) == 3) * (hsk_snf_str_8(0) == "EEOEEOEE")
+
+t17_ico_ora_ok = (hsk_ico_pass(1, 1, 1, 1) == 1) * (hsk_ico_pass(2, 1, 1, 4) == 1) * (hsk_ico_pass(3, 1, 1, 4) == 0) * (hsk_ico_pass(2, 0, 0, 4) == 0) * (hsk_ico_pass(0, 0, 0, 1) == 1) * (hsk_ico_pass(1, 1, 1, 0) == 0) * (hsk_ico_str_8(0, 4) == "IIIOOOOO") * (hsk_ico_count_8(0, 4) == 3) * (hsk_ico_spv_ref_lane(1, 1, 1, 1) == hsk_ico_pass(1, 1, 1, 1)) * (hsk_ico_spv_ref_lane(2, 1, 1, 4) == hsk_ico_pass(2, 1, 1, 4)) * (hsk_ico_spv_ref_lane(3, 1, 1, 4) == hsk_ico_pass(3, 1, 1, 4)) * (hsk_ico_spv_ref_lane(2, 0, 0, 4) == hsk_ico_pass(2, 0, 0, 4)) * (hsk_ico_spv_ref_lane(0, 0, 0, 4) == hsk_ico_pass(0, 0, 0, 4)) * (hsk_ico_spv_ref_lane(5, 3, 2, 9) == hsk_ico_pass(5, 3, 2, 9))
+
+ask ["T17_TOPO_ORACLES_PASS", t17_meta_ok * t17_holo_ora_ok * t17_snf_ora_ok * t17_ico_ora_ok]
+
+-- =============================================================================
+-- 2. BARE-METAL LINUX x86-64 HOLONOMY-GAP SCOUT ELF-64 (264 B) + PLANTED FAULTS
+-- =============================================================================
+t17_ho_1_16 = hsk_holo_elf(1, 16)
+t17_ho_0_8  = hsk_holo_elf(0, 8)
+t17_ho_3_hi = hsk_holo_elf(3, 500)
+t17_ho_3_mx = hsk_holo_elf(3, 256)
+t17_ho_c0   = hsk_holo_elf(1, 0)
+t17_ho_c1   = hsk_holo_elf(1, 1)
+
+t17_ho_ok = (HSK_HO_ELF_LEN == 264) * (HSK_HO_CODE_LEN == 144) * hsk_verify_holo_elf(t17_ho_1_16) * hsk_verify_holo_elf(t17_ho_0_8) * hsk_verify_holo_elf(t17_ho_3_hi) * (hsi_u64le_at(t17_ho_1_16, 129) == 1) * (hsi_u64le_at(t17_ho_1_16, 139) == 16) * (hsi_u64le_at(t17_ho_0_8, 129) == 0) * (hsi_u64le_at(t17_ho_0_8, 139) == 8) * hsi_bin_eq(t17_ho_3_hi, t17_ho_3_mx) * hsi_bin_eq(t17_ho_c0, t17_ho_c1) * (hsi_bin_eq(t17_ho_1_16, t17_ho_0_8) == 0)
+
+t17_ho_fault_ok = (hsk_verify_holo_elf(hss_corrupt_byte(t17_ho_1_16, 0, 0)) == 0) * (hsk_verify_holo_elf(hss_corrupt_byte(t17_ho_1_16, 120, 0)) == 0) * (hsk_verify_holo_elf(hss_corrupt_byte(t17_ho_1_16, 263, 6)) == 0) * (hsk_verify_holo_elf(hss_trunc(t17_ho_1_16, 150)) == 0)
+
+ask ["T17_HOLO_X86_ELF_PASS", t17_ho_ok * t17_ho_fault_ok]
+
+-- =============================================================================
+-- 3. BARE-METAL LINUX x86-64 SNF OBSTRUCTION SCOUT ELF-64 (321 B) + PLANTED FAULTS
+-- =============================================================================
+t17_sn_1_16 = hsk_snf_elf(1, 16)
+t17_sn_0_16 = hsk_snf_elf(0, 16)
+t17_sn_3_8  = hsk_snf_elf(3, 8)
+t17_sn_hi   = hsk_snf_elf(5, 999)
+t17_sn_mx   = hsk_snf_elf(5, 256)
+
+t17_sn_ok = (HSK_SN_ELF_LEN == 321) * (HSK_SN_CODE_LEN == 201) * hsk_verify_snf_elf(t17_sn_1_16) * hsk_verify_snf_elf(t17_sn_3_8) * hsk_verify_snf_elf(t17_sn_hi) * (hsi_u64le_at(t17_sn_1_16, 129) == 1) * (hsi_u64le_at(t17_sn_1_16, 139) == 16) * (hsi_u64le_at(t17_sn_3_8, 129) == 3) * (hsi_u64le_at(t17_sn_3_8, 139) == 8) * hsi_bin_eq(t17_sn_0_16, t17_sn_1_16) * hsi_bin_eq(t17_sn_hi, t17_sn_mx) * (hsi_bin_eq(t17_sn_1_16, t17_sn_3_8) == 0)
+
+t17_sn_fault_ok = (hsk_verify_snf_elf(hss_corrupt_byte(t17_sn_1_16, 0, 0)) == 0) * (hsk_verify_snf_elf(hss_corrupt_byte(t17_sn_1_16, 120, 0)) == 0) * (hsk_verify_snf_elf(hss_corrupt_byte(t17_sn_1_16, 320, 6)) == 0) * (hsk_verify_snf_elf(hss_trunc(t17_sn_1_16, 180)) == 0)
+
+ask ["T17_SNF_X86_ELF_PASS", t17_sn_ok * t17_sn_fault_ok]
+
+-- =============================================================================
+-- 4. BARE-METAL LINUX x86-64 ICOSAHEDRAL CUT SCOUT ELF-64 (317 B) + PLANTED FAULTS
+-- =============================================================================
+t17_ic_0_8  = hsk_ico_elf(0, 8, 4)
+t17_ic_0_16 = hsk_ico_elf(0, 16, 9)
+
+t17_ic_ok = (HSK_IC_ELF_LEN == 317) * (HSK_IC_CODE_LEN == 197) * hsk_verify_ico_elf(t17_ic_0_8) * hsk_verify_ico_elf(t17_ic_0_16) * (hsi_u64le_at(t17_ic_0_8, 129) == 0) * (hsi_u64le_at(t17_ic_0_8, 139) == 8) * (hsi_u64le_at(t17_ic_0_8, 155) == 8) * (hsi_u64le_at(t17_ic_0_16, 155) == 18) * (hsi_bin_eq(t17_ic_0_8, t17_ic_0_16) == 0)
+
+t17_ic_fault_ok = (hsk_verify_ico_elf(hss_corrupt_byte(t17_ic_0_8, 0, 0)) == 0) * (hsk_verify_ico_elf(hss_corrupt_byte(t17_ic_0_8, 120, 0)) == 0) * (hsk_verify_ico_elf(hss_corrupt_byte(t17_ic_0_8, 316, 6)) == 0) * (hsk_verify_ico_elf(hss_trunc(t17_ic_0_8, 180)) == 0)
+
+ask ["T17_ICO_X86_ELF_PASS", t17_ic_ok * t17_ic_fault_ok]
+
+-- =============================================================================
+-- 5. DIRECT KHRONOS SPIR-V 1.3 ICOSAHEDRAL CUT GPU SHADER (1332 B) + PLANTED FAULTS
+-- =============================================================================
+t17_spv_r4 = hsk_ico_spirv(4)
+t17_spv_r9 = hsk_ico_spirv(9)
+
+t17_spv_ok = (HSK_ICO_SPV_NBYTES == 1332) * (HSK_ICO_SPV_NINSTS == 76) * (HSK_ICO_SPV_BOUND == 62) * (hsi_len(t17_spv_r4) == 1332) * hsv_verify_spv(t17_spv_r4) * hsv_verify_gate_spv(t17_spv_r4) * hsk_verify_ico_spirv(t17_spv_r4, 4) * hsk_verify_ico_spirv(t17_spv_r9, 9) * (hsi_bin_eq(t17_spv_r4, t17_spv_r9) == 0)
+
+t17_spv_fault_ok = (hsi_len(hsk_ico_spirv(0)) == 0) * (hsk_verify_ico_spirv(t17_spv_r4, 9) == 0) * (hsk_verify_ico_spirv(hss_corrupt_byte(t17_spv_r4, 0, 0), 4) == 0) * (hsk_verify_ico_spirv(HSI_EMPTY, 0) == 0)
+
+ask ["T17_ICO_SPIRV_PASS", t17_spv_ok * t17_spv_fault_ok]

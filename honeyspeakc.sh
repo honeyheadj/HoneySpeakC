@@ -47,7 +47,7 @@ Usage:
   honeyspeakc.sh judge-elf --m1 M1 --r1 R1 --m2 M2 --r2 R2 --q Q -o <out.elf>
   honeyspeakc.sh rtl-equiv [--m M --c0 C0 --cr CR --cl CL --seed S]
   honeyspeakc.sh model-physics --target <hny|cpe-avx2|ew-x86|cpe-spv> [--mode 1..3 --a1 A1 --a2 A2 --p1 P1 --p2 P2 --n N --w W --delta D] [-o out]
-  honeyspeakc.sh scout-silicon --target <fermat-x86|wheel-avx2|scout-spv> [--base N --count C --w W] -o <out>
+  honeyspeakc.sh scout-silicon --target <fermat-x86|wheel-avx2|scout-spv|holo-x86|holonomy-x86|snf-x86|ico-x86|ico-spv|holonomy-spv> [--base N --count C --w W --r-sq R2] -o <out>
   honeyspeakc.sh unify-summary
   honeyspeakc.sh unify-shake "<entry_expr>" -o <out.hny> [--verify]
   honeyspeakc.sh dispatch "<sanskrit_term>" [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S --kind K]
@@ -773,13 +773,15 @@ cmd_scout_silicon() {
   require_lib "$ROOT/src/hsc_model_physics.hny"
   require_lib "$ROOT/src/hsc_scout_silicon.hny"
 
-  local target="fermat-x86" base_odd=101 count=64 w=64 out=""
+  local target="fermat-x86" base_odd=101 count=64 w=64 r_sq=4 out=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --target) target="$2"; shift 2 ;;
       --base)   base_odd="$2"; shift 2 ;;
       --count)  count="$2"; shift 2 ;;
       --w)      w="$2"; shift 2 ;;
+      --r-sq)   r_sq="$2"; shift 2 ;;
+      --r)      r_sq=$(( $2 * $2 )); shift 2 ;;
       -o|--out) out="$2"; shift 2 ;;
       *) die "scout-silicon: unknown option $1" ;;
     esac
@@ -811,7 +813,34 @@ cmd_scout_silicon() {
       mkdir -p "$(dirname "$out")"
       "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
       ;;
-    *) die "scout-silicon: --target must be fermat-x86|wheel-avx2|scout-spv" ;;
+    holo-x86|holonomy-x86)
+      printf '\nhsc_sk_bin = hsk_holo_elf(%s, %s)\nask bytes(hsc_sk_bin at [0], hsc_sk_bin at [1])\n' \
+        "$(hny_num "$base_odd")" "$(hny_num "$count")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      chmod +x "$out"
+      ;;
+    snf-x86)
+      printf '\nhsc_sk_bin = hsk_snf_elf(%s, %s)\nask bytes(hsc_sk_bin at [0], hsc_sk_bin at [1])\n' \
+        "$(hny_num "$base_odd")" "$(hny_num "$count")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      chmod +x "$out"
+      ;;
+    ico-x86)
+      printf '\nhsc_sk_bin = hsk_ico_elf(%s, %s, %s)\nask bytes(hsc_sk_bin at [0], hsc_sk_bin at [1])\n' \
+        "$(hny_num "$base_odd")" "$(hny_num "$count")" "$(hny_num "$r_sq")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      chmod +x "$out"
+      ;;
+    ico-spv|holonomy-spv)
+      printf '\nhsc_sk_bin = hsk_ico_spirv(%s)\nask bytes(hsc_sk_bin at [0], hsc_sk_bin at [1])\n' \
+        "$(hny_num "$r_sq")" >> "$tmpd/prog.hny"
+      mkdir -p "$(dirname "$out")"
+      "$HNY" run "$tmpd/prog.hny" --bytes > "$out"
+      ;;
+    *) die "scout-silicon: --target must be fermat-x86|wheel-avx2|scout-spv|holo-x86|holonomy-x86|snf-x86|ico-x86|ico-spv|holonomy-spv" ;;
   esac
 }
 
