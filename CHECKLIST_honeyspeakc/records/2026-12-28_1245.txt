@@ -1,0 +1,18 @@
+done 01
+done 02
+done 03
+skip 04 not a game-pipeline repo; verified at item 21 via honeyspeakc/verify_all.sh 12 (0 failures across all 15 pure layers C1-C15, t01..t22 --orders 12, 26/26 pred sheets OK, zero-fallback 47-routine self-hosting compiler progs/hsc_compiler.hny -> out/hsc_compile.elf SHA-256(S2)==SHA-256(S3)==7d107e44cbb9c35143f26355b5e0572f69de833987ed6ad8182c769e931116a1 231824 B in 32-46ms with r13 0-arg constant memoization, growable SYS_mmap heap tested >384 MiB, exact ratio/quotients/convergents, bare-metal FIPS 180-4 SHA-256 digest, holdings/after/O(w^2 log T) holding_jump, 2-arg read, HE-NLM-02 length(int); unmodified HoneySpeak Layers 1-12 sandhi/meter/rupa/word(743 defs)/digest/wav/export(400 defs WGSL+GLSL+USDA)/esfr(332 defs 4D-ESFR WGSL) compiled natively in 7-59ms bit-exact vs hny & honeyspeak.sh; self-hosted stepping auditor progs/audit_stepping.hny -> out/hsc_audit_stepping.elf 28296 B scans 93 ecosystem files in 44ms ~150x faster than AWK with 100% parity; 13-tool MCP v0.8.0; 0 collisions across 15 HSC=2813 / 91 native=15983 / 149 ecosystem=25535 symbols; 0 unlabelled until) plus honeyspeak sync (commit dd0f023, test_cli.sh 32/32, test_gate.sh 9/9, verify_skills.sh 19/19, doctor OK)
+done 05
+done 06
+done 07
+skip 08 not a game-pipeline repo; verified at item 21 via verify_all.sh 12 (0 failures), tests/verify_bootstrap.sh (12/12 checks, S2==S3 fixed point, 5/5 runtime walls, 6/6 compile-time faults refused), build-auditor --verify + ecosystem native==AWK diff, fuzz/test_cli.sh (32/32 PASS), fuzz/test_gate.sh (9/9 PASS), skills/verify_skills.sh (19/19 PASS), and Graphify rebuild (commit 2756e74, 20964 nodes, 65257 edges)
+done 09
+skip 10 founder explicitly authorized HoneySpeakC v0.8.0 work across honeyspeakc and honeyspeak skill sync; HoneyDev remains strictly read-only; committed locally without git push
+done 11
+done 12
+commit 2756e74
+done 13
+done 14
+done 21
+done 22
+done 23
