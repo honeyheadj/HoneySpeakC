@@ -1,0 +1,18 @@
+done 01
+done 02
+done 03
+skip 04 not a game-pipeline repo; verified at item 21 via honeyspeakc/verify_all.sh 12 (0 failures across all 15 pure layers C1-C15, t01..t19 --orders 12, 19/19 pred sheets OK, C14 AST parser + C15 general native x86-64 ELF-64 compiler bit-exact vs hny + Deva==IAST identical ELF + direct/mutual recursion + UTF-8 Devanagari stdout + 10^12 jump_affine + 128-bit pow_mod + CLI args + 3 planted faults refused, 17/17 bilingual Sanskrit dispatch, 13-tool zero-Python MCP v0.5.0 incl. live hsc_compile, Stage1==Stage2 fixed point, 0 collisions across 91 native / 149 ecosystem libs, 0 unlabelled until) plus honeyspeak sync (commit 0c6d8cb, test_cli.sh 32/32, test_gate.sh 9/9, verify_skills.sh 19/19, doctor OK)
+done 05
+done 06
+done 07
+skip 08 not a game-pipeline repo; verified at item 21 via verify_all.sh 12 (0 failures), fuzz/test_cli.sh (32/32 PASS), fuzz/test_gate.sh (9/9 PASS), skills/verify_skills.sh (19/19 PASS), and Graphify rebuild (commit 49ccfad, 20027 nodes, 59761 edges)
+done 09
+skip 10 founder explicitly authorized Phase 1 across honeyspeakc and honeyspeak; HoneyDev remains strictly read-only; committed locally without git push
+done 11
+done 12
+commit 49ccfad
+done 13
+done 14
+done 21
+done 22
+done 23
