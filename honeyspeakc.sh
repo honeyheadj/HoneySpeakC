@@ -513,7 +513,16 @@ cmd_imports() {
 cmd_silicon_ast() {
   local ubin="${HSC_UNIFIED_SILICON_BIN:-$ROOT/out/hsc_unified_silicon.elf}"
   [[ -x "$ubin" ]] || cmd_build_unified_silicon >/dev/null
+  local out_elf="" is_avx2=0 prev=""
+  for a in "$@"; do
+    [[ "$prev" == "-o" || "$prev" == "--out" ]] && out_elf="$a"
+    [[ "$prev" == "--target" && "$a" == "avx2" ]] && is_avx2=1
+    prev="$a"
+  done
   "$ubin" "$@"
+  if (( is_avx2 == 1 )) && [[ -n "$out_elf" && -f "$out_elf" ]]; then
+    chmod +x "$out_elf" 2>/dev/null || true
+  fi
 }
 
 cmd_talk_build() {

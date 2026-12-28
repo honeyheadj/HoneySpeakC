@@ -639,7 +639,7 @@ echo "$US_OUT"
 grep -qE 'UNIFY_SHAKE_OK: ecosystem_libs=[0-9]+\+19=' <<< "$US_OUT"
 grep -q 'bit_exact=1' <<< "$US_OUT"
 
-# 7j. Native Zero-Python/Zero-Rust/Zero-Node MCP Stdio Server (`mcp_server.sh` v0.5.0, 13 tools)
+# 7j. Native Zero-Python/Zero-Rust/Zero-Node MCP Stdio Server (`mcp_server.sh` v1.4.0, 17 tools)
 if command -v jq >/dev/null 2>&1; then
   MCP_REQ=$(printf '%s\n' \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}' \
@@ -656,11 +656,15 @@ if command -v jq >/dev/null 2>&1; then
     "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_silicon\",\"arguments\":{\"target\":\"holo-x86\",\"base\":1,\"count\":16,\"out\":\"$_VT/mcp_holo.elf\"}}}" \
     "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_spirv\",\"arguments\":{\"mode\":\"ico\",\"r_sq\":4,\"out\":\"$_VT/mcp_ico.spv\"}}}" \
     "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_graphify\",\"arguments\":{\"out\":\"$_VT/mcp_graph.json\"}}}" \
-    "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_compile\",\"arguments\":{\"src\":\"sq(x) = x * x; ask sq(arg(1)) + 1\",\"out\":\"$_VT/mcp_native.elf\",\"run\":true,\"args\":[\"9\"]}}}")
+    "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_compile\",\"arguments\":{\"src\":\"sq(x) = x * x; ask sq(arg(1)) + 1\",\"out\":\"$_VT/mcp_native.elf\",\"run\":true,\"args\":[\"9\"]}}}" \
+    '{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"hsc_desugar","arguments":{"src":"f(x) = स्थापय y = x + 3 अन्तः y * 2\nask f(5)","mode":"desugar"}}}' \
+    "{\"jsonrpc\":\"2.0\",\"id\":16,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_silicon_ast\",\"arguments\":{\"src\":\"k(u) = 2 * u + 3\",\"target\":\"avx2\",\"out\":\"$_VT/mcp_silast.elf\",\"run\":true}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_talk_build\",\"arguments\":{\"out\":\"$_VT/mcp_talk.elf\"}}}" \
+    '{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"hsc_check","arguments":{"mode":"quasicrystal","args":["twelve","2"]}}}')
   MCP_OUT=$(printf '%s\n' "$MCP_REQ" | "$ROOT/mcp_server.sh")
-  [[ $(printf '%s\n' "$MCP_OUT" | wc -l) -eq 14 ]] || { echo "FAIL: unexpected MCP reply count"; printf '%s\n' "$MCP_OUT"; exit 1; }
+  [[ $(printf '%s\n' "$MCP_OUT" | wc -l) -eq 18 ]] || { echo "FAIL: unexpected MCP reply count"; printf '%s\n' "$MCP_OUT"; exit 1; }
   printf '%s\n' "$MCP_OUT" | sed -n '1p' | jq -e --arg v "$HSC_VER" '.result.serverInfo.name == "honeyspeakc" and .result.serverInfo.version == $v' >/dev/null
-  printf '%s\n' "$MCP_OUT" | sed -n '2p' | jq -e '(.result.tools | length) == 13' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '2p' | jq -e '(.result.tools | length) == 17' >/dev/null
   M_DEVA=$(printf '%s\n' "$MCP_OUT" | sed -n '3p' | jq -r '.result.content[0].text')
   M_IAST=$(printf '%s\n' "$MCP_OUT" | sed -n '4p' | jq -r '.result.content[0].text')
   [[ -n "$M_DEVA" && "$M_DEVA" == "$M_IAST" ]] || { echo "FAIL: MCP v${HSC_VER} Deva != IAST"; exit 1; }
@@ -674,7 +678,11 @@ if command -v jq >/dev/null 2>&1; then
   printf '%s\n' "$MCP_OUT" | sed -n '12p' | jq -e '.result.content[0].text | contains("bytes=1332")' >/dev/null
   printf '%s\n' "$MCP_OUT" | sed -n '13p' | jq -e '.result.content[0].text | contains("GRAPHIFY_BUILT_OK:")' >/dev/null
   printf '%s\n' "$MCP_OUT" | sed -n '14p' | jq -e '.result.content[0].text | contains("COMPILE_ELF_OK:") and contains("\n82")' >/dev/null
-  echo "[OK] Native zero-Python/zero-Rust/zero-Node honeyspeakc MCP v${HSC_VER} verified (13 tools incl. live hsc_compile -> 82, 17-term Deva==IAST, 32-family hsc_compile_witness, hsc_parse, hsc_audit_stepping, 960 B Scout + 1332 B Ico SPIR-V, 301 B Fermat + 264 B Holo ELFs, rtl-equiv=1, hsc_graphify)"
+  printf '%s\n' "$MCP_OUT" | sed -n '15p' | jq -e '.result.content[0].text | contains("f(x) = ((x + 3) * 2)")' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '16p' | jq -e '.result.content[0].text | contains("SILICON_AST_EMITTED:") and contains("SILICON_AST_RUN: exit=0")' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '17p' | jq -e '.result.content[0].text | contains("TALK_SERVER_EMITTED:")' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '18p' | jq -e '.result.content[0].text | contains("rank=4") and contains("count=6")' >/dev/null
+  echo "[OK] Native zero-Python/zero-Rust/zero-Node honeyspeakc MCP v${HSC_VER} verified (17 tools incl. live hsc_compile -> 82, C16 hsc_desugar, C17 hsc_silicon_ast live AVX2, C18 hsc_talk_build, C19 hsc_check twelve(2), 17-term Deva==IAST, 32-family hsc_compile_witness, hsc_parse, hsc_audit_stepping, Scout+Ico SPIR-V, Fermat+Holo ELFs, rtl-equiv=1, hsc_graphify)"
 fi
 
 # 7k. Zero-Python Unified HoneySpeak Ecosystem Graphify Builder (`build_graphify.sh`) Verification

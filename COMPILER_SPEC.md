@@ -169,6 +169,34 @@ IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_s
   1. **Single-Source Self-Hosting Compiler (`C1+C5+C14+C15` + `progs/hsc_compile_cli.hny` -> `out/hsc_compile.elf`, `630,000 B`):** compiles itself via `S0 -> S1 -> S2 -> S3` with bit-exact fixed point `SHA-256(S2) == SHA-256(S3)` in `~263–272 ms` with **ZERO duplicate compiler code & ZERO `~/bin/hny` fallback**, powering **HoneySpeak `v2.0.0` native CLI**.
   2. **Unified Bare-Metal Silicon Compiler (`progs/hsc_silicon_cli.hny` + unmodified `C1..C12` -> `out/hsc_silicon.elf`, `152,168 B`):** compiled in `40 ms`, emits all 7 SPIR-V 1.3 shaders, all 14 bare-metal x86-64/AVX2/RISC-V ELFs, Verilog-2001 1D & 2D Hex RTL, Jump `.hny`, `rtl-equiv`, and 17-term Sanskrit `dispatch` (`0.5 ms`, `55.8×` faster) in `1–4 ms` — **36/36 checks 100% SHA-256 identical to `~/bin/hny`**!
   3. **Self-Hosted Native C13 Witness Compiler (`out/hsc_witness.elf`, `241,408 B`):** compiled from unmodified `C1 + C7 + C13` in `42 ms`, 100% SHA-256 byte-exact vs `~/bin/hny` across all `32/32` canonical families (`4.83×` faster).
-  4. **Self-Hosted Native Graphify Builder (`progs/graphify.hny` -> `out/hsc_graphify.elf`, `88,720 B`):** compiled in `22 ms`, emits complete Graphify v1 JSON (`31.1×` faster than AWK+`jq`, 100% canonical SHA-256 identical).
-  5. **Self-Hosted Tree-Shaker (`progs/treeshaker.hny` -> `out/hsc_treeshake.elf`, `51,280 B`):** compiled in `9 ms`, SHA-256 byte-exact vs AWK.
-  6. **Self-Hosted Stepping Auditor (`progs/audit_stepping.hny` -> `out/hsc_audit_stepping.elf`):** scans all ecosystem `.hny` files in `44 ms` (`~150×` faster than AWK, 100% parity).
+  4. **Self-Hosted Native Graphify Builder (`progs/graphify.hny` -> `out/hsc_graphify.elf`, `91,752 B`):** compiled in `22 ms`, emits complete Graphify v1 JSON (`259` files, `25,294` nodes, `87,319` edges; `31.1×` faster than AWK+`jq`).
+  5. **Self-Hosted Tree-Shaker (`progs/treeshaker.hny` -> `out/hsc_treeshake.elf`, `51,920 B`):** SHA-256 byte-exact vs AWK.
+  6. **Self-Hosted Stepping Auditor (`progs/audit_stepping.hny` -> `out/hsc_audit_stepping.elf`, `51,016 B`):** scans all ecosystem `.hny` files in `~44 ms` (`~150×` faster than AWK).
+
+---
+
+## 4. `v1.4.0` Four-Pillar Sovereign Layers (`C16`–`C19`, `85`-Routine Arena Runtime, `10/10` ELFs & `17`-Tool MCP)
+
+### Layer C16 — Bilingual Sanskrit Frontend, Canonical Lowerer & Source Diagnostics (`src/hsc_desugar.hny`, `hsd_` / `HSD_`)
+- Depends ONLY on `C1 + C14` (`0` unlabelled `until()`). Compiled natively to **`out/hsc_desugar.elf` (`254,600 B`)** via `progs/hsc_desugar_cli.hny`.
+- Performs balanced multi-line folding, capture-avoiding `स्थापय x = e1 अन्तः e2` / `sthāpaya x = e1 antaḥ e2` / `let x = e1 in e2` local bindings, nested `यदि...तर्हि...अन्यथा` conditionals, 13 Sanskrit builtin aliases (`सम्पूर्णम्`..`अधिकतमम्`), `उपयोगः`/`upayogaḥ`/`use` import extraction (`hsd_extract_imports`), `Deva == IAST` canonical Honey V1 emission, and bilingual `file:line:col` caret diagnostics (`E001–E007`, `W008–W009`).
+
+### Layer C17 — Unified General-AST Silicon Backend (`src/hsc_unified_silicon.hny`, `hsu_` / `HSU_`)
+- Depends ONLY on `C1 + C4 + C5 + C6 + C14` (`0` unlabelled `until()`). Compiled natively to **`out/hsc_unified_silicon.elf` (`301,584 B`)** via `progs/hsc_unified_silicon_cli.hny`.
+- Lowers arbitrary `C14` AST holding/rule functions (`+ - * div mod cmp select along here`, helper inlining up to depth `8`) into a flat SSA middle IR (`HSU_IR`) and directly emits:
+  1. Khronos **SPIR-V 1.3** GPU compute shaders (`hsu_emit_spirv`, `hsv_verify_spv=1`),
+  2. Live executable **256-bit AVX2 8-lane SIMD x86-64 ELF-64** binaries (`hsu_emit_avx2_elf`, verified bit-exact on CPU vs `~/bin/hny`),
+  3. Synthesizable 1-cycle **Verilog-2001** systolic RTL (`hsu_emit_verilog`).
+
+### Layer C18 — Persistent Native Runtime, Turn-Scoped Arena & `C14` AST Optimizer (`src/hsc_runtime_talk.hny`, `hsr_` / `HSR_`)
+- Depends ONLY on `C1 + C5 + C14` (`0` unlabelled `until()`). Placed immediately before `C15` in `libs.list` so `C15` embeds its emitters directly (`85`-routine `HNY64 v1.4.0` Arena Runtime: `#1` `hsr_emit_arena_alloc(268435456)`, `#82..#85` `arena_mark`/`arena_reset`/`arena_used`/`talk_frame` with `SYS_munmap` overflow reclamation, `r13` control slots `[r13+32..104]`, 0-arg memo base shifted `32 -> 112`, intrinsics `50..52`).
+- Wires sound `C14` AST optimizer `hsr_opt_prog` into `hsb_compile_program` (constant folding, algebraic identities preserving side-effects/`HE-NLM-02`/walls, dead-branch pruning, safe leaf inlining preserving `rule after k` LHS calls).
+- Compiled natively via `progs/hsc_talk_demo.hny` -> **`out/hsc_talk_builder.elf` (`248,552 B`)**, emitting live bare-metal `--talk` (`LENGTH KIND\n<payload>0 end\n`) server ELFs running `2,000` turns / `1.22 GiB` allocated at dead-flat `544 kB` `VmRSS` (`1.93 µs/turn`).
+
+### Layer C19 — Full Honey V1 Semantic & Epistemic Sovereignty (`src/hsc_epistemic_engine.hny`, `hsq_` / `HSQ_`)
+- Depends ONLY on `C1 + C14` (`0` unlabelled `until()`). Compiled natively via `progs/hsc_check_cli.hny` -> **`out/hsc_check.elf` (`221,928 B`)**.
+- Achieves `100%` `~/bin/hny` parity on quasicrystal blocks/rotations (`square`..`twelve`, `block(n, c)`, ramified indices, `HE-TWO-01` walls), deterministic 12-base Miller-Rabin primes (`is_prime`, `primes`, `factors`), `turn`/`order`/`whole_trace`, declarative `know` CRT + choices + conflict witnesses, `23/23` ring orders, `16/16` `crystal`/`walls(w)`, 6-standing epistemic laws, and bare-metal `--orders N` shuffled order-independence verification.
+
+### Ten Sovereign Bare-Metal ELFs & 17-Tool Zero-Python MCP Server (`mcp_server.sh`)
+- `build-all --verify` produces all **10/10** sovereign bare-metal x86-64 ELFs (`out/hsc_{compile,silicon,treeshake,audit_stepping,witness,graphify,desugar,unified_silicon,talk_builder,check}.elf`), with true single-source `S2 == S3` fixed point on `C1+C5+C14+C18+C15+progs/hsc_compile_cli.hny` (`705,464 B`, `~715 ms`, SHA-256 `37071bc278b1e5dee348d6613c6b492a56fe96b053382c91a7075dfac2080eac`).
+- `mcp_server.sh` exposes all **17** zero-Python JSON-RPC 2.0 MCP tools (`hsc_compile`, `hsc_dispatch`, `hsc_compile_witness`, `hsc_parse`, `hsc_treeshake`, `hsc_jump`, `hsc_spirv`, `hsc_silicon`, `hsc_netlist`, `hsc_gate`, `hsc_self_host`, `hsc_audit_stepping`, `hsc_graphify`, `hsc_desugar`, `hsc_silicon_ast`, `hsc_talk_build`, `hsc_check`).

@@ -8,14 +8,14 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HSC_CLI="$ROOT/honeyspeakc.sh"
 HSC_GATE="$ROOT/hsc_gate.sh"
 
-HSC_VER="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '1.3.0')"
+HSC_VER="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '1.4.0')"
 
-INSTRUCTIONS="HoneySpeakC v${HSC_VER} (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 15-layer (C1-C15) sovereign single-source self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.) backed by 6 self-hosted bare-metal Linux x86-64 executables covering ALL 15 layers with ZERO ~/bin/hny compilation dependency (~/bin/hny is strictly the independent Law-L1 --orders 12 referee): out/hsc_compile.elf (compiled directly from unmodified C1+C5+C14+C15 + progs/hsc_compile_cli.hny with ZERO duplicate compiler code, 81-routine HNY64 runtime: self-tail-call optimization TCO with O(1) stack, exact power-of-2 constant div/mod strength reduction, persistent 7-worker SYS_clone+SYS_futex thread pool supporting multi-arity 2D placed holdings square(2)/hexagonal(2), native sign/divisors/digital_root number-theory intrinsics + 1D kind=3 rule after, bilingual यदि...तर्हि...अन्यथा / yadi...tarhi...anyathā conditionals + 11 Sanskrit builtin aliases with Deva==IAST ELF parity, inline x86-64 Tag-0/MKLIST/AT fast paths & fused comparison branches, arbitrary-precision BigInt ratio/quotients/convergents/ratio^k, native arbitrary-precision whole() CRT, along/here/zero/lift/file/[a..b], O(N^3 log T) 2D linear matrix jumps up to T=10^30, arbitrary-precision BigInt + O(N) pow2 mul, 2-arg NUL-safe bytes(val,n), HE-NLM-02 texts, Tag-3 kind=5 tuples, SHA-256(S2)==SHA-256(S3)), out/hsc_silicon.elf (unified native C1..C12 emitter: all 7 SPIR-V 1.3 shaders, all 14 bare-metal silicon ELFs, Verilog RTL, Jump .hny & 17-term Sanskrit dispatch in 1-4ms, 100% SHA-256 identical to hny), out/hsc_treeshake.elf, out/hsc_audit_stepping.elf (~150x faster than AWK), out/hsc_witness.elf (native C13 32-family witness compiler), and out/hsc_graphify.elf (~31x faster canonical Graphify JSON builder). Use hsc_compile to compile any HoneySpeak Layer 1-12 program in milliseconds, hsc_compile_witness for Law-L1 --orders 12 witnesses, hsc_treeshake, hsc_parse, hsc_audit_stepping, hsc_jump/hsc_spirv/hsc_silicon/hsc_netlist/hsc_dispatch (all natively accelerated 10x-56x by out/hsc_silicon.elf), hsc_gate, hsc_self_host, and hsc_graphify."
+INSTRUCTIONS="HoneySpeakC v${HSC_VER} (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 19-layer (C1-C19) sovereign single-source self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.) backed by 10 self-hosted bare-metal Linux x86-64 executables covering ALL 19 layers with ZERO ~/bin/hny compilation dependency (~/bin/hny is strictly the independent Law-L1 --orders 12 referee): out/hsc_compile.elf (compiled directly from unmodified C1+C5+C14+C18+C15 + progs/hsc_compile_cli.hny with ZERO duplicate compiler code, 85-routine HNY64 v1.4.0 Arena Runtime with turn-scoped arena_mark/arena_reset/arena_used/talk_frame + SYS_munmap slab reclamation, sound C14 AST optimizer hsr_opt_prog, self-tail-call optimization TCO, exact pow2 div/mod strength reduction, persistent 7-worker SYS_clone+SYS_futex multi-arity 2D placed holdings, sign/divisors/digital_root, bilingual यदि...तर्हि...अन्यथा + Sanskrit builtin aliases, arbitrary-precision BigInt ratio & whole() CRT, O(N^3 log T) matrix jumps to T=10^30, SHA-256(S2)==SHA-256(S3)), out/hsc_silicon.elf (unified native C1..C12 GPU/SIMD/RTL/Jump/Dispatch emitter), out/hsc_treeshake.elf, out/hsc_audit_stepping.elf (~150x faster than AWK), out/hsc_witness.elf (native C13 32-family witness compiler), out/hsc_graphify.elf (~31x faster canonical Graphify JSON builder), out/hsc_desugar.elf (C16 bilingual Sanskrit desugarer स्थापय/let, उपयोगः/use, multi-line & file:line:col caret diagnostics E001-E007/W008-W009), out/hsc_unified_silicon.elf (C17 general-AST SPIR-V 1.3 + live 256-bit AVX2 8-lane ELF + Verilog-2001 RTL), out/hsc_talk_builder.elf (C18 bare-metal persistent --talk flat-RAM server builder), and out/hsc_check.elf (C19 bare-metal Honey V1 epistemic & --orders N verifier). All 17 tools run with ZERO Python/Rust/Node."
 
 TOOLS_JSON='[
   {
     "name": "hsc_compile",
-    "description": "C14 (वाक्यविन्यासः) + C15 (यन्त्रसंकलकः) v1.3.0 Sovereign Single-Source Self-Hosted Native HoneySpeak-to-x86-64 HNY64 ELF-64 Compiler (0 Rust/C/LLVM/Assembler/Python, ZERO ~/bin/hny fallback, ZERO duplicate compiler code): compiles multi-function HoneySpeak programs and unmodified Layers 1-12 directly via self-hosted out/hsc_compile.elf (81-routine HNY64 runtime: self-tail-call optimization TCO, exact pow-2 div/mod strength reduction, persistent 7-worker SYS_clone+SYS_futex multi-arity 2D placed holdings square(2)/hexagonal(2), native sign/divisors/digital_root + 1D kind=3 rule after, bilingual यदि...तर्हि...अन्यथा + 11 Sanskrit builtin aliases Deva==IAST, inline x86-64 Tag-0/MKLIST/AT fast paths & fused branches, arbitrary-precision BigInt ratio/quotients/convergents/ratio^k, native whole() CRT, along/here/zero/lift/file/[a..b], O(N^3 log T) 2D linear matrix jumps up to T=10^30, r13 0-arg constant memoization, growable SYS_mmap heap, arbitrary-precision Tag-3 kind=4 BigInt + O(N) pow2 mul + 2-arg NUL-safe bytes(val,n), HE-NLM-02 texts, Tag-3 kind=5 tuples, gcd/lcm, bare-metal FIPS 180-4 SHA-256 digest(), holdings/after/holding_jump(), 2-arg & 3-arg read) into standalone bare-metal Linux x86-64 executables.",
+    "description": "C14 (वाक्यविन्यासः) + C18 (वार्ताकोशः) + C15 (यन्त्रसंकलकः) v1.4.0 Sovereign Single-Source Self-Hosted Native HoneySpeak-to-x86-64 HNY64 ELF-64 Compiler (0 Rust/C/LLVM/Assembler/Python, ZERO ~/bin/hny fallback, ZERO duplicate compiler code): auto-desugars C16 स्थापय/let/उपयोगः/use syntax, optimizes AST via hsr_opt_prog, and compiles multi-function HoneySpeak programs and unmodified Layers 1-12 directly via self-hosted out/hsc_compile.elf (85-routine HNY64 v1.4.0 Arena Runtime: #82..#85 arena_mark/arena_reset/arena_used/talk_frame + SYS_munmap reclamation, self-tail-call optimization TCO, exact pow-2 div/mod strength reduction, persistent 7-worker SYS_clone+SYS_futex multi-arity 2D placed holdings square(2)/hexagonal(2), sign/divisors/digital_root, bilingual यदि...तर्हि...अन्यथा + Sanskrit builtin aliases Deva==IAST, arbitrary-precision BigInt ratio/quotients/convergents/whole() CRT, along/here/zero/lift/file/[a..b], O(N^3 log T) 2D linear matrix jumps to T=10^30, BigInt + bytes(val,n), HE-NLM-02 texts, Tuples, gcd/lcm, FIPS 180-4 SHA-256 digest) into standalone bare-metal Linux x86-64 executables.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -230,6 +230,60 @@ TOOLS_JSON='[
       "type": "object",
       "properties": {
         "out": { "type": "string", "description": "Optional output graph.json path (defaults to /home/kingchipo/AGDEV/honeyspeakc/graphify-out/graph.json)." }
+      }
+    }
+  },
+  {
+    "name": "hsc_desugar",
+    "description": "C16 Bilingual Sanskrit Language Frontend & Diagnostics (out/hsc_desugar.elf): lowers स्थापय/let local bindings, उपयोगः/use imports, multi-line definitions, nested यदि...तर्हि...अन्यथा & 13 Sanskrit builtin aliases to canonical Deva==IAST Honey V1, or emits bilingual file:line:col caret diagnostics (E001-E007, W008-W009).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "src":  { "type": "string", "description": "HoneySpeak source string OR absolute path to a .hny file." },
+        "mode": { "type": "string", "enum": ["desugar", "diag", "check-syntax", "imports"], "description": "Operation mode (default desugar)." },
+        "out":  { "type": "string", "description": "Optional output file path for desugared canonical .hny." }
+      },
+      "required": ["src"]
+    }
+  },
+  {
+    "name": "hsc_silicon_ast",
+    "description": "C17 Unified General-AST Silicon Backend (out/hsc_unified_silicon.elf): lowers arbitrary C14 AST holding/rule functions directly to Khronos SPIR-V 1.3 GPU shaders, live runnable 256-bit AVX2 8-lane SIMD x86-64 ELFs, or synthesizable Verilog-2001 RTL.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "src":    { "type": "string", "description": "HoneySpeak holding/rule source string OR absolute path to a .hny file." },
+        "target": { "type": "string", "enum": ["avx2", "spirv", "verilog"], "description": "Silicon output target (default avx2)." },
+        "out":    { "type": "string", "description": "Output binary/RTL file path." },
+        "run":    { "type": "boolean", "description": "If target=avx2, execute the emitted bare-metal AVX2 ELF and report its stdout/exit." }
+      },
+      "required": ["src", "out"]
+    }
+  },
+  {
+    "name": "hsc_talk_build",
+    "description": "C18 Persistent Native Arena & --talk Server Builder (out/hsc_talk_builder.elf): builds a bare-metal Linux x86-64 persistent --talk server ELF using turn-scoped arena_mark/arena_reset + SYS_munmap reclamation (flat 544 kB VmRSS across 2,000 turns / 1.22 GiB allocated).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "out":  { "type": "string", "description": "Output executable ELF-64 server path." },
+        "leak": { "type": "boolean", "description": "Build A/B leak-control ELF without arena reset (default false)." }
+      },
+      "required": ["out"]
+    }
+  },
+  {
+    "name": "hsc_check",
+    "description": "C19 Bare-Metal Honey V1 Semantic & Epistemic Sovereignty Verifier (out/hsc_check.elf): runs --orders N order-independence verification, declarative know CRT & conflict checks, crystal/walls checks, quasicrystal blocks (square..twelve), 12-base deterministic Miller-Rabin primes, and 6-standing epistemic law checks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mode":        { "type": "string", "enum": ["orders", "know", "crystal", "quasicrystal", "primes", "standing"], "description": "Verification mode (default orders)." },
+        "src":         { "type": "string", "description": "HoneySpeak source string OR absolute path to a .hny file (for orders/know/crystal file modes)." },
+        "orders":      { "type": "integer", "description": "Order count for mode=orders (default 12)." },
+        "assert_pass": { "type": "boolean", "description": "Require strict PASS on every ask for mode=orders." },
+        "allow_until": { "type": "boolean", "description": "Allow unannotated until() loops for mode=orders." },
+        "args":        { "type": "array", "items": { "type": "string" }, "description": "Optional positional CLI arguments for numeric modes (e.g. [\"twelve\", \"2\"] for quasicrystal, [\"is\", \"1000000007\"] for primes, [\"promote\", \"4\", \"1\"] for standing)." }
       }
     }
   }
@@ -724,6 +778,129 @@ run_tool() {
         cmd+=("$outp")
       fi
       out="$("${cmd[@]}" 2>&1)" || rc=$?
+      reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
+      ;;
+    hsc_desugar)
+      local src mode outp tmpf="" in_path=""
+      src="$(jq -r '.src // empty' <<< "$args_json")"
+      mode="$(jq -r '.mode // "desugar"' <<< "$args_json")"
+      outp="$(jq -r '.out // empty' <<< "$args_json")"
+      [[ -n "$src" ]] || { reply_tool "$id_json" true "hsc_desugar requires non-empty src"; return; }
+      if [[ -f "$src" ]]; then
+        in_path="$src"
+      else
+        tmpf="$(mktemp /tmp/hsc_mcp_desug_XXXXXX.hny)"
+        printf '%s\n' "$src" > "$tmpf"
+        in_path="$tmpf"
+      fi
+      local cmd=()
+      case "$mode" in
+        desugar)
+          cmd=("$HSC_CLI" desugar "$in_path")
+          if [[ -n "$outp" ]]; then
+            is_safe_path "$outp" || { [[ -n "$tmpf" ]] && rm -f "$tmpf"; reply_tool "$id_json" true "invalid out path"; return; }
+            cmd+=(-o "$outp")
+          fi
+          ;;
+        diag)         cmd=("$HSC_CLI" diag "$in_path") ;;
+        check-syntax) cmd=("$HSC_CLI" check-syntax "$in_path") ;;
+        imports)      cmd=("$HSC_CLI" imports "$in_path") ;;
+        *) [[ -n "$tmpf" ]] && rm -f "$tmpf"; reply_tool "$id_json" true "hsc_desugar mode must be desugar|diag|check-syntax|imports"; return ;;
+      esac
+      out="$("${cmd[@]}" 2>&1)" || rc=$?
+      [[ -n "$tmpf" ]] && rm -f "$tmpf"
+      reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
+      ;;
+    hsc_silicon_ast)
+      local src tgt outp dorun tmpf="" in_path=""
+      src="$(jq -r '.src // empty' <<< "$args_json")"
+      tgt="$(jq -r '.target // "avx2"' <<< "$args_json")"
+      outp="$(jq -r '.out // empty' <<< "$args_json")"
+      dorun="$(jq -r '.run // false' <<< "$args_json")"
+      [[ -n "$src" ]] || { reply_tool "$id_json" true "hsc_silicon_ast requires non-empty src"; return; }
+      is_safe_path "$outp" || { reply_tool "$id_json" true "hsc_silicon_ast requires valid out path"; return; }
+      if [[ -f "$src" ]]; then
+        in_path="$src"
+      else
+        tmpf="$(mktemp /tmp/hsc_mcp_silast_XXXXXX.hny)"
+        printf '%s\n' "$src" > "$tmpf"
+        in_path="$tmpf"
+      fi
+      local cmd=("$HSC_CLI" silicon-ast "$in_path" --target "$tgt" -o "$outp")
+      out="$("${cmd[@]}" 2>&1)" || rc=$?
+      [[ -n "$tmpf" ]] && rm -f "$tmpf"
+      if (( rc == 0 )) && [[ -f "$outp" ]]; then
+        local sz sha
+        sz="$(stat -c '%s' "$outp" 2>/dev/null || echo 0)"
+        sha="$(sha256sum "$outp" | awk '{print $1}')"
+        out="${out}${out:+$'\n'}SILICON_AST_EMITTED: target=$tgt path=$outp bytes=$sz sha256=$sha"
+        if [[ "$dorun" == "true" && "$tgt" == "avx2" && -f "$outp" ]]; then
+          chmod +x "$outp" 2>/dev/null || true
+          local run_out="" run_rc=0
+          run_out="$("$outp" 2>&1)" || run_rc=$?
+          out="${out}"$'\n'"SILICON_AST_RUN: exit=$run_rc"$'\n'"${run_out}"
+        fi
+      fi
+      reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
+      ;;
+    hsc_talk_build)
+      local outp leak
+      outp="$(jq -r '.out // empty' <<< "$args_json")"
+      leak="$(jq -r '.leak // false' <<< "$args_json")"
+      is_safe_path "$outp" || { reply_tool "$id_json" true "hsc_talk_build requires valid out path"; return; }
+      local cmd=("$HSC_CLI" talk-build "$outp")
+      [[ "$leak" == "true" ]] && cmd+=(--leak)
+      out="$("${cmd[@]}" 2>&1)" || rc=$?
+      if (( rc == 0 )) && [[ -f "$outp" ]]; then
+        local sz sha
+        sz="$(stat -c '%s' "$outp" 2>/dev/null || echo 0)"
+        sha="$(sha256sum "$outp" | awk '{print $1}')"
+        out="${out}${out:+$'\n'}TALK_SERVER_EMITTED: path=$outp bytes=$sz sha256=$sha"
+      fi
+      reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
+      ;;
+    hsc_check)
+      local mode src ord ap allowu tmpf="" in_path=""
+      mode="$(jq -r '.mode // "orders"' <<< "$args_json")"
+      src="$(jq -r '.src // empty' <<< "$args_json")"
+      ord="$(jq -r '.orders // 12' <<< "$args_json")"
+      ap="$(jq -r '.assert_pass // false' <<< "$args_json")"
+      allowu="$(jq -r '.allow_until // false' <<< "$args_json")"
+      local -a extra_args=()
+      mapfile -t extra_args < <(jq -r '(.args // [])[]' <<< "$args_json")
+      if [[ -n "$src" ]]; then
+        if [[ -f "$src" ]]; then
+          in_path="$src"
+        else
+          tmpf="$(mktemp /tmp/hsc_mcp_chk_XXXXXX.hny)"
+          printf '%s\n' "$src" > "$tmpf"
+          in_path="$tmpf"
+        fi
+      fi
+      local cmd=("$HSC_CLI" check)
+      case "$mode" in
+        orders)
+          [[ -n "$in_path" ]] || { reply_tool "$id_json" true "hsc_check mode=orders requires src"; return; }
+          cmd+=(--orders "$ord")
+          [[ "$ap" == "true" ]] && cmd+=(--assert-pass)
+          [[ "$allowu" == "true" ]] && cmd+=(--allow-until)
+          cmd+=("$in_path")
+          ;;
+        know)
+          cmd+=(--check-know)
+          if [[ -n "$in_path" ]]; then cmd+=("$in_path"); else cmd+=("${extra_args[@]}"); fi
+          ;;
+        crystal)
+          cmd+=(--check-crystal)
+          if [[ -n "$in_path" ]]; then cmd+=("$in_path"); else cmd+=("${extra_args[@]}"); fi
+          ;;
+        quasicrystal) cmd+=(--quasicrystal "${extra_args[@]}") ;;
+        primes)       cmd+=(--primes "${extra_args[@]}") ;;
+        standing)     cmd+=(--standing "${extra_args[@]}") ;;
+        *) [[ -n "$tmpf" ]] && rm -f "$tmpf"; reply_tool "$id_json" true "hsc_check mode must be orders|know|crystal|quasicrystal|primes|standing"; return ;;
+      esac
+      out="$("${cmd[@]}" 2>&1)" || rc=$?
+      [[ -n "$tmpf" ]] && rm -f "$tmpf"
       reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
       ;;
     *)
