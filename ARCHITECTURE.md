@@ -1,6 +1,6 @@
 # HoneySpeakC (`मधुवाक्संकलकः` / `madhuvāksaṃkalakaḥ`) — Sovereign Architecture
 
-**Version:** `0.4.0`  
+**Version:** `0.4.3`  
 **Language:** 100% Pure HoneySpeak / Honey V1 (`.hny`, `Deva == IAST` verified 15/15 via `nsa_sounds`, Law L1 `--orders 12`)  
 **Zero Entanglement Mandate:** **ZERO Rust. ZERO C. ZERO LLVM/Cranelift. ZERO Python. ZERO JavaScript.**  
 **Execution Law:** **JUMPS & HOLDINGS, NEVER SLOW STEPPING (`Nothing stepped.`).**
@@ -28,7 +28,7 @@ flowchart TD
     C1["C1 · hsc_ir.hny (hsi_)\nCanonical Jump/Holding IR · Prime-Clock Hashing\nExact NUL-Safe Binary Byte Algebra bytes(n, k)"]
     C2["C2 · hsc_treeshake.hny (hst_)\nDeva == IAST Front-End · Parallel Holding Byte Scan\nReachability Closure via Z/2 Matrix Jump (Tree-Shaker)"]
     C7["C7 · hsc_parser.hny (hsp_)\nParallel Stage-2^8 Lexer · Source -> IR Parser\nZero-Slow-Stepping Classifier · 12-Term Registry"]
-    C13["C13 · hsc_witness_compiler.hny (hsx_)\nNative HSX-1.0 Witness Compiler (Deva == IAST)\nAll 20 Theorem Families / 23 Swarm Kinds · 15-Term Dispatch"]
+    C13["C13 · hsc_witness_compiler.hny (hsx_)\nNative HSX-1.0 Witness Compiler (Deva == IAST)\nAll 32 Theorem Families / 36 Swarm Kinds · 15-Term Dispatch"]
     C3["C3 · hsc_jump_lower.hny (hsj_)\nAlgebraic Jump & Holding Lowering (after T in O(log T))\nAll-Places-at-Once Planes · Eliminates Slow until Stepping"]
     C8["C8 · hsc_crt_clocks.hny (hsc_)\n3-Prime NTT Clock Tower · Exact Garner CRT (HE-OPN-02)\nStandalone CRT .hny · 3-Clock x86-64 ELF · 2-Clock SPIR-V"]
     C9["C9 · hsc_geometry.hny (hsg_)\n2D Hexagonal (hny/SPIR-V/Verilog) · 31-Plane HE-PCA-04 AVX2\nHE-GSB-02 Steel-Bar Fold · M5/M6/M7 Wheel AVX2 ELFs"]
@@ -37,7 +37,7 @@ flowchart TD
     C6["C6 · hsc_netlist.hny (hsn_)\nDirect Synthesizable Verilog-2001 Systolic RTL (.v)\n1-Cycle Local along() Silicon Netlist"]
     C10["C10 · hsc_epistemic_abi.hny (hse_)\n6-Standing Epistemic Judge ELF (exit 1/2/3/6)\nCycle-Accurate Verilog Equivalence Prover · 3-Layer Unifier"]
     C11["C11 · hsc_model_physics.hny (hsm_)\nHoney Model v0.90 Electroweak/Alpha/Cyclotomic\nHE-CPE-01 Period-13860 AVX2+SPIR-V · EW+Alpha x86-64 ELF"]
-    C12["C12 · hsc_scout_silicon.hny (hsk_)\nBare-Metal Scout Silicon (301B Fermat x86-64 ELF,\n341B AVX2 Coprime-30 Sieve, 960B SPIR-V Scout)"]
+    C12["C12 · hsc_scout_silicon.hny (hsk_)\nBare-Metal Batch & Topo Scout Silicon (301B Fermat, 341B AVX2 Sieve,\n264B Holo, 321B SNF, 317B Ico ELFs + 960B & 1332B SPIR-V)"]
 
     SRC --> C2
     SRC --> C7
@@ -87,7 +87,7 @@ flowchart TD
 | 11 | `एकीकरणम्` | `ekīkaraṇam` | C10 Three-Layer HoneySpeak Nativity Unifier (`45 + 13 + 13 = 71` / `130`) |
 | 12 | `क्षेत्रगणितम्` | `kṣetragaṇitam` | C11 Honey Model `v0.90` Electroweak, Alpha & Cyclotomic Silicon Compiler |
 | 13 | `शिलावेगः` | `śilāvegaḥ` | C12 Native Silicon Batch Scout (301 B x86-64 Fermat, 341 B AVX2 Sieve, 960 B SPIR-V) |
-| 14 | `साक्ष्यसंकलकः` | `sākṣyasaṃkalakaḥ` | C13 Native Natural-Language HoneySpeak Witness Compiler (`HSX-1.0`, 20 families / 23 kinds) |
+| 14 | `साक्ष्यसंकलकः` | `sākṣyasaṃkalakaḥ` | C13 Native Natural-Language HoneySpeak Witness Compiler (`HSX-1.0`, 32 families / 36 kinds) |
 
 ---
 

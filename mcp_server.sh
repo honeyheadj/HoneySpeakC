@@ -8,7 +8,9 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HSC_CLI="$ROOT/honeyspeakc.sh"
 HSC_GATE="$ROOT/hsc_gate.sh"
 
-INSTRUCTIONS="HoneySpeakC v0.4.0 (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 13-layer (C1-C13) self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.). Use hsc_compile_witness (C13 साक्ष्यसंकलकः/sākṣyasaṃkalakaḥ) to compile Natural-Language HoneySpeak Witness statements (Devanagari or IAST, bit-exact Deva==IAST across all 20 canonical families / 23 HoneySwarm kinds) directly into minimal standalone Law-L1 --orders 12 .hny witnesses, hsc_treeshake to eliminate multi-MiB source concatenation (>99% reduction, bit-exact), hsc_parse to parse raw HoneySpeak/Sanskrit directly into IR or classify slow stepping, hsc_audit_stepping for C7 stepping audits, hsc_jump to lower IR/CRT/Hex/Steel-Bar/Model v0.90 to standalone .hny, hsc_spirv for direct SPIR-V 1.3 GPU binaries (1D stencil/gate, 2-clock CRT, 2D hex, HE-CPE-01 period-13860, C12 batch scout), hsc_silicon for native Linux x86-64/AVX2/CRT/PCA31/M5-M7 wheel/6-standing Epistemic Judge/HE-CPE-01/Electroweak+Alpha/C12 Fermat batch & AVX2 wheel-sieve & RISC-V RVV ELF-64 binaries, hsc_netlist for 1D/2D hex Verilog-2001 systolic RTL + cycle-accurate RTL equivalence proofs, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 15/15 Deva==IAST Sanskrit commands, and hsc_self_host for Stage 1 == Stage 2 SHA-256 verification."
+HSC_VER="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.4.3')"
+
+INSTRUCTIONS="HoneySpeakC v${HSC_VER} (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 13-layer (C1-C13) self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.). Use hsc_compile_witness (C13 v0.4.2 साक्ष्यसंकलकः/sākṣyasaṃkalakaḥ) to compile Natural-Language HoneySpeak Witness statements (Devanagari or IAST, bit-exact Deva==IAST across all 32 canonical families / 36 HoneySwarm kinds) directly into minimal standalone Law-L1 --orders 12 .hny witnesses, hsc_treeshake to eliminate multi-MiB source concatenation (>99% reduction, bit-exact), hsc_parse to parse raw HoneySpeak/Sanskrit directly into IR or classify slow stepping, hsc_audit_stepping for C7 stepping audits, hsc_jump to lower IR/CRT/Hex/Steel-Bar/Model v0.90 to standalone .hny, hsc_spirv for direct SPIR-V 1.3 GPU binaries (1D stencil/gate, 2-clock CRT, 2D hex, HE-CPE-01 period-13860, C12 batch scout & C12 v0.5 icosahedral cut shader ico), hsc_silicon for native Linux x86-64/AVX2/CRT/PCA31/M5-M7 wheel/6-standing Epistemic Judge/HE-CPE-01/Electroweak+Alpha/C12 Fermat batch, AVX2 wheel-sieve & C12 v0.5 topological holo-x86/snf-x86/ico-x86 & RISC-V RVV ELF-64 binaries, hsc_netlist for 1D/2D hex Verilog-2001 systolic RTL + cycle-accurate RTL equivalence proofs, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 15/15 Deva==IAST Sanskrit commands, hsc_self_host for Stage 1 == Stage 2 SHA-256 verification, and hsc_graphify to rebuild the zero-Python unified ecosystem Graphify graph."
 
 TOOLS_JSON='[
   {
@@ -24,7 +26,7 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_compile_witness",
-    "description": "C13 Native HoneySpeak Witness Compiler (साक्ष्यसंकलकः / sākṣyasaṃkalakaḥ): compiles Natural-Language HoneySpeak Witness statements (Devanagari OR IAST, bit-exact Deva == IAST, all 20 families / 23 HoneySwarm kinds) directly into minimal standalone Law-L1 --orders 12 executable Honey V1 witnesses with zero unlabelled until().",
+    "description": "C13 v0.4.2 Native HoneySpeak Witness Compiler (साक्ष्यसंकलकः / sākṣyasaṃkalakaḥ): compiles Natural-Language HoneySpeak Witness statements (Devanagari OR IAST, bit-exact Deva == IAST, all 32 canonical families / 36 HoneySwarm kinds) directly into minimal standalone Law-L1 --orders 12 executable Honey V1 witnesses with zero unlabelled until().",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -51,12 +53,12 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_treeshake",
-    "description": "Tree-shake any multi-MiB .hny bundle (or set unify=true for the live 3-layer 66-lib HoneySpeak+HoneySpeakC+HoneySwarm stack) down to the exact minimal reachable dependency closure (>99% stripped) with optional bit-exact hny verification.",
+    "description": "Tree-shake any multi-MiB .hny bundle (or set unify=true for the live 3-layer HoneySpeak+13-layer HoneySpeakC+HoneySwarm stack) down to the exact minimal reachable dependency closure (>99% stripped) with optional bit-exact hny verification.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "bundle": { "type": "string", "description": "Absolute path to input .hny bundle (omitted when unify=true)." },
-        "unify":  { "type": "boolean", "description": "Tree-shake across the unified 3-layer stack (45 HoneySpeak + 10 HoneySpeakC + 11 HoneySwarm)." },
+        "unify":  { "type": "boolean", "description": "Tree-shake across the unified 3-layer stack (HoneySpeak + 13 HoneySpeakC + HoneySwarm)." },
         "expr":   { "type": "string", "description": "Entry HoneySpeak ask expression." },
         "out":    { "type": "string", "description": "Output .hny file path." },
         "verify": { "type": "boolean", "description": "Verify bit-exact output and timing vs full bundle." }
@@ -89,11 +91,11 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_spirv",
-    "description": "Emit a raw SPIR-V 1.3 GPU compute shader binary (.spv) directly from pure HoneySpeak bytes(n, k): mode=1d (default), crt (2-clock parallel), hex (2D 6-neighbor LocalSize 8x8x1), cpe (HE-CPE-01 period-13860), or scout (C12 batch odd-candidate coprime-30 scout).",
+    "description": "Emit a raw SPIR-V 1.3 GPU compute shader binary (.spv) directly from pure HoneySpeak bytes(n, k): mode=1d (default), crt (2-clock parallel), hex (2D 6-neighbor LocalSize 8x8x1), cpe (HE-CPE-01 period-13860), scout (C12 batch odd-candidate coprime-30 scout), or ico (C12 v0.5 icosahedral cut shader, 1332 B).",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "mode":  { "type": "string", "enum": ["1d", "crt", "hex", "cpe", "scout"] },
+        "mode":  { "type": "string", "enum": ["1d", "crt", "hex", "cpe", "scout", "ico"] },
         "w":     { "type": "integer" },
         "h":     { "type": "integer" },
         "m":     { "type": "integer" },
@@ -105,6 +107,7 @@ TOOLS_JSON='[
         "bias":  { "type": "integer" },
         "delta": { "type": "integer" },
         "base":  { "type": "integer", "description": "Starting odd candidate for mode=scout." },
+        "r_sq":  { "type": "integer", "description": "Squared cut radius R^2 for mode=ico (default 4)." },
         "kind":  { "type": "integer", "description": "1=stencil (default) or 3=zero choice gate (for mode=1d)" },
         "out":   { "type": "string", "description": "Output .spv path." }
       },
@@ -113,19 +116,20 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_silicon",
-    "description": "Emit a native silicon ELF-64 binary directly from pure HoneySpeak bytes(n, k): x86, avx2, riscv, crt-x86, pca31, wheel, judge, cpe-avx2 (HE-CPE-01 period-13860 AVX2), ew-x86 (HE-RMC-04 + HE-MSB-02), fermat-x86 (C12 batch Fermat base-2 scout), or wheel-avx2 (C12 256-bit AVX2 coprime-30 pre-sieve).",
+    "description": "Emit a native silicon ELF-64 binary directly from pure HoneySpeak bytes(n, k): x86, avx2, riscv, crt-x86, pca31, wheel, judge, cpe-avx2 (HE-CPE-01 period-13860 AVX2), ew-x86 (HE-RMC-04 + HE-MSB-02), fermat-x86 (C12 batch Fermat base-2 scout), wheel-avx2 (C12 256-bit AVX2 coprime-30 pre-sieve), or C12 v0.5 topological scouts holo-x86 (264 B), snf-x86 (321 B), and ico-x86 (317 B).",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "target": { "type": "string", "enum": ["x86", "avx2", "riscv", "crt-x86", "pca31", "wheel", "judge", "cpe-avx2", "ew-x86", "fermat-x86", "wheel-avx2"] },
+        "target": { "type": "string", "enum": ["x86", "avx2", "riscv", "crt-x86", "pca31", "wheel", "judge", "cpe-avx2", "ew-x86", "fermat-x86", "wheel-avx2", "holo-x86", "snf-x86", "ico-x86"] },
         "w":      { "type": "integer" },
         "m":      { "type": "integer" },
         "ticks":  { "type": "integer" },
         "c0":     { "type": "integer" },
         "bias":   { "type": "integer" },
         "seed":   { "type": "integer" },
-        "base":   { "type": "integer", "description": "Starting odd candidate for fermat-x86 / wheel-avx2." },
-        "count":  { "type": "integer", "description": "Odd candidate batch size (1..256) for fermat-x86." },
+        "base":   { "type": "integer", "description": "Starting candidate/index for fermat-x86, wheel-avx2, holo-x86, snf-x86, or ico-x86." },
+        "count":  { "type": "integer", "description": "Batch size (1..256) for fermat-x86, holo-x86, snf-x86, or ico-x86." },
+        "r_sq":   { "type": "integer", "description": "Squared cut radius R^2 for ico-x86 (default 4)." },
         "lanes":  { "type": "string", "description": "Comma-separated 8 u32 lanes for avx2." },
         "p1":     { "type": "integer" },
         "p2":     { "type": "integer" },
@@ -200,6 +204,16 @@ TOOLS_JSON='[
         "ecosystem": { "type": "boolean", "description": "Audit all 3 layers (honeyspeak read-only, honeyspeakc, HoneySwarm)." },
         "strict":    { "type": "boolean", "description": "Exit non-zero if any unlabelled until() is found." },
         "json":      { "type": "boolean", "description": "Emit structured JSON report." }
+      }
+    }
+  },
+  {
+    "name": "hsc_graphify",
+    "description": "Rebuild the unified zero-Python HoneySpeak + HoneySpeakC + HoneySwarm Graphify AST & symbol call graph (build_graphify.sh -> graphify-out/graph.json).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "out": { "type": "string", "description": "Optional output graph.json path (defaults to /home/kingchipo/AGDEV/honeyspeakc/graphify-out/graph.json)." }
       }
     }
   }
@@ -420,7 +434,13 @@ run_tool() {
           [[ -n "$w" ]]     && cmd+=(--w "$w")
           [[ -n "$sbase" ]] && cmd+=(--base "$sbase")
           ;;
-        *) reply_tool "$id_json" true "hsc_spirv mode must be 1d|crt|hex|cpe|scout"; return ;;
+        ico)
+          local rsq
+          rsq="$(jq -r '.r_sq // empty' <<< "$args_json")"
+          cmd=("$HSC_CLI" scout-silicon --target ico-spv -o "$outp")
+          [[ -n "$rsq" ]] && cmd+=(--r-sq "$rsq")
+          ;;
+        *) reply_tool "$id_json" true "hsc_spirv mode must be 1d|crt|hex|cpe|scout|ico"; return ;;
       esac
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       if (( rc == 0 )) && [[ -f "$outp" ]]; then
@@ -531,7 +551,25 @@ run_tool() {
           cmd=("$HSC_CLI" scout-silicon --target wheel-avx2 -o "$outp")
           [[ -n "$sbase" ]] && cmd+=(--base "$sbase")
           ;;
-        *) reply_tool "$id_json" true "hsc_silicon target must be x86|avx2|riscv|crt-x86|pca31|wheel|judge|cpe-avx2|ew-x86|fermat-x86|wheel-avx2"; return ;;
+        holo-x86|snf-x86)
+          local sbase scnt
+          sbase="$(jq -r '.base // empty' <<< "$args_json")"
+          scnt="$(jq -r '.count // empty' <<< "$args_json")"
+          cmd=("$HSC_CLI" scout-silicon --target "$tgt" -o "$outp")
+          [[ -n "$sbase" ]] && cmd+=(--base "$sbase")
+          [[ -n "$scnt" ]]  && cmd+=(--count "$scnt")
+          ;;
+        ico-x86)
+          local sbase scnt rsq
+          sbase="$(jq -r '.base // empty' <<< "$args_json")"
+          scnt="$(jq -r '.count // empty' <<< "$args_json")"
+          rsq="$(jq -r '.r_sq // empty' <<< "$args_json")"
+          cmd=("$HSC_CLI" scout-silicon --target ico-x86 -o "$outp")
+          [[ -n "$sbase" ]] && cmd+=(--base "$sbase")
+          [[ -n "$scnt" ]]  && cmd+=(--count "$scnt")
+          [[ -n "$rsq" ]]   && cmd+=(--r-sq "$rsq")
+          ;;
+        *) reply_tool "$id_json" true "hsc_silicon target must be x86|avx2|riscv|crt-x86|pca31|wheel|judge|cpe-avx2|ew-x86|fermat-x86|wheel-avx2|holo-x86|snf-x86|ico-x86"; return ;;
       esac
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       if (( rc == 0 )) && [[ -f "$outp" ]]; then
@@ -640,6 +678,17 @@ run_tool() {
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
       ;;
+    hsc_graphify)
+      local outp
+      outp="$(jq -r '.out // empty' <<< "$args_json")"
+      local cmd=("$HSC_CLI" graphify)
+      if [[ -n "$outp" ]]; then
+        is_safe_path "$outp" || { reply_tool "$id_json" true "invalid out path"; return; }
+        cmd+=("$outp")
+      fi
+      out="$("${cmd[@]}" 2>&1)" || rc=$?
+      reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
+      ;;
     *)
       reply_tool "$id_json" true "no such tool: $name"
       ;;
@@ -658,8 +707,8 @@ while IFS= read -r line; do
   case "$method" in
     initialize)
       proto="$(jq -r '.params.protocolVersion // "2024-11-05"' <<< "$line")"
-      res="$(jq -cn --arg pv "$proto" --arg ins "$INSTRUCTIONS" \
-        '{protocolVersion:$pv, capabilities:{tools:{}}, serverInfo:{name:"honeyspeakc", version:"0.4.0"}, instructions:$ins}')"
+      res="$(jq -cn --arg pv "$proto" --arg ver "$HSC_VER" --arg ins "$INSTRUCTIONS" \
+        '{protocolVersion:$pv, capabilities:{tools:{}}, serverInfo:{name:"honeyspeakc", version:$ver}, instructions:$ins}')"
       reply_ok "$id_json" "$res"
       ;;
     ping)

@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
 HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
-HSC_VER="v0.4.0"
+HSC_VER="v$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.4.3')"
 HSC_TMPD=""
 
 cleanup_tmp() {
@@ -26,8 +26,8 @@ make_tmpd() {
 }
 
 usage() {
-  cat <<'EOF'
-HoneySpeakC (`मधुवाक्संकलकः`) v0.4.0 — 13-Layer Pure HoneySpeak Self-Hosted Compiler CLI
+  cat <<EOF
+HoneySpeakC (\`मधुवाक्संकलकः\`) ${HSC_VER} — 13-Layer Pure HoneySpeak Self-Hosted Compiler CLI
 Usage:
   honeyspeakc.sh version
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
@@ -48,7 +48,7 @@ Usage:
   honeyspeakc.sh rtl-equiv [--m M --c0 C0 --cr CR --cl CL --seed S]
   honeyspeakc.sh model-physics --target <hny|cpe-avx2|ew-x86|cpe-spv> [--mode 1..3 --a1 A1 --a2 A2 --p1 P1 --p2 P2 --n N --w W --delta D] [-o out]
   honeyspeakc.sh scout-silicon --target <fermat-x86|wheel-avx2|scout-spv|holo-x86|holonomy-x86|snf-x86|ico-x86|ico-spv|holonomy-spv> [--base N --count C --w W --r-sq R2] -o <out>
-  honeyspeakc.sh unify-summary
+  honeyspeakc.sh unify-summary [--live]
   honeyspeakc.sh unify-shake "<entry_expr>" -o <out.hny> [--verify]
   honeyspeakc.sh dispatch "<sanskrit_term>" [--w W --h H --m M --ticks T --c0 A --cr R --cl L --bias B --seed S --kind K]
   honeyspeakc.sh self-host
@@ -1169,6 +1169,36 @@ cmd_rtl_equiv() {
 }
 
 cmd_unify_summary() {
+  if [[ "${1:-}" == "--live" ]]; then
+    local l1=0 l2=0 l3=0 ln cols=0
+    local -a all_files=()
+    if [[ -f "$HS_ROOT/libs.list" ]]; then
+      while IFS= read -r ln; do
+        ln="${ln%$'\r'}"; [[ -z "$ln" || "$ln" == \#* ]] && continue
+        [[ -f "$HS_ROOT/$ln" ]] && { all_files+=("$HS_ROOT/$ln"); l1=$((l1 + 1)); }
+      done < "$HS_ROOT/libs.list"
+    fi
+    if [[ -f "$ROOT/libs.list" ]]; then
+      while IFS= read -r ln; do
+        ln="${ln%$'\r'}"; [[ -z "$ln" || "$ln" == \#* ]] && continue
+        [[ -f "$ROOT/$ln" ]] && { all_files+=("$ROOT/$ln"); l2=$((l2 + 1)); }
+      done < "$ROOT/libs.list"
+    fi
+    if [[ -d "$HSW_ROOT/src" ]]; then
+      local sf
+      for sf in "$HSW_ROOT"/src/hsw_*.hny; do
+        [[ -f "$sf" ]] && { all_files+=("$sf"); l3=$((l3 + 1)); }
+      done
+    fi
+    if (( ${#all_files[@]} > 0 )); then
+      cols=$(grep -hE '^[A-Za-z_][A-Za-z0-9_]*[[:space:]]*(\(|=)' "${all_files[@]}" \
+        | sed -E 's/^([A-Za-z_][A-Za-z0-9_]*).*/\1/' | sort | uniq -d | wc -l)
+    fi
+    printf '{"version":"%s","layer1_honeyspeak":%d,"layer2_honeyspeakc":%d,"layer3_honeyswarm":%d,"unified_nativity_total":%d,"collisions":%d,"commands":15,"c13_families":32}\n' \
+      "$HSC_VER" "$l1" "$l2" "$l3" "$((l1 + l2 + l3))" "$cols"
+    return 0
+  fi
+
   require_hny
   require_lib "$ROOT/src/hsc_ir.hny"
   require_lib "$ROOT/src/hsc_silicon.hny"

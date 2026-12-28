@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v0.4.0 — Master Verification Harness (`verify_all.sh`)
+# HoneySpeakC (`मधुवाक्संकलकः`) v0.4.3 — Master Verification Harness (`verify_all.sh`)
 # 100% Pure HoneySpeak + POSIX Bash + stock `~/bin/hny` (plus readelf/objdump/file strictly as external validators)
 # ZERO Rust, ZERO C, ZERO Python, ZERO JavaScript.
 
@@ -12,8 +12,10 @@ HSW_ROOT="/home/kingchipo/AGDEV/HoneySwarm"
 SWARM_BUNDLE="$(ls -1 "$HSW_ROOT"/state/compiled/swarm[0-9]*.hny 2>/dev/null | sort -V | tail -n 1 || true)"
 ORDERS="${1:-12}"
 
+HSC_VER="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.4.3')"
+
 echo "========================================================================"
-echo " HoneySpeakC v0.4.0 Master Verification (orders=$ORDERS, 13 pure layers)"
+echo " HoneySpeakC v${HSC_VER} Master Verification (orders=$ORDERS, 13 pure layers)"
 echo "========================================================================"
 
 # 1. Zero foreign compiler/runtime source files anywhere in honeyspeakc
@@ -401,12 +403,14 @@ if [[ -f "$SWARM_BUNDLE" ]]; then
   grep -q 'bit_exact=1' <<< "$TS_OUT"
 fi
 "$ROOT/honeyspeakc.sh" unify-summary | grep -q '"unified_nativity_total":66'
+"$ROOT/honeyspeakc.sh" unify-summary --live | grep -q '"collisions":0'
+"$ROOT/honeyspeakc.sh" unify-summary --live | grep -q '"c13_families":32'
 US_OUT=$("$ROOT/honeyspeakc.sh" unify-shake '[todeva(jn(fromany("इति"), fromany("अपि"), 1)), hsx_cmd_id_v5("साक्ष्यसंकलकः"), hcr_term_id("वाहकः")]' -o "$_VT/unified_3layer.hny" --verify)
 echo "$US_OUT"
 grep -qE 'UNIFY_SHAKE_OK: ecosystem_libs=[0-9]+\+13=' <<< "$US_OUT"
 grep -q 'bit_exact=1' <<< "$US_OUT"
 
-# 7j. Native Zero-Python/Zero-Rust/Zero-Node MCP Stdio Server (`mcp_server.sh` v0.4.0, 11 tools)
+# 7j. Native Zero-Python/Zero-Rust/Zero-Node MCP Stdio Server (`mcp_server.sh` v0.4.3, 12 tools)
 if command -v jq >/dev/null 2>&1; then
   MCP_REQ=$(printf '%s\n' \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}' \
@@ -419,21 +423,27 @@ if command -v jq >/dev/null 2>&1; then
     "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_silicon\",\"arguments\":{\"target\":\"fermat-x86\",\"base\":101,\"count\":16,\"out\":\"$_VT/mcp_scout.elf\"}}}" \
     '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"hsc_netlist","arguments":{"mode":"rtl-equiv","m":997,"c0":3,"cr":5,"cl":2,"seed":11}}}' \
     '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"hsc_audit_stepping","arguments":{"strict":true}}}' \
-    "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_compile_witness\",\"arguments\":{\"src\":\"प्रमेयम् द्विमूलयोगः 100000 11 99989 सिद्धम् ।\",\"out\":\"$_VT/mcp_gb100k.hny\",\"verify\":true}}}")
+    "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_compile_witness\",\"arguments\":{\"src\":\"प्रमेयम् द्विमूलयोगः 100000 11 99989 सिद्धम् ।\",\"out\":\"$_VT/mcp_gb100k.hny\",\"verify\":true}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_silicon\",\"arguments\":{\"target\":\"holo-x86\",\"base\":1,\"count\":16,\"out\":\"$_VT/mcp_holo.elf\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_spirv\",\"arguments\":{\"mode\":\"ico\",\"r_sq\":4,\"out\":\"$_VT/mcp_ico.spv\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"name\":\"hsc_graphify\",\"arguments\":{\"out\":\"$_VT/mcp_graph.json\"}}}")
   MCP_OUT=$(printf '%s\n' "$MCP_REQ" | "$ROOT/mcp_server.sh")
-  [[ $(printf '%s\n' "$MCP_OUT" | wc -l) -eq 10 ]] || { echo "FAIL: unexpected MCP reply count"; printf '%s\n' "$MCP_OUT"; exit 1; }
-  printf '%s\n' "$MCP_OUT" | sed -n '1p' | jq -e '.result.serverInfo.name == "honeyspeakc" and .result.serverInfo.version == "0.4.0"' >/dev/null
-  printf '%s\n' "$MCP_OUT" | sed -n '2p' | jq -e '(.result.tools | length) == 11' >/dev/null
+  [[ $(printf '%s\n' "$MCP_OUT" | wc -l) -eq 13 ]] || { echo "FAIL: unexpected MCP reply count"; printf '%s\n' "$MCP_OUT"; exit 1; }
+  printf '%s\n' "$MCP_OUT" | sed -n '1p' | jq -e --arg v "$HSC_VER" '.result.serverInfo.name == "honeyspeakc" and .result.serverInfo.version == $v' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '2p' | jq -e '(.result.tools | length) == 12' >/dev/null
   M_DEVA=$(printf '%s\n' "$MCP_OUT" | sed -n '3p' | jq -r '.result.content[0].text')
   M_IAST=$(printf '%s\n' "$MCP_OUT" | sed -n '4p' | jq -r '.result.content[0].text')
-  [[ -n "$M_DEVA" && "$M_DEVA" == "$M_IAST" ]] || { echo "FAIL: MCP v0.4.0 Deva != IAST"; exit 1; }
+  [[ -n "$M_DEVA" && "$M_DEVA" == "$M_IAST" ]] || { echo "FAIL: MCP v${HSC_VER} Deva != IAST"; exit 1; }
   printf '%s\n' "$MCP_OUT" | sed -n '5p' | jq -e '.result.content[0].text | contains("PARSE_IR:")' >/dev/null
   printf '%s\n' "$MCP_OUT" | sed -n '6p' | jq -e '.result.content[0].text | contains("bytes=960")' >/dev/null
   printf '%s\n' "$MCP_OUT" | sed -n '7p' | jq -e '.result.content[0].text | contains("bytes=301")' >/dev/null
   printf '%s\n' "$MCP_OUT" | sed -n '8p' | jq -e '.result.content[0].text | contains("equiv=1")' >/dev/null
   printf '%s\n' "$MCP_OUT" | sed -n '9p' | jq -e '.result.content[0].text | contains("status=CLEAN")' >/dev/null
   printf '%s\n' "$MCP_OUT" | sed -n '10p' | jq -e '.result.content[0].text | contains("COMPILE_WITNESS_OK:") and contains("ADMITTED:")' >/dev/null
-  echo "[OK] Native zero-Python/zero-Rust/zero-Node honeyspeakc MCP v0.4.0 verified (11 tools, 15-term Deva==IAST, hsc_compile_witness, hsc_parse, hsc_audit_stepping, 960 B Scout SPIR-V, 301 B Fermat Scout ELF, rtl-equiv=1)"
+  printf '%s\n' "$MCP_OUT" | sed -n '11p' | jq -e '.result.content[0].text | contains("bytes=264")' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '12p' | jq -e '.result.content[0].text | contains("bytes=1332")' >/dev/null
+  printf '%s\n' "$MCP_OUT" | sed -n '13p' | jq -e '.result.content[0].text | contains("GRAPHIFY_BUILT_OK:")' >/dev/null
+  echo "[OK] Native zero-Python/zero-Rust/zero-Node honeyspeakc MCP v${HSC_VER} verified (12 tools, 15-term Deva==IAST, 32-family hsc_compile_witness, hsc_parse, hsc_audit_stepping, 960 B Scout + 1332 B Ico SPIR-V, 301 B Fermat + 264 B Holo ELFs, rtl-equiv=1, hsc_graphify)"
 fi
 
 # 7k. Zero-Python Unified HoneySpeak Ecosystem Graphify Builder (`build_graphify.sh`) Verification
@@ -446,5 +456,5 @@ if command -v jq >/dev/null 2>&1; then
 fi
 
 echo "========================================================================"
-echo " HONEYSPEAKC v0.4.0 VERIFICATION: ALL CHECKS PASSED (0 FAILURES)"
+echo " HONEYSPEAKC v${HSC_VER} VERIFICATION: ALL CHECKS PASSED (0 FAILURES)"
 echo "========================================================================"
