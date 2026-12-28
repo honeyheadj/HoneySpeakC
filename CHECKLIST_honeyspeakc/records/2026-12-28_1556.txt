@@ -1,0 +1,18 @@
+done 01
+done 02
+done 03
+skip 04 not a game-pipeline repo; verified at item 21 via honeyspeakc/verify_all.sh 12 (0 failures across all 15 pure layers C1-C15, t01..t24 --orders 12, 28/28 pred sheets OK, 65-routine 1-to-1 parity between C15 and progs/hsc_compiler.hny adding arbitrary-precision Tag-3 kind=4 BigInt promotion/demotion/ops + 2-arg NUL-safe bytes(val,n); all 6 sovereign bare-metal x86-64 ELFs verified with zero /tmp seed via build-all --verify: out/hsc_compile.elf SHA-256(S2)==SHA-256(S3)==cf92d3789bc4b56089d12e84cbf10fe342ce559c88be7f8386615aad18378a91 332320 B in 62-63ms, out/hsc_silicon.elf 145296 B compiled from unmodified C1..C12 + progs/hsc_silicon_cli.hny covering all 29 subcommands 100% SHA-256 identical to hny in 1-4ms, out/hsc_treeshake.elf 35208 B, out/hsc_audit_stepping.elf 34232 B, out/hsc_witness.elf 203096 B, out/hsc_graphify.elf 74200 B; 13-tool MCP v1.0.0; 0 collisions across 15 HSC=3364 / 91 native=16534 / 149 ecosystem=26086 symbols; 0 unlabelled until) plus HoneySpeak v1.9.0 10-target native CLI (commit a4cb5c8, build-native --verify 10/10 ELFs in 434ms, 42.7x combined / 113.1x parse speedup, 100% SHA-256 parity HS_NATIVE=1==HS_NATIVE=0 incl. physics pour-wav, test_cli.sh 34/34, test_gate.sh 9/9, verify_skills.sh 19/19, doctor OK)
+done 05
+done 06
+done 07
+skip 08 not a game-pipeline repo; verified at item 21 via verify_all.sh 12 (0 failures), build-all --verify (6/6 ELFs), tests/verify_bootstrap.sh (16/16 checks, S2==S3 fixed point, BigInt 10^30 & 256^1608, 2-arg bytes(val,n), 10/10 walls), honeyspeak build-native --verify (10/10 ELFs bit_exact=1), fuzz/test_cli.sh (34/34 PASS), fuzz/test_gate.sh (9/9 PASS), skills/verify_skills.sh (19/19 PASS), and native Graphify rebuild (commit 2e71ae5, 246 files, 21564 nodes, 69132 edges)
+done 09
+skip 10 founder explicitly authorized v1.0.0 / v1.9.0 release and git push across honeyspeakc and honeyspeak; HoneyDev remains strictly read-only
+done 11
+done 12
+commit 2e71ae5
+done 13
+done 14
+done 21
+done 22
+done 23
