@@ -1,0 +1,18 @@
+done 01
+done 02
+done 03
+skip 04 not a game-pipeline repo; verified at item 21 via honeyspeakc/verify_all.sh 12 (0 failures across all 15 pure layers C1-C15, t01..t25 standalone + libs=15 under --orders 12, 29/29 pre-run prediction SHA-256 sheets OK, true single-source self-host compiling unmodified C1+C5+C14+C15 + progs/hsc_compile_cli.hny with retired duplicate progs/hsc_compiler.hny moved to _to_delete/progs/hsc_compiler_v100.hny; 77-routine HNY64 runtime adding full 2D placed holdings square(2)/hexagonal(2), holding(B,[w,h],init), file(path,[w,h],off), along/here/zero/lift/total/[a..b], compile-time linear analyzer + exact O((N+1)^3 log T) modular affine matrix jumps to T=10^30 in <2ms, Tag-3 kind=5 Tuples, HE-NLM-02 Text-as-number promotion, O(N) pow-2 BigInt shift, 64-bucket hash tables; all 6 sovereign bare-metal x86-64 ELFs rebuilt & verified via build-all --verify: out/hsc_compile.elf S0->S1->S2==S3 SHA-256=d21a6c1b4f1a3e334be266719d830ff96d9ce1add757ef19f765fd72982865f4 540552 B in 352-353ms, out/hsc_silicon.elf 156672 B 36/36 SHA-256==hny, out/hsc_treeshake.elf 45400 B, out/hsc_audit_stepping.elf 44448 B, out/hsc_witness.elf 217512 B, out/hsc_graphify.elf 86672 B; 13-tool MCP v1.1.0; 0 collisions across 15 HSC=4138 / 91 native=17308 / 149 ecosystem=26860 symbols; 0 unlabelled until; unmodified Layer 7 api_ganita_proofs.hny compiled natively == ~/bin/hny) plus HoneySpeak v1.9.0 skill sync commit 5e7dc15 (build-native --verify 10/10 ELFs in 906ms, 37.1x combined / 106.7x parse speedup, 100% SHA-256 parity HS_NATIVE=1==HS_NATIVE=0, test_cli.sh 34/34, test_gate.sh 9/9, verify_skills.sh 19/19, doctor OK)
+done 05
+done 06
+done 07
+skip 08 not a game-pipeline repo; verified at item 21 via verify_all.sh 12 (0 failures), build-all --verify (6/6 ELFs), tests/verify_bootstrap.sh (17/17 checks, single-source S2==S3 fixed point, 2D placed holdings + api_ganita_proofs + 10^12 & 10^30 jumps in 2ms, 9/9 2D walls + 11/11 v0.9 walls + 10/10 BigInt walls + 8/8 compile faults), honeyspeak build-native --verify (10/10 ELFs bit_exact=1), fuzz/test_cli.sh (34/34 PASS), fuzz/test_gate.sh (9/9 PASS), skills/verify_skills.sh (19/19 PASS), and native Graphify rebuild (commit d2f16f2, 247 files, 22363 nodes, 74446 edges)
+done 09
+skip 10 founder requested HoneySpeakC v1.1.0 (Option 1); changes scoped locally to honeyspeakc and honeyspeak/skills/honeyspeakc/SKILL.md with no git push; HoneyDev remains strictly read-only
+done 11
+done 12
+commit d2f16f2
+done 13
+done 14
+done 21
+done 22
+done 23
