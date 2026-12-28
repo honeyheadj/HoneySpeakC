@@ -1,0 +1,67 @@
+-- TEST 27: HONEYSPEAKC v1.3.0 SELF-TCO, POW-2 DIV/MOD, PERSISTENT MULTI-ARITY THREAD POOL, NUMBER THEORY (`sign`/`divisors`/`digital_root`) & BILINGUAL SANSKRIT CONDITIONALS/ALIASES (`C14 + C15 v1.3.0`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t27_v130_tco_pool_nt_bilingual.hny
+-- Prediction Sheet: tests/31_v130_tco_pool_nt_bilingual.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t27_v130_tco_pool_nt_bilingual.hny --libs 15 --orders 12 --assert-pass
+-- Strict t27_ prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+-- =============================================================================
+-- 1. VERSION PRESERVATION, 81-ROUTINE v1.3.0 RUNTIME BLOCK & EXACT OFFSET SUM
+-- =============================================================================
+t27_ver_ok  = (HSA_VERSION == "v0.5.0") * (HSA_V6_VERSION == "v0.6.0") * (HSA_V7_VERSION == "v0.7.0") * (HSA_V8_VERSION == "v0.8.0") * (HSA_V9_VERSION == "v0.9.0") * (HSA_V10_VERSION == "v1.0.0") * (HSA_V11_VERSION == "v1.1.0") * (HSA_V12_VERSION == "v1.2.0") * (HSA_V13_VERSION == "v1.3.0") * (HSB_VERSION == "v0.5.0") * (HSB_V6_VERSION == "v0.6.0") * (HSB_V7_VERSION == "v0.7.0") * (HSB_V8_VERSION == "v0.8.0") * (HSB_V9_VERSION == "v0.9.0") * (HSB_V10_VERSION == "v1.0.0") * (HSB_V11_VERSION == "v1.1.0") * (HSB_V12_VERSION == "v1.2.0") * (HSB_V13_VERSION == "v1.3.0")
+t27_rt_ok   = (HSB_LB_RT_MAX == 27) * (length(HSB_R6_OFFS) == 28) * (HSB_LB_RT7_MAX == 44) * (length(HSB_R7_OFFS) == 45) * (HSB_LB_RT8_MAX == 46) * (length(HSB_R8_OFFS) == 47) * (HSB_LB_RT9_MAX == 49) * (length(HSB_R9_OFFS) == 50) * (HSB_LB_RT10_MAX == 65) * (length(HSB_R10_OFFS) == 66) * (HSB_LB_RT11_MAX == 77) * (length(HSB_R11_OFFS) == 78) * (HSB_LB_RT12_MAX == 78) * (length(HSB_R12_OFFS) == 79) * (HSB_LB_SIGN == 79) * (HSB_LB_DIVISORS == 80) * (HSB_LB_DIGROOT == 81) * (HSB_LB_RT13_MAX == 81) * (length(HSB_R13_OFFS) == 82)
+t27_inv_ok  = (hsi_len(HSB_RT_BLOCK) == (HSB_R9_OFF_LCM + hsi_len(HSB_R9_LCM))) * (hsi_len(HSB_R13_SIGN) > 100) * (hsi_len(HSB_R13_DIVISORS) > 150) * (hsi_len(HSB_R13_DIGROOT) > 100) * (hsi_len(HSB_RA_MT_WKR) > 400) * (hsb_cache_sz(0) == 65536) * (hsb_cache_sz(4094) == 65536) * (hsb_cache_sz(4095) == 69632)
+t27_p2_ok   = (hsb_pow2_exp(0) == 0) * (hsb_pow2_exp(1) == 0) * (hsb_pow2_exp(2) == 1) * (hsb_pow2_exp(4) == 2) * (hsb_pow2_exp(128) == 7) * (hsb_pow2_exp(256) == 8) * (hsb_pow2_exp(384) == 0) * (hsb_pow2_exp(16384) == 14) * (hsb_pow2_exp(32768) == 15) * (hsb_pow2_exp(2097152) == 21) * (hsb_pow2_exp(4194304) == 22) * (hsb_pow2_exp(268435456) == 28) * (hsb_pow2_exp(268435457) == 0)
+t27_meta_ok = t27_ver_ok * t27_rt_ok * t27_inv_ok * t27_p2_ok
+
+ask ["T27_META_RT13_PASS", t27_meta_ok]
+
+-- =============================================================================
+-- 2. SELF-TAIL-CALL OPTIMIZATION (TCO) & POW-2 DIV/MOD STRENGTH REDUCTION
+-- =============================================================================
+t27_src_tco = text(["sum_tail(n, acc) = [sum_tail(n - 1, acc + n), acc] at [n <= 0]", HSI_NL, "collatz(n, s) = यदि n <= 1 तर्हि s अन्यथा यदि n mod 2 == 0 तर्हि collatz(n div 2, s + 1) अन्यथा collatz(3 * n + 1, s + 1)", HSI_NL, "ask [sum_tail(1000000, 0), collatz(27, 0), (0 - 7) div 4, (0 - 7) mod 4, (0 - 1) div 268435456, (0 - 1) mod 268435456]"])
+t27_r_tco   = hsb_compile_src(t27_src_tco)
+t27_tco_ok  = hsb_compile_ok(t27_r_tco) * hsb_verify_native_elf(hsb_compile_elf(t27_r_tco))
+
+ask ["T27_TCO_POW2_CODEGEN_PASS", t27_tco_ok]
+
+-- =============================================================================
+-- 3. PERSISTENT MULTI-ARITY POOL, 1D RULE AFTER & NUMBER-THEORY INTRINSICS
+-- =============================================================================
+t27_src_nt = text(["eq2(a, b) = [(a + along(b, 0) + (here at [0])) mod 1000003, (b + along(a, 1) + (here at [1])) mod 1000003]", HSI_NL, "by256(u) = 256 * u", HSI_NL, "ga = holding(square(2), [128, 128], 1)", HSI_NL, "gb = holding(square(2), [128, 128], 2)", HSI_NL, "r2 = eq2(ga, gb) after 4", HSI_NL, "ask [sign(0 - 2 ^ 80), sign(ratio(3, 5)), divisors(36), digital_root(2 ^ 100, 10), ((by256(read(holding(2, [1, 0]), 193, 1)) after 12) at ", HSI_DQ, "steps", HSI_DQ, ") at 0, total(r2 at [0]), total(r2 at [1])]"])
+t27_r_nt   = hsb_compile_src(t27_src_nt)
+t27_nt_ok  = hsb_compile_ok(t27_r_nt) * hsb_verify_native_elf(hsb_compile_elf(t27_r_nt))
+
+ask ["T27_POOL_NT_CODEGEN_PASS", t27_nt_ok]
+
+-- =============================================================================
+-- 4. BILINGUAL DEVA == IAST BIT-EXACT ELF (CONDITIONALS + ALL 11 SANSKRIT ALIASES)
+-- =============================================================================
+t27_src_dv = text(["कार्यम् योग(n, acc) = यदि n <= 0 तर्हि acc अन्यथा योग(n - 1, acc + n)", HSI_NL, "कार्यम् चाल(g) = (g + अनुदिशम्(g, 0) + (अत्र at [0]) + चिह्नम्(g - 5)) शेषः 997", HSI_NL, "पृच्छ [योग(100000, 0), सम्पूर्णम्([[3, 2], [5, 3]]) at ", HSI_DQ, "number", HSI_DQ, ", अनुपातः(6, 4), दैर्घ्यम्(भाजकाः(36)), शून्यम्(0), सम्पूर्णम्(उन्नयनम्(read(1, 5, 1))) at ", HSI_DQ, "number", HSI_DQ, ", कुलम्(चाल(धारणम्(square(2), [8, 8], 3)) अनन्तरम् 2)]"])
+t27_src_ia = text(["kāryam योग(n, acc) = yadi n <= 0 tarhi acc anyathā योग(n - 1, acc + n)", HSI_NL, "kāryam चाल(g) = (g + anudiśam(g, 0) + (atra at [0]) + cihnam(g - 5)) śeṣaḥ 997", HSI_NL, "pṛccha [योग(100000, 0), sampūrṇam([[3, 2], [5, 3]]) at ", HSI_DQ, "number", HSI_DQ, ", anupātaḥ(6, 4), dairghyam(bhājakāḥ(36)), śūnyam(0), sampūrṇam(unnayanam(read(1, 5, 1))) at ", HSI_DQ, "number", HSI_DQ, ", kulam(चाल(dhāraṇam(square(2), [8, 8], 3)) anantaram 2)]"])
+t27_r_dv   = hsb_compile_src(t27_src_dv)
+t27_r_ia   = hsb_compile_src(t27_src_ia)
+t27_bi_ok  = hsb_compile_ok(t27_r_dv) * hsb_compile_ok(t27_r_ia) * hsb_verify_native_elf(hsb_compile_elf(t27_r_dv)) * hsi_bin_eq(hsb_compile_elf(t27_r_dv), hsb_compile_elf(t27_r_ia))
+
+ask ["T27_BILINGUAL_DEVA_IAST_PASS", t27_bi_ok]
+
+-- =============================================================================
+-- 5. PLANTED COMPILE-TIME FAULTS (BAD ARITIES, MALFORMED CONDITIONALS, CORRUPT ELF)
+-- =============================================================================
+t27_f1  = hsb_compile_src("ask sign()")
+t27_f2  = hsb_compile_src("ask sign(1, 2)")
+t27_f3  = hsb_compile_src("ask divisors()")
+t27_f4  = hsb_compile_src("ask divisors(1, 2)")
+t27_f5  = hsb_compile_src("ask digital_root(10)")
+t27_f6  = hsb_compile_src("ask digital_root(10, 2, 3)")
+t27_f7  = hsa_parse_program("ask यदि 1 > 0")
+t27_f8  = hsa_parse_program("ask यदि 1 > 0 तर्हि 2")
+t27_f9  = hsa_parse_program("ask यदि 1 > 0 तर्हि 2 अन्यथा")
+t27_f10 = hsa_parse_program("ask 1 तर्हि 2 अन्यथा 3")
+t27_f11 = hsa_parse_program("ask 1 अन्यथा 2")
+t27_f12 = hsa_parse_program("ask यदि 1 > 0 अन्यथा 2")
+t27_f13 = hsa_parse_program("ask यदि 1 > 0 तर्हि 2 अन्यथा 3 अन्यथा 4")
+t27_f14 = hss_corrupt_byte(hsb_compile_elf(t27_r_nt), 0, 0)
+
+t27_faults_ok = (hsb_compile_ok(t27_f1) == 0) * (hsb_compile_err(t27_f1) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t27_f2) == 0) * (hsb_compile_err(t27_f2) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t27_f3) == 0) * (hsb_compile_err(t27_f3) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t27_f4) == 0) * (hsb_compile_err(t27_f4) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t27_f5) == 0) * (hsb_compile_err(t27_f5) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t27_f6) == 0) * (hsb_compile_err(t27_f6) == HSB_ERR_UNDEF_FN) * (hsa_prog_ok(t27_f7) == 0) * (hsa_prog_err(t27_f7) == HSA_ERR_SYNTAX) * (hsa_prog_ok(t27_f8) == 0) * (hsa_prog_err(t27_f8) == HSA_ERR_SYNTAX) * (hsa_prog_ok(t27_f9) == 0) * (hsa_prog_err(t27_f9) == HSA_ERR_SYNTAX) * (hsa_prog_ok(t27_f10) == 0) * (hsa_prog_err(t27_f10) == HSA_ERR_SYNTAX) * (hsa_prog_ok(t27_f11) == 0) * (hsa_prog_err(t27_f11) == HSA_ERR_SYNTAX) * (hsa_prog_ok(t27_f12) == 0) * (hsa_prog_err(t27_f12) == HSA_ERR_SYNTAX) * (hsa_prog_ok(t27_f13) == 0) * (hsa_prog_err(t27_f13) == HSA_ERR_SYNTAX) * (hsb_verify_native_elf(t27_f14) == 0)
+
+ask ["T27_PLANTED_FAULTS_PASS", t27_faults_ok]

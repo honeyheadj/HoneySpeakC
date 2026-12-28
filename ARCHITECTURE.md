@@ -1,6 +1,6 @@
 # HoneySpeakC (`मधुवाक्संकलकः` / `madhuvāksaṃkalakaḥ`) — Sovereign Architecture
 
-**Version:** `1.2.0`  
+**Version:** `1.3.0`  
 **Language:** 100% Pure HoneySpeak / Honey V1 (`.hny`, `Deva == IAST` verified 17/17 via `nsa_sounds`, Law L1 `--orders 12`)  
 **Zero Entanglement Mandate:** **ZERO Rust. ZERO C. ZERO LLVM/Cranelift. ZERO Python. ZERO JavaScript.**  
 **Execution Law:** **JUMPS & HOLDINGS, NEVER SLOW STEPPING (`Nothing stepped.`).**
@@ -96,9 +96,9 @@ flowchart TD
 ## 4. Non-Negotiable Verification Laws
 
 1. **Zero Foreign Compiler Dependencies:** `find . -name '*.rs' -o -name '*.c' -o -name '*.cpp' -o -name '*.py' -o -name '*.js' -o -name '*.mjs'` = **`0` files**.
-2. **Law L1 Order-Independence (`--orders 12`):** Every compiler library (`C1`–`C15`) and every test suite (`t01`–`t26`) must be `ADMITTED` with `0 walls`, `0 choices`, and `--orders 12 --assert-pass`.
+2. **Law L1 Order-Independence (`--orders 12`):** Every compiler library (`C1`–`C15`) and every test suite (`t01`–`t27`) must be `ADMITTED` with `0 walls`, `0 choices`, and `--orders 12 --assert-pass`.
 3. **Jump Discipline (`Nothing stepped.`):** Every core algebraic, binary-encoding, reachability-closure, jump-lowering, CRT, geometry, SPIR-V, ELF, epistemic-ABI, model-physics, witness-compilation, and netlist emission pass must be verified under `hny` / `HONEY_TRACE` with **zero unlabelled sequential stepping** (`audit_stepping.sh --strict --c7-check`, accelerated ~150× by self-hosted `out/hsc_audit_stepping.elf`).
-4. **Pre-Run Prediction Sheets & Planted Faults:** Every test suite (`01`–`30`) has a pre-run SHA-256 prediction sheet (`tests/NN_*.pred.md` + `.sha256`) hashed *before* running, plus planted-fault tests proving broken SPIR-V / broken ELF / broken CRT / broken RTL / broken tree-shake / broken cyclotomic sub-period / malformed or false witnesses / unlabelled `until()` / BigInt & `bytes(val,n)` / 2D placed holding & range / multi-core worker-thread walls / BigInt `ratio` & `whole()` CRT domain walls are caught!
+4. **Pre-Run Prediction Sheets & Planted Faults:** Every test suite (`01`–`31`) has a pre-run SHA-256 prediction sheet (`tests/NN_*.pred.md` + `.sha256`) hashed *before* running, plus planted-fault tests proving broken SPIR-V / broken ELF / broken CRT / broken RTL / broken tree-shake / broken cyclotomic sub-period / malformed or false witnesses / unlabelled `until()` / BigInt & `bytes(val,n)` / 2D placed holding & range / multi-core persistent-pool multi-arity worker-thread walls / BigInt `ratio` & `whole()` CRT / `sign`, `divisors`, `digital_root` domain walls / malformed bilingual `यदि...तर्हि...अन्यथा` conditionals are caught!
 5. **Real Silicon Validation:**
    - Emitted **x86-64 AVX2 ELF-64** binaries are inspected with `/usr/bin/readelf`, disassembled with `/usr/bin/objdump -d -M intel`, AND **executed natively on this Linux x86-64 CPU** verifying exact mathematical output!
    - Emitted **RISC-V 64GC+RVV ELF-64** binaries are inspected with `/usr/bin/readelf` and decoded word-by-word in pure HoneySpeak.
