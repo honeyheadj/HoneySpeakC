@@ -1,7 +1,7 @@
 # HoneySpeakC (`मधुवाक्संकलकः` / `madhuvāksaṃkalakaḥ`) — Sovereign Architecture
 
-**Version:** `0.4.3`  
-**Language:** 100% Pure HoneySpeak / Honey V1 (`.hny`, `Deva == IAST` verified 15/15 via `nsa_sounds`, Law L1 `--orders 12`)  
+**Version:** `0.5.0`  
+**Language:** 100% Pure HoneySpeak / Honey V1 (`.hny`, `Deva == IAST` verified 17/17 via `nsa_sounds`, Law L1 `--orders 12`)  
 **Zero Entanglement Mandate:** **ZERO Rust. ZERO C. ZERO LLVM/Cranelift. ZERO Python. ZERO JavaScript.**  
 **Execution Law:** **JUMPS & HOLDINGS, NEVER SLOW STEPPING (`Nothing stepped.`).**
 
@@ -88,6 +88,8 @@ flowchart TD
 | 12 | `क्षेत्रगणितम्` | `kṣetragaṇitam` | C11 Honey Model `v0.90` Electroweak, Alpha & Cyclotomic Silicon Compiler |
 | 13 | `शिलावेगः` | `śilāvegaḥ` | C12 Native Silicon Batch Scout (301 B x86-64 Fermat, 341 B AVX2 Sieve, 960 B SPIR-V) |
 | 14 | `साक्ष्यसंकलकः` | `sākṣyasaṃkalakaḥ` | C13 Native Natural-Language HoneySpeak Witness Compiler (`HSX-1.0`, 32 families / 36 kinds) |
+| 15 | `वाक्यविन्यासः` | `vākyavinyāsaḥ` | C14 General Pure-HoneySpeak Tokenizer & Shunting-Yard AST Parser (`hsa_`) |
+| 16 | `यन्त्रसंकलकः` | `yantrasaṃkalakaḥ` | C15 General-Purpose Native Linux x86-64 ELF-64 Compiler (`hsb_`, `stdout` + recursion + CLI args) |
 
 ---
 

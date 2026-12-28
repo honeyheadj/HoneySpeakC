@@ -90,7 +90,7 @@ IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_s
 
 ---
 
-## 3. `v0.2.0`–`v0.4.3` Model-Complete Compiler Layers (`C7`–`C13`)
+## 3. `v0.2.0`–`v0.5.0` Model-Complete & General Native Compiler Layers (`C7`–`C15`)
 
 ### Layer C7 — Source → IR Parser, Linearity Classifier & 12-Term Registry (`src/hsc_parser.hny`, `hsp_` / `HSP_`)
 - Parallel stage-$2^8$ byte-plane lexer (`hsp_plane_lex_counts`, `hsp_is_dash_pair` using `along(u, 0)` at once in the slots).
@@ -137,3 +137,12 @@ IR = [kind, width, height, stage_m, ticks, c_self, c_right, c_left, bias, init_s
   - Optional role filler words (`घटिका`/`ghaṭikā`, `आधारः`/`ādhāraḥ`, `भाजकः`/`bhājakaḥ`, `समः`/`samaḥ`, `योगः`/`yogaḥ`) tolerated and stripped to canonical form.
 - **All 32 Canonical Families (covering all 36 HoneySwarm kinds):** Fermat (`फर्मा`), 1M Goldbach (`द्विमूलयोगः`), 2/3-Clock CRT (`घटिकाद्वयम्`, `घटिकात्रयम्`), Multiplicative Order (`क्रमः`), Steel-Bar Fold (`द्वित्रिकोणम्`), `M_5`/`M_6`/`M_7` Crystal Chains (`स्फटिकशृङ्खला`), 3-Prime NTT CRT Tower (`त्रिकघटिका`), 2D `hexagonal(2)` Jump (`षट्कोणम्`), 6-Standing Epistemic CRT (`प्रमाणपत्रम्`), Cyclotomic Resultants (`चक्रफलम्`), Period-13,860 (`चक्रकालः`), Electroweak `U(2)` (`विद्युत्दुर्बलम्`), Alpha `N`-Dirac (`वर्णक्रमः`), 4-Lemma Compositional Chain (`शृङ्खलाचतुष्टयम्`), S12 Composed Families (`सन्धिशृङ्खला`, `क्षेत्रसन्धिः`, `चक्रन्यूनम्`, `कालसन्धिः`), Canon Phase-4 Witnesses (`मूलसाक्ष्यम्` 1..5), `v0.4.1` Families 21–25 (`द्वादशभेदः`, `सन्धिबाधा`, `द्वादशभ्रमणम्`, `मानकिरणः`, `द्विघातवलयः`), and `v0.4.2` Families 26–32 (SNF Obstruction, Korselt-Carmichael, Tower Lift, Gluing Seam, Holonomy Gap, Icosahedral Shell, Harper-Hall).
 - **Public API:** `HSX_VERSION`, `hsx_parse_witness(src)`, `hsx_render_deva(ast)`, `hsx_render_iast(ast)`, `hsx_emit_hny(ast)` (always emits 3 canonical provenance headers; `SHA-256(Deva) == SHA-256(IAST)` byte-for-byte), `hsx_compile_witness(src)` (verifies `hsp_is_step_clean(hny) == 1`), `hsx_compile_bundle(src)` (`===HSX_META===`..`===HSX_END===` for `hny talk --bytes`), and `15/15` `hsx_cmd_id_v5` / `hsx_dispatch_v5` adding ID 14 `साक्ष्यसंकलकः` == `sākṣyasaṃkalakaḥ`.
+
+### Layer C14 — General Pure-HoneySpeak Tokenizer & AST Parser (`src/hsc_ast_parser.hny`, `hsa_` / `HSA_`, `वाक्यविन्यासः`)
+- Depends ONLY on `C1` (`src/hsc_ir.hny`), `203` defs, `0` unlabelled `until()` (`status=CLEAN`).
+- `O(1)` cons-cell stacks (`[len, [head, tail]]`), wall-proof UTF-8 byte/slice accessors, bilingual Devanagari/IAST/English tokenizer (`कार्यम्`/`kāryam`, `पृच्छ`/`pṛccha`, `ask`, `div`, `mod`, `at`, `--` comments, `;`/`।` terminators, UTF-8 string literals), explicit-stack Shunting-Yard precedence parser (`+ - * div mod ^ == != < <= > >=`, unary `-`, `[f, t] at [c]` / `if(c, t, f)` / K-way `[e0..ek] at [i]`, nested calls), and strict refusal of unlabelled `until()`, duplicate functions, and 0-ask programs.
+
+### Layer C15 — General-Purpose Native Linux x86-64 ELF-64 Compiler (`src/hsc_native_x86.hny`, `hsb_` / `HSB_`, `यन्त्रसंकलकः`)
+- Depends ONLY on `C1 + C5 + C14`, `203` defs, `0` unlabelled `until()` (`status=CLEAN`).
+- Single-pass explicit-stack x86-64 codegen with `O(1)` BigInt `rel32` fixup patching (`hsb_patch_i32le`) and `O(1)` `HE-NLM-02` UTF-8 `.rodata` embedding (`[txt, length(txt)]`).
+- Emits standalone bare-metal Linux x86-64 ELF-64 executables with multi-function call frames, forward calls, direct & mutual recursion, exact Honey V1 Euclidean `div`/`mod`, $O(\log e)$ `^`, inline `zero`/`abs`/`min`/`max`, 128-bit `pow_mod`, $O(\log T)$ `jump_affine` (reusing `C5` `HSS_X86_JMP_LOOP`), `SYS_write` signed 64-bit decimal & UTF-8 Devanagari/IAST `stdout` printing, CLI `arg(1..8)` parsing, and `17/17` `hsb_dispatch_v6`.

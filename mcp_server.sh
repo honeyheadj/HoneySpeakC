@@ -8,14 +8,29 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HSC_CLI="$ROOT/honeyspeakc.sh"
 HSC_GATE="$ROOT/hsc_gate.sh"
 
-HSC_VER="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.4.3')"
+HSC_VER="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.5.0')"
 
-INSTRUCTIONS="HoneySpeakC v${HSC_VER} (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 13-layer (C1-C13) self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.). Use hsc_compile_witness (C13 v0.4.2 साक्ष्यसंकलकः/sākṣyasaṃkalakaḥ) to compile Natural-Language HoneySpeak Witness statements (Devanagari or IAST, bit-exact Deva==IAST across all 32 canonical families / 36 HoneySwarm kinds) directly into minimal standalone Law-L1 --orders 12 .hny witnesses, hsc_treeshake to eliminate multi-MiB source concatenation (>99% reduction, bit-exact), hsc_parse to parse raw HoneySpeak/Sanskrit directly into IR or classify slow stepping, hsc_audit_stepping for C7 stepping audits, hsc_jump to lower IR/CRT/Hex/Steel-Bar/Model v0.90 to standalone .hny, hsc_spirv for direct SPIR-V 1.3 GPU binaries (1D stencil/gate, 2-clock CRT, 2D hex, HE-CPE-01 period-13860, C12 batch scout & C12 v0.5 icosahedral cut shader ico), hsc_silicon for native Linux x86-64/AVX2/CRT/PCA31/M5-M7 wheel/6-standing Epistemic Judge/HE-CPE-01/Electroweak+Alpha/C12 Fermat batch, AVX2 wheel-sieve & C12 v0.5 topological holo-x86/snf-x86/ico-x86 & RISC-V RVV ELF-64 binaries, hsc_netlist for 1D/2D hex Verilog-2001 systolic RTL + cycle-accurate RTL equivalence proofs, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 15/15 Deva==IAST Sanskrit commands, hsc_self_host for Stage 1 == Stage 2 SHA-256 verification, and hsc_graphify to rebuild the zero-Python unified ecosystem Graphify graph."
+INSTRUCTIONS="HoneySpeakC v${HSC_VER} (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 15-layer (C1-C15) self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.). Use hsc_compile (C14 वाक्यविन्यासः + C15 यन्त्रसंकलकः) to compile general multi-function HoneySpeak programs (Devanagari/IAST/English, forward calls, recursion, signed 64-bit Euclidean div/mod, O(log e) ^, lazy [f,t] at [c], 128-bit pow_mod & O(log T) jump_affine, UTF-8 stdout strings, CLI arg(1..8)) directly into standalone executable Linux x86-64 ELF-64 binaries, hsc_compile_witness (C13 v0.4.2, 32 canonical families / 36 HoneySwarm kinds) for Law-L1 --orders 12 witnesses, hsc_treeshake to eliminate multi-MiB source concatenation (>99% reduction, bit-exact), hsc_parse for C7 IR parsing & linearity checks, hsc_audit_stepping for C7 stepping audits, hsc_jump/hsc_spirv/hsc_silicon/hsc_netlist for specialized GPU/SIMD/RTL kernels, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 17/17 Deva==IAST Sanskrit commands, hsc_self_host for Stage 1 == Stage 2 SHA-256 verification, and hsc_graphify to rebuild the zero-Python unified Graphify graph."
 
 TOOLS_JSON='[
   {
+    "name": "hsc_compile",
+    "description": "C14 (वाक्यविन्यासः) + C15 (यन्त्रसंकलकः) General-Purpose Native HoneySpeak-to-x86-64 ELF-64 Compiler (0 Rust/C/LLVM/Assembler/Python): compiles multi-function HoneySpeak source or .hny file directly into a standalone bare-metal Linux x86-64 executable with stdout signed-i64 & UTF-8 Sanskrit printing, CLI arg(1..8), recursion, Euclidean div/mod, O(log e) ^, 128-bit pow_mod, and O(log T) jump_affine.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "src":    { "type": "string", "description": "HoneySpeak source code string OR absolute path to a .hny file." },
+        "out":    { "type": "string", "description": "Output executable ELF-64 path." },
+        "verify": { "type": "boolean", "description": "Execute compiled binary and cross-check bit-exact stdout parity against ~/bin/hny --values." },
+        "run":    { "type": "boolean", "description": "Execute the compiled native binary and include its stdout." },
+        "args":   { "type": "array", "items": { "type": "string" }, "description": "Optional CLI arguments passed to the native executable when run=true or verify=true." }
+      },
+      "required": ["src", "out"]
+    }
+  },
+  {
     "name": "hsc_dispatch",
-    "description": "Bilingual Sanskrit compiler dispatch (15/15 Deva == IAST: मधुवाक्संकलकः..शिलावेगः + साक्ष्यसंकलकः/sākṣyasaṃkalakaḥ).",
+    "description": "Bilingual Sanskrit compiler dispatch (17/17 Deva == IAST: मधुवाक्संकलकः..साक्ष्यसंकलकः + वाक्यविन्यासः/vākyavinyāsaḥ + यन्त्रसंकलकः/yantrasaṃkalakaḥ).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -177,7 +192,7 @@ TOOLS_JSON='[
       "type": "object",
       "properties": {
         "file":        { "type": "string", "description": "Absolute path to .hny file." },
-        "libs":        { "type": "integer", "description": "Number of HoneySpeakC layers (0..13, default 13)." },
+        "libs":        { "type": "integer", "description": "Number of HoneySpeakC layers (0..15, default 15)." },
         "standalone":  { "type": "boolean" },
         "pure_lib":    { "type": "boolean" },
         "orders":      { "type": "integer", "description": "Shuffled order count (default 12)." },
@@ -188,7 +203,7 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_self_host",
-    "description": "Run Stage 0 -> Stage 1 == Stage 2 SHA-256 self-hosting fixed-point verification on all 13 layers of HoneySpeakC.",
+    "description": "Run Stage 0 -> Stage 1 == Stage 2 SHA-256 self-hosting fixed-point verification on all 15 layers of HoneySpeakC.",
     "inputSchema": {
       "type": "object",
       "properties": {}
@@ -250,6 +265,25 @@ run_tool() {
   local out="" rc=0
 
   case "$name" in
+    hsc_compile)
+      local src outp ver dorun
+      src="$(jq -r '.src // empty' <<< "$args_json")"
+      outp="$(jq -r '.out // empty' <<< "$args_json")"
+      ver="$(jq -r '.verify // false' <<< "$args_json")"
+      dorun="$(jq -r '.run // false' <<< "$args_json")"
+      [[ -n "$src" ]] || { reply_tool "$id_json" true "hsc_compile requires non-empty src"; return; }
+      is_safe_path "$outp" || { reply_tool "$id_json" true "hsc_compile requires valid out path"; return; }
+      local cmd=("$HSC_CLI" compile "$src" -o "$outp")
+      [[ "$ver" == "true" ]] && cmd+=(--verify)
+      [[ "$dorun" == "true" ]] && cmd+=(--run)
+      local -a extra_args=()
+      mapfile -t extra_args < <(jq -r '(.args // [])[]' <<< "$args_json")
+      if (( ${#extra_args[@]} > 0 )); then
+        cmd+=(-- "${extra_args[@]}")
+      fi
+      out="$("${cmd[@]}" 2>&1)" || rc=$?
+      reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
+      ;;
     hsc_dispatch)
       local term
       term="$(jq -r '.term // empty' <<< "$args_json")"

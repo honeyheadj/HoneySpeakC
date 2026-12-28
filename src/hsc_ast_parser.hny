@@ -1,0 +1,344 @@
+-- HONEYSPEAKC LAYER C14: GENERAL PURE-HONEYSPEAK TOKENIZER & AST PARSER (`वाक्यविन्यासः` / `vākyavinyāsaḥ`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_ast_parser.hny
+-- Version: v0.5.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO C++, ZERO Python, ZERO JavaScript!)
+-- Parses general multi-function HoneySpeak programs (Devanagari, IAST, and English surface syntax)
+-- into structured ASTs using O(1) cons-cell stacks and explicit-stack Shunting-Yard precedence parsing.
+-- Depends ONLY on Layer C1 (`src/hsc_ir.hny`).
+-- Every unavoidable variable-length scan/parse `until()` is explicitly annotated (`-- choice <sym>:`).
+-- Strict symbol prefix: ALL top-level identifiers use `hsa_` or `HSA_`.
+-- Pure library ONLY: zero top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+
+-- =============================================================================
+-- SECTION 1: VERSION, ERROR CODES, TOKEN & AST TAGS
+-- =============================================================================
+HSA_VERSION = "v0.5.0"
+hsa_version = HSA_VERSION
+
+HSA_ERR_OK       = 0
+HSA_ERR_SYNTAX   = 1
+HSA_ERR_STEPPING = 2
+HSA_ERR_DUP_FN   = 3
+HSA_ERR_NO_ASKS  = 4
+
+-- Token kinds
+HSA_TK_EOF    = 0
+HSA_TK_NL     = 1
+HSA_TK_INT    = 2
+HSA_TK_STR    = 3
+HSA_TK_ID     = 4
+HSA_TK_ASK    = 5
+HSA_TK_KW_FN  = 6
+HSA_TK_DIV    = 7
+HSA_TK_MOD    = 8
+HSA_TK_AT     = 9
+HSA_TK_UNTIL  = 10
+HSA_TK_ASSIGN = 11
+HSA_TK_EQEQ   = 12
+HSA_TK_NEQ    = 13
+HSA_TK_LT     = 14
+HSA_TK_LE     = 15
+HSA_TK_GT     = 16
+HSA_TK_GE     = 17
+HSA_TK_PLUS   = 18
+HSA_TK_MINUS  = 19
+HSA_TK_STAR   = 20
+HSA_TK_POW    = 21
+HSA_TK_LP     = 22
+HSA_TK_RP     = 23
+HSA_TK_LB     = 24
+HSA_TK_RB     = 25
+HSA_TK_COMMA  = 26
+HSA_TK_ERR    = 99
+
+-- AST node tags
+HSA_ND_INT  = 1
+HSA_ND_STR  = 2
+HSA_ND_VAR  = 3
+HSA_ND_NEG  = 4
+HSA_ND_BIN  = 5
+HSA_ND_SEL  = 6
+HSA_ND_CALL = 7
+HSA_ND_LIST = 8
+
+-- Operator codes (for HSA_ND_BIN & Shunting-Yard operator stack)
+HSA_OP_ADD     = 1
+HSA_OP_SUB     = 2
+HSA_OP_MUL     = 3
+HSA_OP_DIV     = 4
+HSA_OP_MOD     = 5
+HSA_OP_POW     = 6
+HSA_OP_EQ      = 7
+HSA_OP_NEQ     = 8
+HSA_OP_LT      = 9
+HSA_OP_LE      = 10
+HSA_OP_GT      = 11
+HSA_OP_GE      = 12
+HSA_OP_AT      = 13
+HSA_OP_UNEG    = 14
+HSA_OP_LP      = 20
+HSA_OP_CALL_LP = 21
+HSA_OP_LB      = 22
+
+-- =============================================================================
+-- SECTION 2: O(1) CONS-CELL STACKS & SAFE STRING ACCESSORS
+-- =============================================================================
+HSA_EMPTY = [0, 0]
+hsa_len(s)     = s at [0]
+hsa_push(s, x) = [(s at [0]) + 1, [x, s at [1]]]
+hsa_cell(s)    = [[[0, 0, "", 0], 0], s at [1]] at [(s at [0]) > 0]
+hsa_top(s)     = hsa_cell(s) at [0]
+hsa_pop(s)     = [HSA_EMPTY, [(s at [0]) - 1, hsa_cell(s) at [1]]] at [(s at [0]) > 0]
+
+-- choice hsa_rev: linear cons-cell list reversal
+hsa_rev_step(rem, acc) = [hsa_pop(rem), hsa_push(acc, hsa_top(rem))]
+hsa_rev_done(rem, acc) = hsa_len(rem) == 0
+-- choice hsa_rev: linear cons-cell list reversal
+hsa_rev(s) = until(hsa_rev_step(s, HSA_EMPTY), hsa_rev_done) at 1
+
+-- choice hsa_find_str: linear name lookup in cons-cell identifier list
+hsa_fs_step(rem, nm, idx, hit) = [hsa_pop(rem), nm, idx + 1, [hit, idx] at [(hit < 0) * (hsa_top(rem) == nm)]]
+hsa_fs_done(rem, nm, idx, hit) = ((hsa_len(rem) == 0) + (hit >= 0)) > 0
+-- choice hsa_find_str: linear name lookup in cons-cell identifier list
+hsa_find_str(s, nm) = until(hsa_fs_step(s, nm, 0, HSI_M1), hsa_fs_done) at 3
+
+-- choice hsa_has_fn: linear duplicate-function check in cons-cell function table
+hsa_hf_step(rem, nm, hit) = [hsa_pop(rem), nm, (hit + ((hsa_top(rem) at [0]) == nm)) > 0]
+hsa_hf_done(rem, nm, hit) = ((hsa_len(rem) == 0) + hit) > 0
+-- choice hsa_has_fn: linear duplicate-function check in cons-cell function table
+hsa_has_fn(fs, nm) = until(hsa_hf_step(fs, nm, 0), hsa_hf_done) at 2
+
+-- Wall-proof byte & slice accessors (safe even on empty string `""`)
+hsa_b(src, n, i)        = [0, (["_", src] at [(n > 0)]) at (i * (i >= 0) * (i < n))] at [(i >= 0) * (i < n)]
+hsa_sl(src, n, i, j)    = ["", (["_", src] at [(n > 0)]) at [hsi_cl(hsi_min2(i, j), n) * (n > 0), hsi_cl(hsi_max2(i, j), n) * (n > 0)]] at [(n > 0) * (j > i) * (i >= 0)]
+
+-- =============================================================================
+-- SECTION 3: LEXICAL TOKENIZER (`hsa_tokenize`) — UTF-8 DEVA + IAST + ASCII
+-- =============================================================================
+hsa_is_sp(b)  = ((b == 32) + (b == 9) + (b == 13)) > 0
+hsa_is_nl(b)  = ((b == 10) + (b == 59) + (b == 124)) > 0
+hsa_is_dig(b) = (b >= 48) * (b <= 57)
+hsa_is_id0(b) = (((b >= 65) * (b <= 90)) + ((b >= 97) * (b <= 122)) + (b == 95) + (b >= 128)) > 0
+hsa_is_id(b)  = (hsa_is_id0(b) + hsa_is_dig(b)) > 0
+
+-- choice hsa_skip_cmt: bounded comment scan to end-of-line
+hsa_cmt_step(src, n, j) = [src, n, j + 1]
+hsa_cmt_done(src, n, j) = ((j >= n) + (hsa_b(src, n, j) == 10)) > 0
+-- choice hsa_skip_cmt: bounded comment scan to end-of-line
+hsa_skip_cmt(src, n, j0) = until(hsa_cmt_step(src, n, j0), hsa_cmt_done) at 2
+
+-- choice hsa_scan_str: bounded UTF-8 string literal scan to closing quote
+hsa_str_step(src, n, j) = [src, n, j + 1]
+hsa_str_done(src, n, j) = ((j >= n) + (hsa_b(src, n, j) == 34)) > 0
+-- choice hsa_scan_str: bounded UTF-8 string literal scan to closing quote
+hsa_scan_str(src, n, j0) = until(hsa_str_step(src, n, j0), hsa_str_done) at 2
+
+-- choice hsa_scan_int: bounded decimal integer literal scan
+hsa_int_step(src, n, j, acc) = [src, n, j + 1, (acc * 10) + (hsa_b(src, n, j) - 48)]
+hsa_int_done(src, n, j, acc) = ((j >= n) + (1 - hsa_is_dig(hsa_b(src, n, j)))) > 0
+hsa_int_unpack(r) = [0, 0, r at 2, r at 3]
+-- choice hsa_scan_int: bounded decimal integer literal scan
+hsa_scan_int(src, n, j0) = hsa_int_unpack(until(hsa_int_step(src, n, j0, 0), hsa_int_done))
+
+-- choice hsa_scan_id: bounded identifier/keyword UTF-8 scan
+hsa_id_step(src, n, j) = [src, n, j + 1]
+hsa_id_done(src, n, j) = ((j >= n) + (1 - hsa_is_id(hsa_b(src, n, j)))) > 0
+-- choice hsa_scan_id: bounded identifier/keyword UTF-8 scan
+hsa_scan_id(src, n, j0) = until(hsa_id_step(src, n, j0), hsa_id_done) at 2
+
+-- Keyword classification on scanned identifier slice (Devanagari == IAST == English)
+hsa_is_ask_w(w)   = ((w == "ask") + (w == "पृच्छ") + (w == "pṛccha")) > 0
+hsa_is_fn_w(w)    = ((w == "कार्यम्") + (w == "kāryam")) > 0
+hsa_is_danda_w(w) = (w == "।")
+hsa_id_kind(w)    = [[[[[[[HSA_TK_ID, HSA_TK_UNTIL] at [(w == "until")], HSA_TK_AT] at [(w == "at")], HSA_TK_MOD] at [(w == "mod")], HSA_TK_DIV] at [(w == "div")], HSA_TK_KW_FN] at [hsa_is_fn_w(w)], HSA_TK_ASK] at [hsa_is_ask_w(w)], HSA_TK_NL] at [hsa_is_danda_w(w)]
+hsa_id_tok(w)     = [hsa_id_kind(w), 0, w]
+
+-- 2-char and 1-char operator lookup (zero `until`)
+hsa_op2_kind(b, b1) = [[[[0, HSA_TK_EQEQ] at [(b == 61) * (b1 == 61)], HSA_TK_NEQ] at [(b == 33) * (b1 == 61)], HSA_TK_LE] at [(b == 60) * (b1 == 61)], HSA_TK_GE] at [(b == 62) * (b1 == 61)]
+hsa_op1_kind(b)     = [[[[[[[[[[[[0, HSA_TK_ASSIGN] at [(b == 61)], HSA_TK_LT] at [(b == 60)], HSA_TK_GT] at [(b == 62)], HSA_TK_PLUS] at [(b == 43)], HSA_TK_MINUS] at [(b == 45)], HSA_TK_STAR] at [(b == 42)], HSA_TK_POW] at [(b == 94)], HSA_TK_LP] at [(b == 40)], HSA_TK_RP] at [(b == 41)], HSA_TK_LB] at [(b == 91)], HSA_TK_RB] at [(b == 93)], HSA_TK_COMMA] at [(b == 44)]
+
+-- Guarded per-character token emitter (only the active scanner executes; others start at `n` -> 0 ticks!)
+hsa_tok_str_res(src, n, i, jend, acc) = [[src, n, n, hsa_push(acc, [HSA_TK_ERR, 34, ""])], [src, n, jend + 1, hsa_push(acc, [HSA_TK_STR, 0, hsa_sl(src, n, i + 1, jend)])]] at [(jend < n)]
+hsa_tok_int_res(src, n, res, acc)     = [src, n, res at [2], hsa_push(acc, [HSA_TK_INT, res at [3], ""])]
+hsa_tok_id_res(src, n, i, jend, acc)  = [src, n, jend, hsa_push(acc, hsa_id_tok(hsa_sl(src, n, i, jend)))]
+
+-- Class IDs: 0=space, 1=nl, 2=cmt, 3=str, 4=int, 5=id, 6=op2, 7=op1, 8=err
+hsa_tok_cls(b, b1) = [[[[[[[[8, 7] at [(hsa_op1_kind(b) > 0)], 6] at [(hsa_op2_kind(b, b1) > 0)], 5] at [hsa_is_id0(b)], 4] at [hsa_is_dig(b)], 3] at [(b == 34)], 2] at [(b == 45) * (b1 == 45)], 1] at [hsa_is_nl(b)], 0] at [hsa_is_sp(b)]
+
+hsa_tok_dispatch(src, n, i, acc, b, b1, cls) = [[src, n, i + 1, acc], [src, n, i + 1, hsa_push(acc, [HSA_TK_NL, 0, ""])], [src, n, hsa_skip_cmt(src, n, [n, i + 2] at [(cls == 2)]), acc], hsa_tok_str_res(src, n, i, hsa_scan_str(src, n, [n, i + 1] at [(cls == 3)]), acc), hsa_tok_int_res(src, n, hsa_scan_int(src, n, [n, i] at [(cls == 4)]), acc), hsa_tok_id_res(src, n, i, hsa_scan_id(src, n, [n, i] at [(cls == 5)]), acc), [src, n, i + 2, hsa_push(acc, [hsa_op2_kind(b, b1), 0, ""])], [src, n, i + 1, hsa_push(acc, [hsa_op1_kind(b), 0, ""])], [src, n, i + 1, hsa_push(acc, [HSA_TK_ERR, b, ""])]] at [cls]
+
+-- choice hsa_tokenize: linear source-to-token scanner
+hsa_tok_step(src, n, i, acc) = hsa_tok_dispatch(src, n, i, acc, hsa_b(src, n, i), hsa_b(src, n, i + 1), hsa_tok_cls(hsa_b(src, n, i), hsa_b(src, n, i + 1)))
+hsa_tok_done(src, n, i, acc) = i >= n
+-- choice hsa_tokenize: linear source-to-token scanner
+hsa_tokenize(src) = hsa_rev(until(hsa_tok_step(src, length(src), 0, HSA_EMPTY), hsa_tok_done) at 3)
+
+-- =============================================================================
+-- SECTION 4: OPERATOR PRECEDENCE & SHUNTING-YARD EXPRESSION PARSER (`hsa_parse_expr`)
+-- =============================================================================
+hsa_tk_kind(tk) = tk at [0]
+hsa_tk_int(tk)  = tk at [1]
+hsa_tk_txt(tk)  = tk at [2]
+
+-- Map binary token kind -> operator code (0 if not binary operator)
+hsa_tk_binop(k) = [[[[[[[[[[[[[0, HSA_OP_ADD] at [(k == HSA_TK_PLUS)], HSA_OP_SUB] at [(k == HSA_TK_MINUS)], HSA_OP_MUL] at [(k == HSA_TK_STAR)], HSA_OP_DIV] at [(k == HSA_TK_DIV)], HSA_OP_MOD] at [(k == HSA_TK_MOD)], HSA_OP_POW] at [(k == HSA_TK_POW)], HSA_OP_EQ] at [(k == HSA_TK_EQEQ)], HSA_OP_NEQ] at [(k == HSA_TK_NEQ)], HSA_OP_LT] at [(k == HSA_TK_LT)], HSA_OP_LE] at [(k == HSA_TK_LE)], HSA_OP_GT] at [(k == HSA_TK_GT)], HSA_OP_GE] at [(k == HSA_TK_GE)], HSA_OP_AT] at [(k == HSA_TK_AT)]
+
+hsa_op_prec(op)   = (20 * (op >= 7) * (op <= 12)) + (30 * (op >= 1) * (op <= 2)) + (40 * (op >= 3) * (op <= 5)) + (45 * (op == HSA_OP_UNEG)) + (50 * (op == HSA_OP_POW)) + (60 * (op == HSA_OP_AT))
+hsa_op_rassoc(op) = ((op == HSA_OP_POW) + (op == HSA_OP_UNEG)) > 0
+hsa_is_sent(op)   = (op >= 20)
+
+-- Unwrap single-element `[cond]` index box for `at` (eager-eval safe: never indexes scalar `nd at [1]`)
+hsa_nd_items(nd)   = [HSA_EMPTY, nd at [1]] at [((nd at [0]) == HSA_ND_LIST)]
+hsa_unwrap_idx(nd) = [nd, hsa_top(hsa_nd_items(nd))] at [((nd at [0]) == HSA_ND_LIST) * (hsa_len(hsa_nd_items(nd)) == 1)]
+
+-- Fold K-way switch `[e0, e1, ..., e_{K-1}] at [idx]` for K >= 3 into nested HSA_ND_SEL
+-- choice hsa_fold_sw: fold multi-way list select into nested conditionals
+hsa_sw_step(c, rev_it, idx, acc) = [c, hsa_pop(rev_it), idx - 1, [HSA_ND_SEL, [HSA_ND_BIN, HSA_OP_EQ, c, [HSA_ND_INT, idx]], hsa_top(rev_it), acc]]
+hsa_sw_done(c, rev_it, idx, acc) = hsa_len(rev_it) == 0
+-- choice hsa_fold_sw: fold multi-way list select into nested conditionals
+hsa_fold_sw_r(c, ritems) = until(hsa_sw_step(c, hsa_pop(ritems), hsa_len(ritems) - 2, hsa_top(ritems)), hsa_sw_done) at 3
+
+-- Fold `[false_e, true_e] at [cond]` (K==2 -> direct boolean select; K>=3 -> index ladder)
+hsa_fold_at_list(c, items) = [hsa_fold_sw_r(c, hsa_rev([HSA_EMPTY, items] at [(hsa_len(items) >= 3)])), [HSA_ND_SEL, c, hsa_top(hsa_pop(items)), hsa_top(items)]] at [(hsa_len(items) <= 2)]
+hsa_apply_at(vs, lhs, rhs) = [[vs, HSA_ERR_SYNTAX], [hsa_push(vs, hsa_fold_at_list(hsa_unwrap_idx(rhs), hsa_nd_items(lhs))), HSA_ERR_OK]] at [((lhs at [0]) == HSA_ND_LIST) * (hsa_len(hsa_nd_items(lhs)) >= 2)]
+
+-- Apply one operator entry `[op, nm, ac]` to `vs` -> `[new_vs, err]`
+hsa_apply_uneg(vs) = [[vs, HSA_ERR_SYNTAX], [hsa_push(hsa_pop(vs), [HSA_ND_NEG, hsa_top(vs)]), HSA_ERR_OK]] at [(hsa_len(vs) >= 1)]
+hsa_apply_bin2(vs2, op, lhs, rhs) = [[hsa_push(vs2, [HSA_ND_BIN, op, lhs, rhs]), HSA_ERR_OK], hsa_apply_at(vs2, lhs, rhs)] at [(op == HSA_OP_AT)]
+hsa_apply_bin(vs, op) = [[vs, HSA_ERR_SYNTAX], hsa_apply_bin2(hsa_pop(hsa_pop(vs)), op, hsa_top(hsa_pop(vs)), hsa_top(vs))] at [(hsa_len(vs) >= 2)]
+hsa_apply_op(vs, ope) = [hsa_apply_bin(vs, ope at [0]), hsa_apply_uneg(vs)] at [((ope at [0]) == HSA_OP_UNEG)]
+
+-- Pop N AST nodes from `vs` into forward-ordered cons-list -> `[new_vs, args_cons, err]`
+-- choice hsa_pop_n: collect fixed argument/element count into cons-list
+hsa_pn_step(vs, k, acc, er) = [[vs, 0, acc, HSA_ERR_SYNTAX], [hsa_pop(vs), k - 1, hsa_push(acc, hsa_top(vs)), er]] at [(hsa_len(vs) >= 1)]
+hsa_pn_done(vs, k, acc, er) = ((k <= 0) + (er > 0)) > 0
+hsa_unp3(r) = [r at 0, r at 1, r at 2]
+hsa_unp4(r) = [r at 0, r at 1, r at 2, r at 3]
+hsa_unp5(r) = [r at 0, r at 1, r at 2, r at 3, r at 4]
+
+-- choice hsa_pop_n: collect fixed argument/element count into cons-list
+hsa_pop_n(vs, k) = hsa_unp4(until(hsa_pn_step(vs, k, HSA_EMPTY, HSA_ERR_OK), hsa_pn_done))
+
+-- Special-form folding: `if(c, t, f)` -> `[HSA_ND_SEL, c, t, f]`; otherwise `[HSA_ND_CALL, nm, args]`
+hsa_mk_call_node(nm, args) = [[HSA_ND_CALL, nm, args], [HSA_ND_SEL, hsa_top(args), hsa_top(hsa_pop(args)), hsa_top(hsa_pop(hsa_pop(args)))]] at [(nm == "if") * (hsa_len(args) == 3)]
+
+-- Pop higher-precedence operators before pushing incoming binary op `in_op`
+hsa_should_pop(os, in_op) = (hsa_len(os) > 0) * (1 - hsa_is_sent(hsa_top(os) at [0])) * (((1 - hsa_op_rassoc(in_op)) * (hsa_op_prec(hsa_top(os) at [0]) >= hsa_op_prec(in_op))) + (hsa_op_rassoc(in_op) * (hsa_op_prec(hsa_top(os) at [0]) > hsa_op_prec(in_op))) > 0)
+-- choice hsa_pop_ops: Shunting-Yard precedence reduction loop
+hsa_po_apply(vs, os, in_op, res) = [res at [0], hsa_pop(os), in_op, res at [1]]
+hsa_po_step(vs, os, in_op, er) = hsa_po_apply(vs, os, in_op, hsa_apply_op(vs, hsa_top(os)))
+hsa_po_done(vs, os, in_op, er) = ((er > 0) + (1 - hsa_should_pop(os, in_op))) > 0
+-- choice hsa_pop_ops: Shunting-Yard precedence reduction loop
+hsa_pop_ops(vs, os, in_op) = hsa_unp4(until(hsa_po_step(vs, os, in_op, HSA_ERR_OK), hsa_po_done))
+
+-- Pop all non-sentinel operators down to a matching delimiter sentinel (or empty stack at end)
+hsa_top_nonsent(os) = (hsa_len(os) > 0) * (1 - hsa_is_sent(hsa_top(os) at [0]))
+-- choice hsa_pop_to_sent: Shunting-Yard delimiter reduction loop
+hsa_ps_apply(vs, os, res) = [res at [0], hsa_pop(os), res at [1]]
+hsa_ps_step(vs, os, er) = hsa_ps_apply(vs, os, hsa_apply_op(vs, hsa_top(os)))
+hsa_ps_done(vs, os, er) = ((er > 0) + (1 - hsa_top_nonsent(os))) > 0
+-- choice hsa_pop_to_sent: Shunting-Yard delimiter reduction loop
+hsa_pop_to_sent(vs, os) = hsa_unp3(until(hsa_ps_step(vs, os, HSA_ERR_OK), hsa_ps_done))
+
+-- Shunting-Yard per-token handlers (state = `[rem_toks, vs, os, ev, er]`)
+hsa_ev_int(rm, vs, os, tk) = [hsa_pop(rm), hsa_push(vs, [HSA_ND_INT, hsa_tk_int(tk)]), os, 0, HSA_ERR_OK]
+hsa_ev_str(rm, vs, os, tk) = [hsa_pop(rm), hsa_push(vs, [HSA_ND_STR, hsa_tk_txt(tk)]), os, 0, HSA_ERR_OK]
+
+-- ID when `ev == 1`: check 1-token lookahead for `(` (call) vs plain variable/constant
+hsa_ev_id_call(rm2, vs, os, nm) = [rm2, vs, hsa_push(os, [HSA_OP_CALL_LP, nm, [1, 0] at [(hsa_len(rm2) > 0) * (hsa_tk_kind(hsa_top(rm2)) == HSA_TK_RP)]]), 1, HSA_ERR_OK]
+hsa_ev_id(rm, vs, os, tk) = [[hsa_pop(rm), hsa_push(vs, [HSA_ND_VAR, hsa_tk_txt(tk)]), os, 0, HSA_ERR_OK], hsa_ev_id_call(hsa_pop(hsa_pop(rm)), vs, os, hsa_tk_txt(tk))] at [(hsa_len(hsa_pop(rm)) > 0) * (hsa_tk_kind(hsa_top(hsa_pop(rm))) == HSA_TK_LP)]
+
+-- Open paren `(` or open bracket `[` when `ev == 1`
+hsa_ev_lp(rm, vs, os) = [hsa_pop(rm), vs, hsa_push(os, [HSA_OP_LP, "", 0]), 1, HSA_ERR_OK]
+hsa_ev_lb(rm, vs, os) = [hsa_pop(rm), vs, hsa_push(os, [HSA_OP_LB, "", [1, 0] at [(hsa_len(hsa_pop(rm)) > 0) * (hsa_tk_kind(hsa_top(hsa_pop(rm))) == HSA_TK_RB)]]), 1, HSA_ERR_OK]
+hsa_ev_uneg(rm, vs, os) = [hsa_pop(rm), vs, hsa_push(os, [HSA_OP_UNEG, "", 0]), 1, HSA_ERR_OK]
+
+-- Binary operator when `ev == 0`
+hsa_ev_bin_res(rm, r, op) = [hsa_pop(rm), r at [0], hsa_push(r at [1], [op, "", 0]), 1, r at [3]]
+hsa_ev_bin(rm, vs, os, op) = hsa_ev_bin_res(rm, hsa_pop_ops(vs, os, op), op)
+
+-- Comma `,`: pop down to CALL_LP or LB and increment its count
+hsa_ev_comma_ok(rm, vs, os, top) = [hsa_pop(rm), vs, hsa_push(hsa_pop(os), [top at [0], top at [1], (top at [2]) + 1]), 1, HSA_ERR_OK]
+hsa_ev_comma_r(rm, r) = [[rm, r at [0], r at [1], 1, HSA_ERR_SYNTAX], hsa_ev_comma_ok(rm, r at [0], r at [1], hsa_top(r at [1]))] at [(r at [2] == HSA_ERR_OK) * (hsa_len(r at [1]) > 0) * (((hsa_top(r at [1]) at [0]) == HSA_OP_CALL_LP) + ((hsa_top(r at [1]) at [0]) == HSA_OP_LB) > 0)]
+hsa_ev_comma(rm, vs, os) = hsa_ev_comma_r(rm, hsa_pop_to_sent(vs, os))
+
+-- Close paren `)`: handles both `(...)` and `fn(...)` (including 0-arg `fn()` when `ev == 1`)
+hsa_ev_rp_call_fin(rm, os2, nm, pn) = [hsa_pop(rm), hsa_push(pn at [0], hsa_mk_call_node(nm, pn at [2])), os2, 0, pn at [3]]
+hsa_ev_rp_call(rm, vs, os2, nm, ac, ev) = [[rm, vs, os2, 0, HSA_ERR_SYNTAX], hsa_ev_rp_call_fin(rm, os2, nm, hsa_pop_n(vs, ac))] at [((ac == 0) * (ev == 1)) + ((ac > 0) * (ev == 0)) > 0]
+hsa_ev_rp_lp(rm, vs, os2, ev) = [[rm, vs, os2, 0, HSA_ERR_SYNTAX], [hsa_pop(rm), vs, os2, 0, HSA_ERR_OK]] at [(ev == 0)]
+hsa_ev_rp_match(rm, vs, os, ev, top) = [[[rm, vs, os, 0, HSA_ERR_SYNTAX], hsa_ev_rp_lp(rm, vs, hsa_pop(os), ev)] at [((top at [0]) == HSA_OP_LP)], hsa_ev_rp_call(rm, vs, hsa_pop(os), top at [1], top at [2], ev)] at [((top at [0]) == HSA_OP_CALL_LP)]
+hsa_ev_rp_r(rm, ev, r) = [[rm, r at [0], r at [1], 0, HSA_ERR_SYNTAX], hsa_ev_rp_match(rm, r at [0], r at [1], ev, hsa_top(r at [1]))] at [(r at [2] == HSA_ERR_OK) * (hsa_len(r at [1]) > 0)]
+hsa_ev_rp(rm, vs, os, ev) = hsa_ev_rp_r(rm, ev, hsa_pop_to_sent(vs, os))
+
+-- Close bracket `]`: pops `cnt` items -> `[HSA_ND_LIST, items]`
+hsa_ev_rb_fin(rm, os2, pn) = [hsa_pop(rm), hsa_push(pn at [0], [HSA_ND_LIST, pn at [2]]), os2, 0, pn at [3]]
+hsa_ev_rb_match(rm, vs, os2, ac, ev) = [[rm, vs, os2, 0, HSA_ERR_SYNTAX], hsa_ev_rb_fin(rm, os2, hsa_pop_n(vs, ac))] at [((ac == 0) * (ev == 1)) + ((ac > 0) * (ev == 0)) > 0]
+hsa_ev_rb_r(rm, ev, r) = [[rm, r at [0], r at [1], 0, HSA_ERR_SYNTAX], hsa_ev_rb_match(rm, r at [0], hsa_pop(r at [1]), hsa_top(r at [1]) at [2], ev)] at [(r at [2] == HSA_ERR_OK) * (hsa_len(r at [1]) > 0) * ((hsa_top(r at [1]) at [0]) == HSA_OP_LB)]
+hsa_ev_rb(rm, vs, os, ev) = hsa_ev_rb_r(rm, ev, hsa_pop_to_sent(vs, os))
+
+-- Master Shunting-Yard step (only executes matching branch; avoids wasted inner loops)
+hsa_ex_act(k, ev) = [[[[[[[[[[[0, 1] at [(ev == 1) * (k == HSA_TK_INT)], 2] at [(ev == 1) * (k == HSA_TK_STR)], 3] at [(ev == 1) * (k == HSA_TK_ID)], 4] at [(ev == 1) * (k == HSA_TK_LP)], 5] at [(ev == 1) * (k == HSA_TK_LB)], 6] at [(ev == 1) * (k == HSA_TK_MINUS)], 7] at [(ev == 0) * (hsa_tk_binop(k) > 0)], 8] at [(ev == 0) * (k == HSA_TK_COMMA)], 9] at [(k == HSA_TK_RP)], 10] at [(k == HSA_TK_RB)], 11] at [(k == HSA_TK_UNTIL)]
+
+hsa_ex_step_k(rm, vs, os, ev, tk, act) = [[rm, vs, os, ev, HSA_ERR_SYNTAX], hsa_ev_int(rm, vs, os, tk), hsa_ev_str(rm, vs, os, tk), hsa_ev_id(rm, vs, os, tk), hsa_ev_lp(rm, vs, os), hsa_ev_lb(rm, vs, os), hsa_ev_uneg(rm, vs, os), hsa_ev_bin(rm, [HSA_EMPTY, vs] at [(act == 7)], [HSA_EMPTY, os] at [(act == 7)], hsa_tk_binop(hsa_tk_kind(tk))), hsa_ev_comma(rm, [HSA_EMPTY, vs] at [(act == 8)], [HSA_EMPTY, os] at [(act == 8)]), hsa_ev_rp(rm, [HSA_EMPTY, vs] at [(act == 9)], [HSA_EMPTY, os] at [(act == 9)], ev), hsa_ev_rb(rm, [HSA_EMPTY, vs] at [(act == 10)], [HSA_EMPTY, os] at [(act == 10)], ev), [rm, vs, os, ev, HSA_ERR_STEPPING]] at [act]
+
+-- choice hsa_parse_expr: Shunting-Yard expression parser over token cons-list
+hsa_ex_step(rm, vs, os, ev, er) = hsa_ex_step_k(rm, vs, os, ev, hsa_top(rm), hsa_ex_act(hsa_tk_kind(hsa_top(rm)), ev))
+hsa_ex_done(rm, vs, os, ev, er) = ((er > 0) + (hsa_len(rm) == 0) + ((hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_NL))) > 0
+-- choice hsa_parse_expr: Shunting-Yard expression parser over token cons-list
+hsa_ex_run(toks) = hsa_unp5(until(hsa_ex_step(toks, HSA_EMPTY, HSA_EMPTY, 1, HSA_ERR_OK), hsa_ex_done))
+
+-- Finalize expression: flush remaining ops, verify 0 sentinels left & exactly 1 AST node on `vs`
+hsa_ex_fin_ok(rm, vs, os, er) = (er == HSA_ERR_OK) * (hsa_len(os) == 0) * (hsa_len(vs) == 1) * (((hsa_top(vs) at [0]) != HSA_ND_LIST))
+hsa_ex_fin_r(rm, fl) = [[0, [0, 0], rm, [HSA_ERR_SYNTAX, fl at [2]] at [(fl at [2] > 0)]], [1, hsa_top(fl at [0]), rm, HSA_ERR_OK]] at [hsa_ex_fin_ok(rm, fl at [0], fl at [1], fl at [2])]
+hsa_ex_fin(st) = [[0, [0, 0], st at [0], st at [4]], [[0, [0, 0], st at [0], HSA_ERR_SYNTAX], hsa_ex_fin_r(st at [0], hsa_pop_to_sent(st at [1], st at [2]))] at [((st at [3]) == 0)]] at [((st at [4]) == HSA_ERR_OK)]
+
+-- Public expression parser: returns `[ok, ast, remaining_toks, err_code]`
+hsa_parse_expr_toks(toks) = hsa_ex_fin(hsa_ex_run(toks))
+hsa_parse_expr(src)       = hsa_parse_expr_toks(hsa_tokenize(src))
+
+-- =============================================================================
+-- SECTION 5: MULTI-FUNCTION PROGRAM PARSER (`hsa_parse_program`)
+-- =============================================================================
+-- Parse `(p0, p1, ...)` parameter list starting right after `(` -> `[ok, params_cons, rem_after_rp]`
+-- choice hsa_parse_params: bounded parameter-list parser
+hsa_pm_id(rm, ps) = [hsa_pop(rm), hsa_push(ps, hsa_tk_txt(hsa_top(rm))), 1, 0, 0]
+hsa_pm_step_k(rm, ps, sep, dn, er, k) = [[rm, ps, sep, 1, 1], [hsa_pop(rm), ps, 0, 1, 0], hsa_pm_id(rm, ps), [hsa_pop(rm), ps, 0, 0, 0]] at [(1 * (k == HSA_TK_RP) * ((sep == 1) + (hsa_len(ps) == 0) > 0)) + (2 * (sep == 0) * (k == HSA_TK_ID)) + (3 * (sep == 1) * (k == HSA_TK_COMMA))]
+hsa_pm_step(rm, ps, sep, dn, er) = hsa_pm_step_k(rm, ps, sep, dn, er, hsa_tk_kind(hsa_top(rm)))
+hsa_pm_done(rm, ps, sep, dn, er) = (dn + er + (hsa_len(rm) == 0)) > 0
+-- choice hsa_parse_params: bounded parameter-list parser
+hsa_pm_run(toks) = hsa_unp5(until(hsa_pm_step(toks, HSA_EMPTY, 0, 0, 0), hsa_pm_done))
+hsa_parse_params(toks) = [[0, HSA_EMPTY, toks], [1, hsa_rev(hsa_pm_run(toks) at [1]), hsa_pm_run(toks) at [0]]] at [(hsa_pm_run(toks) at [3]) * (1 - (hsa_pm_run(toks) at [4]))]
+
+-- Parse one `ask <expr>` statement -> `[rem, fs, as, er]`
+hsa_pg_ask_r(fs, as, er_ex) = [[er_ex at [2], fs, as, er_ex at [3]], [er_ex at [2], fs, hsa_push(as, er_ex at [1]), HSA_ERR_OK]] at [(er_ex at [0])]
+hsa_pg_ask(rm, fs, as)      = hsa_pg_ask_r(fs, as, hsa_parse_expr_toks(hsa_pop(rm)))
+
+-- Parse one definition `[कार्यम्|kāryam] name[(params)] = expr` -> `[rem, fs, as, er]`
+hsa_pg_def_body(nm, ps, fs, as, er_ex) = [[er_ex at [2], fs, as, er_ex at [3]], [er_ex at [2], hsa_push(fs, [nm, ps, er_ex at [1]]), as, HSA_ERR_OK]] at [(er_ex at [0])]
+hsa_pg_def_eq(rm, nm, ps, fs, as) = [[rm, fs, as, HSA_ERR_SYNTAX], hsa_pg_def_body(nm, ps, fs, as, hsa_parse_expr_toks(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ASSIGN)]
+hsa_pg_def_pr(nm, fs, as, pr) = [[pr at [2], fs, as, HSA_ERR_SYNTAX], hsa_pg_def_eq(pr at [2], nm, pr at [1], fs, as)] at [(pr at [0])]
+hsa_pg_def_after_id(rm1, nm, fs, as) = [hsa_pg_def_eq(rm1, nm, HSA_EMPTY, fs, as), hsa_pg_def_pr(nm, fs, as, hsa_parse_params(hsa_pop(rm1)))] at [(hsa_len(rm1) > 0) * (hsa_tk_kind(hsa_top(rm1)) == HSA_TK_LP)]
+hsa_pg_def_id(rm, fs, as) = [[rm, fs, as, HSA_ERR_SYNTAX], [[rm, fs, as, HSA_ERR_DUP_FN], hsa_pg_def_after_id(hsa_pop(rm), hsa_tk_txt(hsa_top(rm)), fs, as)] at [(1 - hsa_has_fn(fs, hsa_tk_txt(hsa_top(rm))))]] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID)]
+
+-- Dispatch top-level statement kind: 0=err, 1=nl, 2=ask, 3=kw_fn+def, 4=def, 5=until
+hsa_pg_act(k) = [[[[[0, 1] at [(k == HSA_TK_NL)], 2] at [(k == HSA_TK_ASK)], 3] at [(k == HSA_TK_KW_FN)], 4] at [(k == HSA_TK_ID)], 5] at [(k == HSA_TK_UNTIL)]
+hsa_pg_step_k(rm, fs, as, act) = [[rm, fs, as, HSA_ERR_SYNTAX], [hsa_pop(rm), fs, as, HSA_ERR_OK], hsa_pg_ask([HSA_EMPTY, rm] at [(act == 2)], fs, as), hsa_pg_def_id([HSA_EMPTY, hsa_pop(rm)] at [(act == 3)], fs, as), hsa_pg_def_id([HSA_EMPTY, rm] at [(act == 4)], fs, as), [rm, fs, as, HSA_ERR_STEPPING]] at [act]
+
+-- choice hsa_parse_program: top-level multi-statement program parser
+hsa_pg_step(rm, fs, as, er) = hsa_pg_step_k(rm, fs, as, hsa_pg_act(hsa_tk_kind(hsa_top(rm))))
+hsa_pg_done(rm, fs, as, er) = ((er > 0) + (hsa_len(rm) == 0)) > 0
+-- choice hsa_parse_program: top-level multi-statement program parser
+hsa_pg_run(toks) = hsa_unp4(until(hsa_pg_step(toks, HSA_EMPTY, HSA_EMPTY, HSA_ERR_OK), hsa_pg_done))
+
+-- Finalize program AST: `[ok, funcs_cons, asks_cons, err_code]`
+hsa_pg_fin(r) = [[0, HSA_EMPTY, HSA_EMPTY, r at [3]], [[0, HSA_EMPTY, HSA_EMPTY, HSA_ERR_NO_ASKS], [1, hsa_rev(r at [1]), hsa_rev(r at [2]), HSA_ERR_OK]] at [(hsa_len(r at [2]) > 0)]] at [((r at [3]) == HSA_ERR_OK)]
+
+-- Public entrypoints
+hsa_parse_program(src) = hsa_pg_fin(hsa_pg_run(hsa_tokenize(src)))
+hsa_prog_ok(pg)        = pg at [0]
+hsa_prog_funcs(pg)     = pg at [1]
+hsa_prog_asks(pg)      = pg at [2]
+hsa_prog_err(pg)       = pg at [3]
+hsa_prog_nfuncs(pg)    = hsa_len(pg at [1])
+hsa_prog_nasks(pg)     = hsa_len(pg at [2])

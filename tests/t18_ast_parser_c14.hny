@@ -1,0 +1,106 @@
+-- TEST 18: HONEYSPEAKC LAYER C14 GENERAL PURE-HONEYSPEAK AST PARSER (`वाक्यविन्यासः`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t18_ast_parser_c14.hny
+-- Prediction Sheet: tests/18_ast_parser_c14.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t18_ast_parser_c14.hny --standalone --extra src/hsc_ir.hny --extra src/hsc_ast_parser.hny --orders 12 --assert-pass
+-- Strict t18_ prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+-- =============================================================================
+-- 1. O(1) CONS-CELL STACKS & UTF-8 TOKENIZER (`Deva + IAST + ASCII`)
+-- =============================================================================
+t18_s1 = hsa_push(hsa_push(HSA_EMPTY, "a"), "b")
+t18_sr = hsa_rev(t18_s1)
+t18_stk_ok = (HSA_VERSION == "v0.5.0") * (hsa_len(t18_s1) == 2) * (hsa_top(t18_s1) == "b") * (hsa_top(t18_sr) == "a") * (hsa_find_str(t18_sr, "b") == 1) * (hsa_find_str(t18_sr, "z") == HSI_M1)
+
+t18_toks = hsa_tokenize(text(["-- comment", HSI_NL, "कार्यम् sq(x) = x * x", HSI_NL, "पृच्छ ", HSI_DQ, "इत्यपि", HSI_DQ]))
+t18_t0 = hsa_top(t18_toks)
+t18_t1 = hsa_top(hsa_pop(t18_toks))
+t18_t2 = hsa_top(hsa_pop(hsa_pop(t18_toks)))
+t18_tok_bad = hsa_tokenize("1 @ 2")
+t18_tok_ok = (hsa_tk_kind(t18_t0) == HSA_TK_NL) * (hsa_tk_kind(t18_t1) == HSA_TK_KW_FN) * (hsa_tk_kind(t18_t2) == HSA_TK_ID) * (hsa_tk_txt(t18_t2) == "sq") * (hsa_tk_kind(hsa_top(hsa_pop(t18_tok_bad))) == HSA_TK_ERR)
+
+ask ["T18_STACK_TOK_PASS", t18_stk_ok * t18_tok_ok]
+
+-- =============================================================================
+-- 2. OPERATOR PRECEDENCE & ASSOCIATIVITY (`+ - * div mod ^ == != < <= > >=` & UNARY `-`)
+-- =============================================================================
+-- 2 + 3 * 4 -> +(2, *(3, 4))
+t18_e1 = hsa_parse_expr("2 + 3 * 4")
+t18_a1 = t18_e1 at [1]
+t18_p1_ok = (t18_e1 at [0]) * ((t18_a1 at [0]) == HSA_ND_BIN) * ((t18_a1 at [1]) == HSA_OP_ADD) * (((t18_a1 at [2]) at [1]) == 2) * (((t18_a1 at [3]) at [0]) == HSA_ND_BIN) * (((t18_a1 at [3]) at [1]) == HSA_OP_MUL)
+
+-- (2 + 3) * 4 -> *(+(2, 3), 4)
+t18_e2 = hsa_parse_expr("(2 + 3) * 4")
+t18_a2 = t18_e2 at [1]
+t18_p2_ok = (t18_e2 at [0]) * ((t18_a2 at [1]) == HSA_OP_MUL) * (((t18_a2 at [2]) at [1]) == HSA_OP_ADD) * (((t18_a2 at [3]) at [1]) == 4)
+
+-- 2 ^ 3 ^ 2 -> ^(2, ^(3, 2)) right-associative
+t18_e3 = hsa_parse_expr("2 ^ 3 ^ 2")
+t18_a3 = t18_e3 at [1]
+t18_p3_ok = (t18_e3 at [0]) * ((t18_a3 at [1]) == HSA_OP_POW) * (((t18_a3 at [2]) at [1]) == 2) * (((t18_a3 at [3]) at [1]) == HSA_OP_POW)
+
+-- -3 + 5 -> +(NEG(3), 5) and 10 - 3 - 2 -> -(-(10, 3), 2)
+t18_e4 = hsa_parse_expr("-3 + 5")
+t18_a4 = t18_e4 at [1]
+t18_p4_ok = (t18_e4 at [0]) * ((t18_a4 at [1]) == HSA_OP_ADD) * (((t18_a4 at [2]) at [0]) == HSA_ND_NEG) * (((t18_a4 at [3]) at [1]) == 5)
+
+t18_e5 = hsa_parse_expr("10 - 3 - 2")
+t18_a5 = t18_e5 at [1]
+t18_p5_ok = (t18_e5 at [0]) * ((t18_a5 at [1]) == HSA_OP_SUB) * (((t18_a5 at [2]) at [1]) == HSA_OP_SUB) * (((t18_a5 at [3]) at [1]) == 2)
+
+-- a + b == c * d -> ==(+(a, b), *(c, d))
+t18_e6 = hsa_parse_expr("a + b == c * d")
+t18_a6 = t18_e6 at [1]
+t18_p6_ok = (t18_e6 at [0]) * ((t18_a6 at [1]) == HSA_OP_EQ) * (((t18_a6 at [2]) at [1]) == HSA_OP_ADD) * (((t18_a6 at [3]) at [1]) == HSA_OP_MUL)
+
+ask ["T18_PREC_EXPR_PASS", t18_p1_ok * t18_p2_ok * t18_p3_ok * t18_p4_ok * t18_p5_ok * t18_p6_ok]
+
+-- =============================================================================
+-- 3. FUNCTION CALLS & CONDITIONAL SELECTION (`[f, t] at [c]` == `[f, t] at (c)` == `if(c, t, f)`)
+-- =============================================================================
+t18_ec = hsa_parse_expr("f(1, g(2, 3))")
+t18_ac = t18_ec at [1]
+t18_c_args = t18_ac at [2]
+t18_c_a0   = hsa_top(t18_c_args)
+t18_c_a1   = hsa_top(hsa_pop(t18_c_args))
+t18_call_ok = (t18_ec at [0]) * ((t18_ac at [0]) == HSA_ND_CALL) * ((t18_ac at [1]) == "f") * (hsa_len(t18_c_args) == 2) * ((t18_c_a0 at [1]) == 1) * ((t18_c_a1 at [0]) == HSA_ND_CALL) * ((t18_c_a1 at [1]) == "g") * (hsa_len(t18_c_a1 at [2]) == 2)
+
+t18_es1 = hsa_parse_expr("[10, 20] at [x > 0]")
+t18_es2 = hsa_parse_expr("[10, 20] at (x > 0)")
+t18_es3 = hsa_parse_expr("if(x > 0, 20, 10)")
+t18_s_a1 = t18_es1 at [1]
+t18_s_a2 = t18_es2 at [1]
+t18_s_a3 = t18_es3 at [1]
+t18_sel_ok = (t18_es1 at [0]) * (t18_es2 at [0]) * (t18_es3 at [0]) * ((t18_s_a1 at [0]) == HSA_ND_SEL) * ((t18_s_a2 at [0]) == HSA_ND_SEL) * ((t18_s_a3 at [0]) == HSA_ND_SEL) * (((t18_s_a1 at [2]) at [1]) == 20) * (((t18_s_a1 at [3]) at [1]) == 10) * (((t18_s_a2 at [2]) at [1]) == 20) * (((t18_s_a3 at [2]) at [1]) == 20) * (((t18_s_a3 at [3]) at [1]) == 10)
+
+ask ["T18_CALL_SEL_PASS", t18_call_ok * t18_sel_ok]
+
+-- =============================================================================
+-- 4. BILINGUAL MULTI-FUNCTION PROGRAMS (`English == Devanagari == IAST`)
+-- =============================================================================
+t18_pg_en   = hsa_parse_program(text(["sq(x) = x * x", HSI_NL, "ask sq(7)"]))
+t18_pg_deva = hsa_parse_program(text(["कार्यम् sq(x) = x * x", HSI_NL, "पृच्छ sq(7)"]))
+t18_pg_iast = hsa_parse_program(text(["kāryam sq(x) = x * x", HSI_NL, "pṛccha sq(7)"]))
+
+t18_fn_en = hsa_top(hsa_prog_funcs(t18_pg_en))
+t18_fn_dv = hsa_top(hsa_prog_funcs(t18_pg_deva))
+t18_fn_ia = hsa_top(hsa_prog_funcs(t18_pg_iast))
+t18_ak_en = hsa_top(hsa_prog_asks(t18_pg_en))
+t18_ak_dv = hsa_top(hsa_prog_asks(t18_pg_deva))
+t18_ak_ia = hsa_top(hsa_prog_asks(t18_pg_iast))
+
+t18_bi_ok = hsa_prog_ok(t18_pg_en) * hsa_prog_ok(t18_pg_deva) * hsa_prog_ok(t18_pg_iast) * (hsa_prog_nfuncs(t18_pg_en) == 1) * (hsa_prog_nfuncs(t18_pg_deva) == 1) * (hsa_prog_nfuncs(t18_pg_iast) == 1) * (hsa_prog_nasks(t18_pg_en) == 1) * (hsa_prog_nasks(t18_pg_deva) == 1) * (hsa_prog_nasks(t18_pg_iast) == 1) * ((t18_fn_en at [0]) == "sq") * ((t18_fn_dv at [0]) == "sq") * ((t18_fn_ia at [0]) == "sq") * ((t18_ak_en at [1]) == "sq") * ((t18_ak_dv at [1]) == "sq") * ((t18_ak_ia at [1]) == "sq")
+
+ask ["T18_BILINGUAL_PROG_PASS", t18_bi_ok]
+
+-- =============================================================================
+-- 5. PLANTED FAULTS (MUST BE REFUSED CLEANLY!)
+-- =============================================================================
+t18_f_step = hsa_parse_program("ask until(step(0), done)")
+t18_f_par  = hsa_parse_program("ask (1 + 2")
+t18_f_dup  = hsa_parse_program(text(["f(x) = x", HSI_NL, "f(x) = x + 1", HSI_NL, "ask f(3)"]))
+t18_f_noa  = hsa_parse_program("f(x) = x * x")
+t18_f_tok  = hsa_parse_program("ask 1 @ 2")
+
+t18_faults_ok = (hsa_prog_ok(t18_f_step) == 0) * (hsa_prog_err(t18_f_step) == HSA_ERR_STEPPING) * (hsa_prog_ok(t18_f_par) == 0) * (hsa_prog_err(t18_f_par) == HSA_ERR_SYNTAX) * (hsa_prog_ok(t18_f_dup) == 0) * (hsa_prog_err(t18_f_dup) == HSA_ERR_DUP_FN) * (hsa_prog_ok(t18_f_noa) == 0) * (hsa_prog_err(t18_f_noa) == HSA_ERR_NO_ASKS) * (hsa_prog_ok(t18_f_tok) == 0)
+
+ask ["T18_PLANTED_FAULTS_PASS", t18_faults_ok]

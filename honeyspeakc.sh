@@ -27,9 +27,10 @@ make_tmpd() {
 
 usage() {
   cat <<EOF
-HoneySpeakC (\`मधुवाक्संकलकः\`) ${HSC_VER} — 13-Layer Pure HoneySpeak Self-Hosted Compiler CLI
+HoneySpeakC (\`मधुवाक्संकलकः\`) ${HSC_VER} — 15-Layer Pure HoneySpeak Self-Hosted Compiler CLI
 Usage:
   honeyspeakc.sh version
+  honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--verify] [--run] [-- arg1 ...]
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
   honeyspeakc.sh parse "<source_or_sanskrit_directive>" [--emit ir|classify|jump|spirv|verilog] [-o out]
   honeyspeakc.sh compile-witness <hsk_str_or_file> [-o out.hny] [--emit-hsk out.hsk] [--verify]
@@ -243,8 +244,133 @@ run_treeshake_awk() {
 
 cmd_version() {
   require_hny
-  printf 'HoneySpeakC %s (मधुवाक्संकलकः — 13 pure HoneySpeak layers C1-C13, 0 Rust/C/Python)\n' "$HSC_VER"
+  local nlibs
+  nlibs="$(grep -cvE '^[[:space:]]*(#|$)' "$ROOT/libs.list" 2>/dev/null || echo 15)"
+  printf 'HoneySpeakC %s (मधुवाक्संकलकः — %s pure HoneySpeak layers C1-C%s, 0 Rust/C/Python)\n' "$HSC_VER" "$nlibs" "$nlibs"
   "$HNY" version
+}
+
+# Encode an arbitrary multi-line UTF-8 source file safely as a 1-line Honey V1 `text([...])` literal.
+encode_file_as_hny_text() {
+  local fpath="$1"
+  LC_ALL=C awk '
+    BEGIN { printf "text([" ; first = 1 }
+    {
+      sub(/\r$/, "")
+      if (NR > 1) {
+        if (!first) printf ", "
+        printf "HSI_NL"
+        first = 0
+      }
+      n = split($0, parts, "\"")
+      for (i = 1; i <= n; i++) {
+        if (i > 1) {
+          if (!first) printf ", "
+          printf "HSI_DQ"
+          first = 0
+        }
+        if (length(parts[i]) > 0) {
+          if (!first) printf ", "
+          printf "\"%s\"", parts[i]
+          first = 0
+        }
+      }
+    }
+    END {
+      if (first) printf "\"\""
+      printf "])\n"
+    }
+  ' "$fpath"
+}
+
+cmd_compile() {
+  require_hny
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_ast_parser.hny"
+  require_lib "$ROOT/src/hsc_native_x86.hny"
+
+  local src_arg="" out_elf="" verify=0 do_run=0
+  local -a run_args=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_elf="${2:?missing path after $1}"; shift 2 ;;
+      --verify) verify=1; shift ;;
+      --run)    do_run=1; shift ;;
+      --)       shift; run_args=("$@"); break ;;
+      -*)       die "compile: unknown option $1" ;;
+      *)
+        if [[ -z "$src_arg" ]]; then src_arg="$1"; else die "compile: unexpected arg: $1"; fi
+        shift
+        ;;
+    esac
+  done
+  [[ -n "$src_arg" ]] || die "usage: honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--verify] [--run] [-- args...]"
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_compile)"
+  local src_file="$tmpd/input.hny"
+  if [[ -f "$src_arg" ]]; then
+    cp -- "$src_arg" "$src_file"
+  else
+    printf '%s\n' "$src_arg" > "$src_file"
+  fi
+  if [[ -z "$out_elf" ]]; then
+    out_elf="$tmpd/a.out"
+  fi
+
+  local encoded_expr
+  encoded_expr="$(encode_file_as_hny_text "$src_file")"
+
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/chk.hny"
+  printf '\nhsc_c_src = %s\nhsc_c_res = hsb_compile_src(hsc_c_src)\nask [hsb_compile_ok(hsc_c_res), hsb_compile_err(hsc_c_res), hsi_len(hsb_compile_elf(hsc_c_res))]\n' "$encoded_expr" >> "$tmpd/chk.hny"
+
+  local status_line ok_v err_v sz_v
+  status_line="$("$HNY" run "$tmpd/chk.hny" --values 2>"$tmpd/chk.err")" || {
+    cat "$tmpd/chk.err" >&2
+    die "compile: HoneySpeakC compiler execution failed"
+  }
+  read -r ok_v err_v sz_v <<< "$(printf '%s' "$status_line" | tr -d '[],' )"
+  if [[ "${ok_v:-0}" != "1" ]]; then
+    die "compile: REFUSED program (ok=${ok_v:-0} err=${err_v:-1}; 1=parse/stepping 2=undef-fn 3=arity 4=undef-var 5=bad-node)"
+  fi
+
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/emit.hny"
+  printf '\nhsc_c_src = %s\nhsc_c_elf = hsb_compile_elf(hsb_compile_src(hsc_c_src))\nask bytes(hsc_c_elf at [0], hsc_c_elf at [1])\n' "$encoded_expr" >> "$tmpd/emit.hny"
+
+  mkdir -p "$(dirname "$out_elf")"
+  "$HNY" run "$tmpd/emit.hny" --bytes > "$out_elf"
+  chmod +x "$out_elf"
+
+  local sha
+  sha="$(sha256sum "$out_elf" | awk '{print $1}')"
+  printf 'COMPILE_ELF_OK: out=%s bytes=%s sha256=%s\n' "$out_elf" "$sz_v" "$sha"
+
+  if (( verify == 1 )); then
+    local t0 t1 t2 t3 nat_ms hny_ms
+    t0="$(date +%s%3N)"
+    "$out_elf" "${run_args[@]}" > "$tmpd/nat.out"
+    t1="$(date +%s%3N)"
+    nat_ms=$((t1 - t0))
+
+    t2="$(date +%s%3N)"
+    if "$HNY" run "$src_file" --values > "$tmpd/hny.out" 2>"$tmpd/hny.err"; then
+      t3="$(date +%s%3N)"
+      hny_ms=$((t3 - t2))
+      if ! cmp -s "$tmpd/nat.out" "$tmpd/hny.out"; then
+        echo "COMPILE_VERIFY_FAIL: native stdout differs from hny --values!" >&2
+        diff -u "$tmpd/hny.out" "$tmpd/nat.out" >&2 || true
+        exit 1
+      fi
+      printf 'COMPILE_VERIFY_OK: bit_exact=1 native_ms=%s hny_ms=%s lines=%s\n' "$nat_ms" "$hny_ms" "$(wc -l < "$tmpd/nat.out" | tr -d ' ')"
+    else
+      printf 'COMPILE_VERIFY_NATIVE_OK: executed=1 native_ms=%s lines=%s (native-only syntax/recursion/intrinsics)\n' "$nat_ms" "$(wc -l < "$tmpd/nat.out" | tr -d ' ')"
+    fi
+  fi
+
+  if (( do_run == 1 )); then
+    "$out_elf" "${run_args[@]}"
+  fi
 }
 
 cmd_treeshake() {
@@ -657,8 +783,9 @@ cmd_compile_witness() {
 cmd_dispatch() {
   require_hny
   require_lib "$ROOT/src/hsc_ir.hny"
-  require_lib "$ROOT/src/hsc_parser.hny"
-  require_lib "$ROOT/src/hsc_witness_compiler.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_ast_parser.hny"
+  require_lib "$ROOT/src/hsc_native_x86.hny"
 
   [[ $# -ge 1 ]] || die "usage: honeyspeakc.sh dispatch \"<sanskrit_term>\" [--w W ...]"
   local term="$1"
@@ -669,19 +796,9 @@ cmd_dispatch() {
     die "dispatch: term must not contain double quotes or newlines"
   fi
 
-  local kind=1 w=16 h=1 m=997 ticks=1000 c0=3 cr=5 cl=7 bias=11 seed=13
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --kind)  kind="$2"; shift 2 ;;
-      --w)     w="$2"; shift 2 ;;
-      --h)     h="$2"; shift 2 ;;
-      --m)     m="$2"; shift 2 ;;
-      --ticks) ticks="$2"; shift 2 ;;
-      --c0)    c0="$2"; shift 2 ;;
-      --cr)    cr="$2"; shift 2 ;;
-      --cl)    cl="$2"; shift 2 ;;
-      --bias)  bias="$2"; shift 2 ;;
-      --seed)  seed="$2"; shift 2 ;;
+      --kind|--w|--h|--m|--ticks|--c0|--cr|--cl|--bias|--seed) shift 2 ;;
       *) die "dispatch: unknown option $1" ;;
     esac
   done
@@ -689,13 +806,10 @@ cmd_dispatch() {
   local tmpd
   tmpd="$(make_tmpd hsc_disp)"
 
-  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_witness_compiler.hny" > "$tmpd/prog.hny"
-  printf '\nhsc_cli_ir = hsi_ir_make(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)\nask bytes(hsx_dispatch_v5("%s", hsc_cli_ir))\n' \
-    "$(hny_num "$kind")" "$(hny_num "$w")" "$(hny_num "$h")" "$(hny_num "$m")" "$(hny_num "$ticks")" \
-    "$(hny_num "$c0")" "$(hny_num "$cr")" "$(hny_num "$cl")" "$(hny_num "$bias")" "$(hny_num "$seed")" "$term" >> "$tmpd/prog.hny"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/prog.hny"
+  printf '\nask bytes(hsb_dispatch_v6("%s"))\n' "$term" >> "$tmpd/prog.hny"
 
   "$HNY" run "$tmpd/prog.hny" --bytes
-  printf '\n'
 }
 
 cmd_model_physics() {
@@ -1194,7 +1308,7 @@ cmd_unify_summary() {
       cols=$(grep -hE '^[A-Za-z_][A-Za-z0-9_]*[[:space:]]*(\(|=)' "${all_files[@]}" \
         | sed -E 's/^([A-Za-z_][A-Za-z0-9_]*).*/\1/' | sort | uniq -d | wc -l)
     fi
-    printf '{"version":"%s","layer1_honeyspeak":%d,"layer2_honeyspeakc":%d,"layer3_honeyswarm":%d,"unified_nativity_total":%d,"collisions":%d,"commands":15,"c13_families":32}\n' \
+    printf '{"version":"%s","layer1_honeyspeak":%d,"layer2_honeyspeakc":%d,"layer3_honeyswarm":%d,"unified_nativity_total":%d,"collisions":%d,"commands":17,"c13_families":32}\n' \
       "$HSC_VER" "$l1" "$l2" "$l3" "$((l1 + l2 + l3))" "$cols"
     return 0
   fi
@@ -1385,6 +1499,7 @@ main() {
   shift
   case "$cmd" in
     version|--version|-V) cmd_version "$@" ;;
+    compile)              cmd_compile "$@" ;;
     treeshake)            cmd_treeshake "$@" ;;
     parse)                cmd_parse "$@" ;;
     compile-witness)      cmd_compile_witness "$@" ;;
