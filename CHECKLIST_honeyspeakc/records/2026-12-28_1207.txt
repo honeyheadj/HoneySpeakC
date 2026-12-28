@@ -1,0 +1,18 @@
+done 01
+done 02
+done 03
+skip 04 not a game-pipeline repo; verified at item 21 via honeyspeakc/verify_all.sh 12 (0 failures across all 15 pure layers C1-C15, t01..t21 --orders 12, 24/24 pred sheets OK, 3-stage self-hosting bootstrap progs/hsc_compiler.hny -> out/hsc_compile.elf SHA-256(S2)==SHA-256(S3)==ce71ecc982c68e9ff10f7a95f539cf59b8b4b311d034c36b5d501ae007717f78 131680 B in 19ms, 44-routine HNY64 Tag-3 runtime live on CPU for exact ratio + wall=3, bare-metal FIPS 180-4 SHA-256 digest == sha256sum, engine & modular ring holdings + after + O(w^2 log T) 10^12 holding_jump in 0.353ms, unmodified HoneySpeak Layers 1-10 sandhi/meter/rupa/digest/wav ELFs verified bit-exact, 13-tool MCP v0.7.0, 0 collisions across 15 HSC=2753 / 91 native=15923 / 149 ecosystem=25475 symbols, 0 unlabelled until) plus honeyspeak sync (commit 01b16f9, test_cli.sh 32/32, test_gate.sh 9/9, verify_skills.sh 19/19, doctor OK)
+done 05
+done 06
+done 07
+skip 08 not a game-pipeline repo; verified at item 21 via verify_all.sh 12 (0 failures), tests/verify_bootstrap.sh (8/8 checks, S2==S3 fixed point, 6/6 faults refused), fuzz/test_cli.sh (32/32 PASS), fuzz/test_gate.sh (9/9 PASS), skills/verify_skills.sh (19/19 PASS), and Graphify rebuild (commit 923c420, 20882 nodes, 64786 edges)
+done 09
+skip 10 founder explicitly authorized parallel v0.7.0 self-hosting bootstrap and HNY64 Tag-3 work across honeyspeakc and honeyspeak skill sync; HoneyDev remains strictly read-only; committed locally without git push
+done 11
+done 12
+commit 923c420
+done 13
+done 14
+done 21
+done 22
+done 23
