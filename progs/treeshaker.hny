@@ -1,0 +1,146 @@
+-- HONEYSPEAKC SELF-HOSTED NATIVE TREE-SHAKER (`वृक्षशोधनम्` / `vṛkṣaśodhanam`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/progs/treeshaker.hny
+-- Compiled by HoneySpeakC C14+C15 v0.6.0 into standalone bare-metal Linux x86-64 ELF-64 (`out/hsc_treeshake.elf`).
+-- 100% Pure HoneySpeak (ZERO Rust, ZERO C/C++, ZERO LLVM, ZERO AWK, ZERO Python, ZERO JavaScript!)
+--
+-- Usage: hsc_treeshake.elf <bundle.hny> <entry_expr> <out.hny> <stats.txt>
+-- Semantics: byte-for-byte identical to the reference POSIX-awk lazy-BFS fixed-point tree-shaker:
+--   1. Deduplicates & preserves top-level `supply ...` directives.
+--   2. Preserves `-- choice <sym>:` and `-- no jump <sym>:` comments for reachable definitions.
+--   3. Indexes all top-level definitions (`name = rhs` / `name(p1, ...) = rhs`) in an O(1) 65,536-slot hash table.
+--   4. Runs zero-allocation BFS reachability closure from `entry_expr` (stripping `--` comments, `"..."` strings,
+--      and shadowed local parameter names on each LHS).
+--   5. Emits supplies, reachable definitions (with annotations) in deterministic source order, `ask <entry_expr>`,
+--      and writes `<in_defs> <out_defs>\n` to `<stats.txt>`.
+
+HT_MASK  = 65535
+HT_SIZE  = 65536
+MAX_DEFS = 32768
+MAX_CH   = 8192
+MAX_SUP  = 1024
+
+-- Byte classifiers (ASCII identifier, whitespace)
+is_sp(b)   = ((b == 32) + (b == 9)) > 0
+is_id0(b)  = (((b >= 65) * (b <= 90)) + ((b >= 97) * (b <= 122)) + (b == 95)) > 0
+is_dig(b)  = (b >= 48) * (b <= 57)
+is_id(b)   = (is_id0(b) + is_dig(b)) > 0
+
+-- Bounded scanners
+sk_sp_s(t, i, e) = [t, i + 1, e]
+sk_sp_d(t, i, e) = ((i >= e) + (1 - is_sp(t at i))) > 0
+-- choice skip_sp: skip horizontal whitespace
+skip_sp(t, i, e) = until(sk_sp_s(t, i, e), sk_sp_d) at 1
+
+tr_sp_s(t, s, e) = [t, s, e - 1]
+tr_sp_d(t, s, e) = ((e <= s) + (1 - is_sp(t at (e - 1)))) > 0
+-- choice trim_r: trim trailing horizontal whitespace
+trim_r(t, s, e) = until(tr_sp_s(t, s, e), tr_sp_d) at 2
+
+-- Zero-allocation hardware byte scans (O(N) with 0 heap allocation!)
+find_nl(t, i, n)      = str_find_byte(t, i, n, 10)
+find_ch(t, i, e, ch)  = str_find_byte(t, i, e, ch)
+
+fid_s(t, i, e) = [t, i + 1, e]
+fid_d(t, i, e) = ((i >= e) + (1 - is_id(t at i))) > 0
+-- choice scan_id: scan ASCII identifier token
+scan_id(t, i, e) = until(fid_s(t, i, e), fid_d) at 1
+
+-- Open-addressing hash table lookup/insert over `(src, ns_buf, ne_buf)` (1-based IDs; 0 = empty slot)
+ht_pr_s(ht, src, nsb, neb, qt, qs, qe, sl) = [ht, src, nsb, neb, qt, qs, qe, (sl + 1) mod HT_SIZE]
+ht_pr_hit(ht, src, nsb, neb, qt, qs, qe, sl) = [1, str_slice_eq(qt, qs, qe, src, nsb at [ht at [sl]], neb at [ht at [sl]])] at [(ht at [sl]) > 0]
+ht_pr_d(ht, src, nsb, neb, qt, qs, qe, sl) = ht_pr_hit(ht, src, nsb, neb, qt, qs, qe, sl)
+-- choice ht_probe: open-addressing hash table slot probe
+ht_probe(ht, src, nsb, neb, qt, qs, qe) = until(ht_pr_s(ht, src, nsb, neb, qt, qs, qe, str_hash(qt, qs, qe) mod HT_SIZE), ht_pr_d) at 7
+
+-- Check if slice `qt[qs..qe]` matches any local parameter inside `src[lp+1 .. rp]` (zero alloc!)
+lp_next_s(src, p, rp, qt, qs, qe, hit) = [src, p + 1, rp, qt, qs, qe, hit]
+lp_word(src, p, rp, qt, qs, qe, we) = [src, we, rp, qt, qs, qe, str_slice_eq(src, p, we, qt, qs, qe)]
+lp_step(src, p, rp, qt, qs, qe, hit) = [lp_next_s(src, p, rp, qt, qs, qe, hit), lp_word(src, p, rp, qt, qs, qe, scan_id(src, p, rp))] at [is_id(src at p)]
+lp_done(src, p, rp, qt, qs, qe, hit) = (hit + (p >= rp)) > 0
+-- choice in_params: check whether token matches a shadowed local parameter on LHS
+in_params(src, lp, rp, qt, qs, qe) = [0, until(lp_step(src, lp + 1, rp, qt, qs, qe, 0), lp_done) at 6] at [(lp >= 0) * (rp > lp)]
+
+-- Handle `-- choice <sym>:` or `-- no jump <sym>:` annotation line `[ls, le]` starting at `p` (`--`)
+ch_rec_do(src, ls, le, ns, ne, ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch, sl) = [(buf_set(ch_ns, nch + 1, ns) * 0) + (buf_set(ch_ne, nch + 1, ne) * 0) + (buf_set(ch_ls, nch + 1, ls) * 0) + (buf_set(ch_le, nch + 1, le) * 0) + (buf_set(ch_ht, sl, nch + 1) * 0) + (nch + 1), nch] at [(ch_ht at [sl]) > 0]
+ch_chk_col(src, ls, le, ns, ne, col, ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch) = [nch, ch_rec_do(src, ls, le, ns, ne, ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch, ht_probe(ch_ht, src, ch_ns, ch_ne, src, ns, ne))] at [(ne > ns) * (col < le) * ((src at col) == 58) * ((nch + 1) < MAX_CH)]
+ch_scan_w(src, ls, le, ns, ne, ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch) = ch_chk_col(src, ls, le, ns, ne, skip_sp(src, ne, le), ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch)
+ch_scan_sym(src, ls, le, q, ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch) = [nch, ch_scan_w(src, ls, le, q, scan_id(src, q, le), ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch)] at [(q < le) * is_id0(src at q)]
+ch_try_nj(src, ls, le, q, ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch) = [nch, ch_scan_sym(src, ls, le, skip_sp(src, q + 7, le), ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch)] at [((q + 7) < le) * str_slice_eq(src, q, q + 7, "no jump", 0, 7) * is_sp(src at (q + 7))]
+ch_try_ch(src, ls, le, q, ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch) = [ch_try_nj(src, ls, le, q, ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch), ch_scan_sym(src, ls, le, skip_sp(src, q + 6, le), ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch)] at [((q + 6) < le) * str_slice_eq(src, q, q + 6, "choice", 0, 6) * is_sp(src at (q + 6))]
+handle_cmt(src, ls, le, p, ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch) = ch_try_ch(src, ls, le, skip_sp(src, p + 2, le), ch_ht, ch_ns, ch_ne, ch_ls, ch_le, nch)
+
+-- Handle `supply ...` line (deduplicate against `sup_ls/sup_le` linearly — tiny count <= 16)
+sup_eq_s(src, ls, le, sup_ls, sup_le, nsup, k, hit) = [src, ls, le, sup_ls, sup_le, nsup, k + 1, str_slice_eq(src, ls, le, src, sup_ls at [k], sup_le at [k])]
+sup_eq_d(src, ls, le, sup_ls, sup_le, nsup, k, hit) = (hit + (k >= nsup)) > 0
+-- choice sup_exists: deduplicate supply directives
+sup_exists(src, ls, le, sup_ls, sup_le, nsup) = [0, until(sup_eq_s(src, ls, le, sup_ls, sup_le, nsup, 0, 0), sup_eq_d) at 7] at [nsup > 0]
+add_sup(src, ls, le, sup_ls, sup_le, nsup) = [(buf_set(sup_ls, nsup, ls) * 0) + (buf_set(sup_le, nsup, le) * 0) + (nsup + 1), nsup] at [(sup_exists(src, ls, le, sup_ls, sup_le, nsup) + (nsup >= MAX_SUP)) > 0]
+
+-- Handle top-level definition `name[(params)] = rhs`
+def_ins_do(src, ls, le, ns, ne, eq, lp, rp, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd, sl) = [(buf_set(d_ls, nd + 1, ls) * 0) + (buf_set(d_le, nd + 1, le) * 0) + (buf_set(d_ns, nd + 1, ns) * 0) + (buf_set(d_ne, nd + 1, ne) * 0) + (buf_set(d_eq, nd + 1, eq) * 0) + (buf_set(d_lp, nd + 1, lp) * 0) + (buf_set(d_rp, nd + 1, rp) * 0) + (buf_set(d_ht, sl, nd + 1) * 0) + (nd + 1), nd] at [(d_ht at [sl]) > 0]
+def_chk_p(src, ls, le, ns, ne, q, l_end, eq, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd) = [nd, def_ins_do(src, ls, le, ns, ne, eq, q, l_end - 1, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd, ht_probe(d_ht, src, d_ns, d_ne, src, ns, ne))] at [(q < l_end) * ((src at q) == 40) * (find_ch(src, q + 1, l_end, 41) == (l_end - 1)) * ((nd + 1) < MAX_DEFS)]
+def_chk_q(src, ls, le, ns, ne, q, l_end, eq, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd) = [def_chk_p(src, ls, le, ns, ne, q, l_end, eq, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd), [nd, def_ins_do(src, ls, le, ns, ne, eq, 0 - 1, 0 - 1, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd, ht_probe(d_ht, src, d_ns, d_ne, src, ns, ne))] at [(nd + 1) < MAX_DEFS]] at [q == l_end]
+def_chk_lhs(src, ls, le, ns, ne, l_end, eq, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd) = def_chk_q(src, ls, le, ns, ne, skip_sp(src, ne, l_end), l_end, eq, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd)
+def_try_l(src, ls, le, p, l_end, eq, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd) = def_chk_lhs(src, ls, le, p, scan_id(src, p, l_end), l_end, eq, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd)
+def_try_eq(src, ls, le, p, eq, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd) = [nd, def_try_l(src, ls, le, p, trim_r(src, p, eq), eq, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd)] at [(eq > p) * (eq < le) * (((eq + 1) >= le) + ((src at (eq + 1)) != 61) > 0) * is_id0(src at p)]
+handle_def(src, ls, le, p, d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd) = def_try_eq(src, ls, le, p, find_ch(src, p, le, 61), d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, nd)
+
+-- Classify line at `p..le`: 0=blank/ask, 1=cmt, 2=supply, 3=def
+line_cls(src, p, le) = [[[3, 0] at [((p + 3) < le) * str_slice_eq(src, p, p + 3, "ask", 0, 3) * is_sp(src at (p + 3))], 2] at [((p + 6) < le) * str_slice_eq(src, p, p + 6, "supply", 0, 6) * is_sp(src at (p + 6))], 1] at [((p + 1) < le) * ((src at p) == 45) * ((src at (p + 1)) == 45)]
+line_cls_g(src, p, le) = [0, line_cls(src, p, le)] at [p < le]
+
+-- Pass 1: single linear scan over bundle lines filling `d_*`, `ch_*`, `sup_*` (state = `[src, n, i, B, nd, nch, nsup]`)
+-- `B` = `[d_ht, d_ls, d_le, d_ns, d_ne, d_eq, d_lp, d_rp, ch_ht, ch_ns, ch_ne, ch_ls, ch_le, sup_ls, sup_le]`
+p1_disp(src, n, j, ls, le, p, B, nd, nch, nsup, cls) = [[src, n, j + 1, B, nd, nch, nsup], [src, n, j + 1, B, nd, handle_cmt(src, ls, le, p, B at [8], B at [9], B at [10], B at [11], B at [12], nch), nsup], [src, n, j + 1, B, nd, nch, add_sup(src, ls, le, B at [13], B at [14], nsup)], [src, n, j + 1, B, handle_def(src, ls, le, p, B at [0], B at [1], B at [2], B at [3], B at [4], B at [5], B at [6], B at [7], nd), nch, nsup]] at [cls]
+p1_line_p(src, n, ls, j, le, p, B, nd, nch, nsup) = p1_disp(src, n, j, ls, le, p, B, nd, nch, nsup, line_cls_g(src, p, le))
+p1_line_j(src, n, i, j, B, nd, nch, nsup) = p1_line_p(src, n, i, j, j - ((j > i) * ((src at (j - 1)) == 13)), skip_sp(src, i, j - ((j > i) * ((src at (j - 1)) == 13))), B, nd, nch, nsup)
+p1_step(src, n, i, B, nd, nch, nsup) = p1_line_j(src, n, i, find_nl(src, i, n), B, nd, nch, nsup)
+p1_done(src, n, i, B, nd, nch, nsup) = i >= n
+-- choice pass1_lines: single linear scan indexing all definitions, supplies, and choice comments
+pass1_lines(src, B) = until(p1_step(src, length(src), 0, B, 0, 0, 0), p1_done)
+
+-- Pass 2: scan identifiers in `qt[qs..qe]` (stripping `--` comments, `"..."` strings, and shadowed params) & enqueue new defs
+bfs_enq_id(id, seen, q, qt_len) = [qt_len, (buf_set(seen, id, 1) * 0) + (buf_set(q, qt_len, id) * 0) + (qt_len + 1)] at [(id > 0) * ((seen at [id]) == 0)]
+bfs_try_tok(src, lp, rp, qt, ts, te, d_ht, d_ns, d_ne, seen, q, qt_len) = [bfs_enq_id(d_ht at [ht_probe(d_ht, src, d_ns, d_ne, qt, ts, te)], seen, q, qt_len), qt_len] at [in_params(src, lp, rp, qt, ts, te)]
+bfs_str_end(qt, p, qe) = find_ch(qt, p + 1, qe, 34) + 1
+-- Token scan actions: 0=other byte, 1=comment (`--`), 2=string (`"`), 3=identifier
+bfs_act(qt, p, qe) = [[[0, 3] at [is_id(qt at p)], 2] at [(qt at p) == 34], 1] at [((p + 1) < qe) * ((qt at p) == 45) * ((qt at (p + 1)) == 45)]
+bfs_tk_id(qt, p, we, qe, src, lp, rp, B, seen, q, qtl) = [qt, we, qe, src, lp, rp, B, seen, q, bfs_try_tok(src, lp, rp, qt, p, we, B at [0], B at [3], B at [4], seen, q, qtl)]
+bfs_tk_disp(qt, p, qe, src, lp, rp, B, seen, q, qtl, act) = [[qt, p + 1, qe, src, lp, rp, B, seen, q, qtl], [qt, qe, qe, src, lp, rp, B, seen, q, qtl], [qt, bfs_str_end(qt, p, qe), qe, src, lp, rp, B, seen, q, qtl], bfs_tk_id(qt, p, scan_id(qt, p, qe), qe, src, lp, rp, B, seen, q, qtl)] at [act]
+bfs_tk_s(qt, p, qe, src, lp, rp, B, seen, q, qtl) = bfs_tk_disp(qt, p, qe, src, lp, rp, B, seen, q, qtl, bfs_act(qt, p, qe))
+bfs_tk_d(qt, p, qe, src, lp, rp, B, seen, q, qtl) = p >= qe
+-- choice scan_expr_refs: scan identifiers in expression/RHS outside strings and comments
+scan_expr_refs(qt, s, e, src, lp, rp, B, seen, q, qtl) = until(bfs_tk_s(qt, s, e, src, lp, rp, B, seen, q, qtl), bfs_tk_d) at 9
+
+-- BFS worklist loop over reachable definitions
+bfs_one(src, B, seen, q, qh, qtl, cur) = [src, B, seen, q, qh + 1, scan_expr_refs(src, ((B at [5]) at [cur]) + 1, (B at [2]) at [cur], src, (B at [6]) at [cur], (B at [7]) at [cur], B, seen, q, qtl)]
+bfs_s(src, B, seen, q, qh, qtl) = bfs_one(src, B, seen, q, qh, qtl, q at [qh])
+bfs_d(src, B, seen, q, qh, qtl) = qh >= qtl
+-- choice run_bfs: lazy-BFS transitive dependency closure
+run_bfs(src, entry, B, seen, q) = until(bfs_s(src, B, seen, q, 0, scan_expr_refs(entry, 0, length(entry), src, 0 - 1, 0 - 1, B, seen, q, 0)), bfs_d) at 5
+
+-- Pass 3: emit supplies, reachable definitions (+ `-- choice`/`-- no jump` comments) in exact source order, and `ask <entry>`
+em_sup_s(out, src, sup_ls, sup_le, k, nsup) = [bcat_byte(bcat_push(out, src, sup_ls at [k], sup_le at [k]), 10), src, sup_ls, sup_le, k + 1, nsup]
+em_sup_d(out, src, sup_ls, sup_le, k, nsup) = k >= nsup
+-- choice emit_supplies: emit deduplicated supply directives
+emit_supplies(out, src, sup_ls, sup_le, nsup) = until(em_sup_s(out, src, sup_ls, sup_le, 0, nsup), em_sup_d) at 0
+
+em_ch_one(out, src, ch_ls, ch_le, cid) = [out, bcat_byte(bcat_push(out, src, ch_ls at [cid], ch_le at [cid]), 10)] at [cid > 0]
+em_def_ch(out, src, B, id) = em_ch_one(out, src, B at [11], B at [12], (B at [8]) at [ht_probe(B at [8], src, B at [9], B at [10], src, (B at [3]) at [id], (B at [4]) at [id])])
+em_def_do(out, src, B, id) = bcat_byte(bcat_push(em_def_ch(out, src, B, id), src, (B at [1]) at [id], (B at [2]) at [id]), 10)
+em_def_s(out, src, B, seen, id, nd, cnt) = [[out, src, B, seen, id + 1, nd, cnt], [em_def_do(out, src, B, id), src, B, seen, id + 1, nd, cnt + 1]] at [(seen at [id]) > 0]
+em_def_d(out, src, B, seen, id, nd, cnt) = id > nd
+-- choice emit_defs: emit reachable definitions in original deterministic order
+emit_defs(out, src, B, seen, nd) = until(em_def_s(out, src, B, seen, 1, nd, 0), em_def_d)
+
+-- Top-level driver
+mk_tables() = [buf_new(HT_SIZE), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(HT_SIZE), buf_new(MAX_CH), buf_new(MAX_CH), buf_new(MAX_CH), buf_new(MAX_CH), buf_new(MAX_SUP), buf_new(MAX_SUP)]
+
+finish_emit(out_em, entry, out_p, stats_p, nd) = [write_file(out_p, bcat_byte(bcat_push(bcat_push(out_em at [0], "ask ", 0, 4), entry, 0, length(entry)), 10)), write_file(stats_p, text([text(nd, 10), " ", text(out_em at [6], 10), text(10)])), nd, out_em at [6]]
+
+run_with_bfs(src, entry, out_p, stats_p, B, p1, seen, bfs_cnt) = finish_emit(emit_defs(emit_supplies(bcat_new(length(src) + length(entry) + 4096), src, B at [13], B at [14], p1 at [6]), src, B, seen, p1 at [4]), entry, out_p, stats_p, (p1 at [4]) + (bfs_cnt * 0))
+run_with_p1(src, entry, out_p, stats_p, B, p1, seen, q) = run_with_bfs(src, entry, out_p, stats_p, B, p1, seen, run_bfs(src, entry, B, seen, q))
+
+run_all(src, entry, out_p, stats_p, B) = run_with_p1(src, entry, out_p, stats_p, B, pass1_lines(src, B), buf_new(MAX_DEFS), buf_new(MAX_DEFS))
+
+ask run_all(read_file(arg_str(1)), arg_str(2), arg_str(3), arg_str(4), mk_tables())

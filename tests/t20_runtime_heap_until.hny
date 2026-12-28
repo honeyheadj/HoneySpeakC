@@ -1,0 +1,67 @@
+-- TEST 20: HONEYSPEAKC v0.6.0 HNY64 TAGGED RUNTIME, HEAP LISTS, UTF-8 TEXTS & COMPILED `until(...)`
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t20_runtime_heap_until.hny
+-- Prediction Sheet: tests/20_runtime_heap_until_c14_c15.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t20_runtime_heap_until.hny --standalone --extra src/hsc_ir.hny --extra src/hsc_silicon.hny --extra src/hsc_ast_parser.hny --extra src/hsc_native_x86.hny --orders 12 --assert-pass
+-- Strict t20_ prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+-- =============================================================================
+-- 1. VERSION, 27-ROUTINE HNY64 RUNTIME BLOCK & 8,192-BYTE CHUNK SLICER
+-- =============================================================================
+t20_chk_bin = hsi_cat3(hsi_b1(171), hsi_zeros(8191), hsi_b1(205))
+t20_meta_ok = (HSA_V6_VERSION == "v0.6.0") * (HSB_V6_VERSION == "v0.6.0") * (HSB_LB_RT_MAX == 27) * (length(HSB_R6_OFFS) == 28) * (hsi_len(HSB_RT_BLOCK) > 2000) * (hsb_chunk_len(t20_chk_bin, 0) == 8192) * (hsb_chunk_len(t20_chk_bin, 1) == 1) * (hsb_chunk_len(t20_chk_bin, 2) == 0) * (hsb_chunk_val(t20_chk_bin, 1) == 205) * (hsb_chunk_val(t20_chk_bin, 2) == 0)
+
+ask ["T20_RT_CHUNK_PASS", t20_meta_ok]
+
+-- =============================================================================
+-- 2. C14 v0.6.0 AST PARSER: LISTS, RUNTIME `at`, PAIR-MAP VS BRACKETED SELECT, `supply`, `-- choice` `until`
+-- =============================================================================
+t20_e_list = hsa_parse_expr("[1, 2, [3, 4]]")
+t20_e_sl   = hsa_parse_expr("t at [i, j]")
+t20_e_pos  = hsa_parse_expr("L at [0]")
+t20_e_map  = hsa_parse_expr("[[1, 10], [2, 20]] at k")
+t20_e_sel  = hsa_parse_expr("[[1, 10], [2, 20]] at [k]")
+t20_e_chk  = hsa_parse_expr("[0] at (length(t) > 64)")
+
+t20_p_str  = hsa_parse_program(text(["s(x) = [x + 1]", HSI_NL, "d(x) = x >= 5", HSI_NL, "f(x) = until(s(x), d) at 0", HSI_NL, "ask f(0)"]))
+t20_p_ch   = hsa_parse_program(text(["s(x) = [x + 1]", HSI_NL, "d(x) = x >= 5", HSI_NL, "-- choice f: bounded loop", HSI_NL, "f(x) = until(s(x), d) at 0", HSI_NL, "ask f(0)"]))
+t20_p_ex   = hsa_parse_program_ex(text(["supply ", HSI_DQ, "HE-1", HSI_DQ, HSI_NL, "s(x) = [x + 1]", HSI_NL, "d(x) = x >= 5", HSI_NL, "f(x) = until(s(x), d) at 0", HSI_NL, "ask f(0)"]), 1)
+
+t20_c14_ok = (t20_e_list at [0]) * (((t20_e_list at [1]) at [0]) == HSA_ND_LIST) * (t20_e_sl at [0]) * (((t20_e_sl at [1]) at [0]) == HSA_ND_AT) * (((t20_e_sl at [1]) at [3]) == 0) * (t20_e_pos at [0]) * (((t20_e_pos at [1]) at [0]) == HSA_ND_AT) * (((t20_e_pos at [1]) at [3]) == 1) * (t20_e_map at [0]) * (((t20_e_map at [1]) at [0]) == HSA_ND_AT) * (((t20_e_map at [1]) at [3]) == 0) * (t20_e_sel at [0]) * (((t20_e_sel at [1]) at [0]) == HSA_ND_SEL) * (t20_e_chk at [0]) * (((t20_e_chk at [1]) at [0]) == HSA_ND_AT) * (hsa_prog_ok(t20_p_str) == 0) * (hsa_prog_err(t20_p_str) == HSA_ERR_STEPPING) * hsa_prog_ok(t20_p_ch) * (hsa_prog_nfuncs(t20_p_ch) == 3) * hsa_prog_ok(t20_p_ex) * (hsa_prog_nfuncs(t20_p_ex) == 3)
+
+ask ["T20_C14_V6_PASS", t20_c14_ok]
+
+-- =============================================================================
+-- 3. C15 v0.6.0 HNY64 COMPILATION (LISTS, UTF-8 TEXTS, `at`, `text`, `until`, SYSTEMS I/O)
+-- =============================================================================
+t20_src_h64 = text(["T = [[", HSI_DQ, "इति", HSI_DQ, ", 42]]", HSI_NL, "s(i, n, a) = [i + 1, n, a + i]", HSI_NL, "d(i, n, a) = i > n", HSI_NL, "-- choice sum_n: bounded sum", HSI_NL, "sum_n(n) = until(s(1, n, 0), d) at 2", HSI_NL, "ask [1, [2, 3]]", HSI_NL, "ask length(text([65, ", HSI_DQ, "इति", HSI_DQ, "]))", HSI_NL, "ask T at ", HSI_DQ, "इति", HSI_DQ, HSI_NL, "ask sum_n(10)", HSI_NL, "ask str_find_byte(", HSI_DQ, "abc=def", HSI_DQ, ", 0, 7, 61)", HSI_NL, "ask bytes(text([", HSI_DQ, "OK", HSI_DQ, ", text(10)]))"])
+t20_r_h64 = hsb_compile_src(t20_src_h64)
+
+t20_src_sys = text(["f(b, s) = write_file(arg_str(2), bcat_push(bcat_byte(bcat_new(64), 65), s, 0, length(s))) + buf_set(b, 0, str_hash(s, 0, length(s)))", HSI_NL, "ask f(buf_new(4), read_file(arg_str(1))) + argc() + str_slice_eq(", HSI_DQ, "ab", HSI_DQ, ", 0, 2, ", HSI_DQ, "ab", HSI_DQ, ", 0, 2)"])
+t20_r_sys = hsb_compile_src(t20_src_sys)
+
+t20_c15_ok = hsb_compile_ok(t20_r_h64) * hsb_verify_native_elf(hsb_compile_elf(t20_r_h64)) * hsb_compile_ok(t20_r_sys) * hsb_verify_native_elf(hsb_compile_elf(t20_r_sys))
+
+ask ["T20_C15_HNY64_PASS", t20_c15_ok]
+
+-- =============================================================================
+-- 4. BILINGUAL DIV/MOD (`विभज्य`/`vibhajya`, `शेषः`/`śeṣaḥ`) BIT-EXACT ELF IDENTITY
+-- =============================================================================
+t20_src_dv = text(["कार्यम् q(a, b) = (a विभज्य b) * 10 + (a शेषः b)", HSI_NL, "पृच्छ q(0 - 7, 3)"])
+t20_src_ia = text(["kāryam q(a, b) = (a vibhajya b) * 10 + (a śeṣaḥ b)", HSI_NL, "pṛccha q(0 - 7, 3)"])
+t20_e_dv   = hsb_compile_src(t20_src_dv)
+t20_e_ia   = hsb_compile_src(t20_src_ia)
+t20_bi_ok  = hsb_compile_ok(t20_e_dv) * hsb_compile_ok(t20_e_ia) * hsi_bin_eq(hsb_compile_elf(t20_e_dv), hsb_compile_elf(t20_e_ia))
+
+ask ["T20_BILINGUAL_DIVMOD_PASS", t20_bi_ok]
+
+-- =============================================================================
+-- 5. PLANTED FAULTS (`until` STRICT REFUSAL, UNDEFINED `step`/`done`, ARITY MISMATCH)
+-- =============================================================================
+t20_f_unann = hsb_compile_src(text(["s(x) = [x + 1]", HSI_NL, "d(x) = x > 3", HSI_NL, "ask until(s(0), d)"]))
+t20_f_und_s = hsb_compile_src(text(["d(x) = x > 3", HSI_NL, "-- choice f: bad step", HSI_NL, "f(x) = until(ghost_s(x), d)", HSI_NL, "ask f(0)"]))
+t20_f_und_d = hsb_compile_src(text(["s(x) = [x + 1]", HSI_NL, "-- choice f: bad done", HSI_NL, "f(x) = until(s(x), ghost_d)", HSI_NL, "ask f(0)"]))
+t20_f_arity = hsb_compile_src(text(["s(x) = [x + 1]", HSI_NL, "d(x, y) = x > y", HSI_NL, "-- choice f: bad arity", HSI_NL, "f(x) = until(s(x), d)", HSI_NL, "ask f(0)"]))
+
+t20_faults_ok = (hsb_compile_ok(t20_f_unann) == 0) * (hsb_compile_err(t20_f_unann) == HSB_ERR_PARSE) * (hsb_compile_ok(t20_f_und_s) == 0) * (hsb_compile_err(t20_f_und_s) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t20_f_und_d) == 0) * (hsb_compile_err(t20_f_und_d) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t20_f_arity) == 0) * (hsb_compile_err(t20_f_arity) == HSB_ERR_ARITY)
+
+ask ["T20_PLANTED_FAULTS_PASS", t20_faults_ok]

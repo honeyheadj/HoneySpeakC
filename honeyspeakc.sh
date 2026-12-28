@@ -30,7 +30,9 @@ usage() {
 HoneySpeakC (\`मधुवाक्संकलकः\`) ${HSC_VER} — 15-Layer Pure HoneySpeak Self-Hosted Compiler CLI
 Usage:
   honeyspeakc.sh version
-  honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--verify] [--run] [-- arg1 ...]
+  honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--allow-until] [--verify] [--run] [-- arg1 ...]
+  honeyspeakc.sh compile-sanskrit --target <sandhi|meter> -o <out.elf> [--verify]
+  honeyspeakc.sh build-treeshaker [-o <out/hsc_treeshake.elf>] [--verify]
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
   honeyspeakc.sh parse "<source_or_sanskrit_directive>" [--emit ir|classify|jump|spirv|verilog] [-o out]
   honeyspeakc.sh compile-witness <hsk_str_or_file> [-o out.hny] [--emit-hsk out.hsk] [--verify]
@@ -242,6 +244,101 @@ run_treeshake_awk() {
   ' "$bundle" > "$out_file"
 }
 
+# Self-hosted native x86-64 tree-shaker hot path (`out/hsc_treeshake.elf`, compiled from `progs/treeshaker.hny`).
+# Falls back to reference `run_treeshake_awk` during bootstrap or when `HSC_TREESHAKE_ENGINE=awk`.
+run_treeshake_fast() {
+  local bundle="$1" entry_expr="$2" out_file="$3" stats_file="$4"
+  local nat_bin="${HSC_TREESHAKE_BIN:-$ROOT/out/hsc_treeshake.elf}"
+  if [[ "${HSC_TREESHAKE_ENGINE:-auto}" != "awk" && -x "$nat_bin" ]]; then
+    if "$nat_bin" "$bundle" "$entry_expr" "$out_file" "$stats_file" >/dev/null 2>&1 && [[ -s "$out_file" && -s "$stats_file" ]]; then
+      return 0
+    fi
+  fi
+  run_treeshake_awk "$bundle" "$entry_expr" "$out_file" "$stats_file"
+}
+
+cmd_build_treeshaker() {
+  local out_bin="$ROOT/out/hsc_treeshake.elf" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_bin="${2:?missing path after $1}"; shift 2 ;;
+      --verify) verify=1; shift ;;
+      *) die "build-treeshaker: unknown option $1" ;;
+    esac
+  done
+  local prog="$ROOT/progs/treeshaker.hny"
+  [[ -f "$prog" ]] || die "missing pure-HoneySpeak tree-shaker source: $prog"
+  cmd_compile "$prog" -o "$out_bin"
+  if (( verify == 1 )); then
+    local tmpd
+    tmpd="$(make_tmpd hsc_ts_ver)"
+    cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_treeshake.hny" "$ROOT/src/hsc_jump_lower.hny" \
+        "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" > "$tmpd/b.hny"
+    local entry='hsn_emit_verilog(hsi_ir_stencil(16, 997, 3, 5, 7, 11, 13))'
+    run_treeshake_awk "$tmpd/b.hny" "$entry" "$tmpd/awk.hny" "$tmpd/awk.st"
+    "$out_bin" "$tmpd/b.hny" "$entry" "$tmpd/nat.hny" "$tmpd/nat.st" >/dev/null
+    cmp -s "$tmpd/awk.hny" "$tmpd/nat.hny" || die "build-treeshaker: native output differs from reference AWK!"
+    cmp -s "$tmpd/awk.st" "$tmpd/nat.st"   || die "build-treeshaker: native stats differ from reference AWK!"
+    printf 'TREESHAKER_SELF_HOST_OK: bin=%s sha256_match_awk=1 stats=(%s)\n' "$out_bin" "$(tr -d '\n' < "$tmpd/nat.st")"
+  fi
+}
+
+cmd_compile_sanskrit() {
+  local target="sandhi" out_elf="" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --target|-t) target="${2:?missing target}"; shift 2 ;;
+      -o|--out)    out_elf="${2:?missing path}"; shift 2 ;;
+      --verify)    verify=1; shift ;;
+      *) die "compile-sanskrit: unknown option $1" ;;
+    esac
+  done
+  [[ -n "$out_elf" ]] || die "usage: honeyspeakc.sh compile-sanskrit --target <sandhi|meter> -o <out.elf> [--verify]"
+  local hs_root="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
+  [[ -f "$hs_root/src/unified/core.hny" ]] || die "missing HoneySpeak core.hny under $hs_root"
+  local tmpd
+  tmpd="$(make_tmpd hsc_sanskrit)"
+  case "$target" in
+    sandhi)
+      local entry='text([todeva(jn(fromany(arg_str(1)), fromany(arg_str(2)), 1)), text(9), toiast(jn(fromany(arg_str(1)), fromany(arg_str(2)), 1))])'
+      run_treeshake_fast "$hs_root/src/unified/core.hny" "$entry" "$tmpd/prog.hny" "$tmpd/prog.st"
+      cmd_compile "$tmpd/prog.hny" -o "$out_elf"
+      if (( verify == 1 )); then
+        local od oi
+        od="$("$out_elf" "इति" "अपि")"
+        oi="$("$out_elf" "iti" "api")"
+        [[ "$od" == "$oi" && "$od" == $'इत्यपि\tityapi' ]] || die "compile-sanskrit sandhi verify failed: ($od) vs ($oi)"
+        local od2 oi2
+        od2="$("$out_elf" "महा" "ईशः")"
+        oi2="$("$out_elf" "mahā" "īśaḥ")"
+        [[ "$od2" == "$oi2" && "$od2" == $'महेशः\tmaheśaḥ' ]] || die "compile-sanskrit sandhi verify #2 failed: ($od2)"
+        local od3
+        od3="$("$out_elf" "रामः" "गच्छति")"
+        [[ "$od3" == $'रामो गच्छति\trāmo gacchati' ]] || die "compile-sanskrit sandhi verify #3 failed: ($od3)"
+        local wrc=0
+        "$out_elf" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "a" >/dev/null 2>&1 || wrc=$?
+        [[ "$wrc" -eq 3 ]] || die "compile-sanskrit chk64 wall failed (rc=$wrc)"
+        printf 'COMPILE_SANSKRIT_VERIFY_OK: target=sandhi deva_eq_iast=1 chk64_wall=3 sample=%s\n' "$od"
+      fi
+      ;;
+    meter)
+      cat "$hs_root/src/unified/core.hny" "$hs_root/src/unified/native_sound_agent.hny" "$hs_root/src/unified/snd_pcm_dict.hny" > "$tmpd/mb.hny"
+      local entry='[sd_anustubh_count(arg_str(1)), sd_anustubh_ok(arg_str(1)), sd_anustubh_wall(arg_str(1)), nsa_chandas_pattern(arg_str(1))]'
+      run_treeshake_fast "$tmpd/mb.hny" "$entry" "$tmpd/prog.hny" "$tmpd/prog.st"
+      cmd_compile "$tmpd/prog.hny" --allow-until -o "$out_elf"
+      if (( verify == 1 )); then
+        local md mi mb
+        md="$("$out_elf" "धर्मक्षेत्रे कुरुक्षेत्रे समवेता युयुत्सवः")"
+        mi="$("$out_elf" "dharmakṣetre kurukṣetre samavetā yuyutsavaḥ")"
+        mb="$("$out_elf" "धर्मक्षेत्रे कुरुक्षेत्रे")"
+        [[ "$md" == "$mi" && "$md" == "[16, 1, 0, GGGGLGGGLLGGLGLG]" && "$mb" == "[8, 0, 1, GGGGLGGG]" ]] || die "compile-sanskrit meter verify failed: ($md) / ($mb)"
+        printf 'COMPILE_SANSKRIT_VERIFY_OK: target=meter deva_eq_iast=1 bg1_1=%s fault=%s\n' "$md" "$mb"
+      fi
+      ;;
+    *) die "compile-sanskrit: unknown target $target (use sandhi|meter)" ;;
+  esac
+}
+
 cmd_version() {
   require_hny
   local nlibs
@@ -290,22 +387,23 @@ cmd_compile() {
   require_lib "$ROOT/src/hsc_ast_parser.hny"
   require_lib "$ROOT/src/hsc_native_x86.hny"
 
-  local src_arg="" out_elf="" verify=0 do_run=0
+  local src_arg="" out_elf="" verify=0 do_run=0 allow_until=0
   local -a run_args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -o|--out) out_elf="${2:?missing path after $1}"; shift 2 ;;
-      --verify) verify=1; shift ;;
-      --run)    do_run=1; shift ;;
-      --)       shift; run_args=("$@"); break ;;
-      -*)       die "compile: unknown option $1" ;;
+      -o|--out)      out_elf="${2:?missing path after $1}"; shift 2 ;;
+      --verify)      verify=1; shift ;;
+      --run)         do_run=1; shift ;;
+      --allow-until) allow_until=1; shift ;;
+      --)            shift; run_args=("$@"); break ;;
+      -*)            die "compile: unknown option $1" ;;
       *)
         if [[ -z "$src_arg" ]]; then src_arg="$1"; else die "compile: unexpected arg: $1"; fi
         shift
         ;;
     esac
   done
-  [[ -n "$src_arg" ]] || die "usage: honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--verify] [--run] [-- args...]"
+  [[ -n "$src_arg" ]] || die "usage: honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--allow-until] [--verify] [--run] [-- args...]"
 
   local tmpd
   tmpd="$(make_tmpd hsc_compile)"
@@ -322,24 +420,38 @@ cmd_compile() {
   local encoded_expr
   encoded_expr="$(encode_file_as_hny_text "$src_file")"
 
-  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/chk.hny"
-  printf '\nhsc_c_src = %s\nhsc_c_res = hsb_compile_src(hsc_c_src)\nask [hsb_compile_ok(hsc_c_res), hsb_compile_err(hsc_c_res), hsi_len(hsb_compile_elf(hsc_c_res))]\n' "$encoded_expr" >> "$tmpd/chk.hny"
-
-  local status_line ok_v err_v sz_v
-  status_line="$("$HNY" run "$tmpd/chk.hny" --values 2>"$tmpd/chk.err")" || {
-    cat "$tmpd/chk.err" >&2
-    die "compile: HoneySpeakC compiler execution failed"
-  }
-  read -r ok_v err_v sz_v <<< "$(printf '%s' "$status_line" | tr -d '[],' )"
-  if [[ "${ok_v:-0}" != "1" ]]; then
-    die "compile: REFUSED program (ok=${ok_v:-0} err=${err_v:-1}; 1=parse/stepping 2=undef-fn 3=arity 4=undef-var 5=bad-node)"
-  fi
-
   cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/emit.hny"
-  printf '\nhsc_c_src = %s\nhsc_c_elf = hsb_compile_elf(hsb_compile_src(hsc_c_src))\nask bytes(hsc_c_elf at [0], hsc_c_elf at [1])\n' "$encoded_expr" >> "$tmpd/emit.hny"
+  {
+    printf '\nhsc_c_src = %s\n' "$encoded_expr"
+    printf 'hsc_c_res = hsb_compile_src_ex(hsc_c_src, %s)\n' "$allow_until"
+    printf 'hsc_c_elf = hsb_compile_elf(hsc_c_res)\n'
+    local ck
+    for ck in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+      printf 'ask bytes(hsb_chunk_val(hsc_c_elf, %d), hsb_chunk_len(hsc_c_elf, %d))\n' "$ck" "$ck"
+    done
+  } >> "$tmpd/emit.hny"
 
   mkdir -p "$(dirname "$out_elf")"
-  "$HNY" run "$tmpd/emit.hny" --bytes > "$out_elf"
+  if ! "$HNY" run "$tmpd/emit.hny" --bytes > "$out_elf" 2>"$tmpd/emit.err"; then
+    cat "$tmpd/emit.err" >&2
+    rm -f "$out_elf"
+    die "compile: HoneySpeakC compiler execution failed"
+  fi
+
+  local sz_v
+  sz_v="$(wc -c < "$out_elf" | tr -d ' ')"
+  if (( sz_v == 0 )); then
+    rm -f "$out_elf"
+    cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/chk.hny"
+    printf '\nhsc_c_src = %s\nhsc_c_res = hsb_compile_src_ex(hsc_c_src, %s)\nask [hsb_compile_ok(hsc_c_res), hsb_compile_err(hsc_c_res), hsi_len(hsb_compile_elf(hsc_c_res))]\n' "$encoded_expr" "$allow_until" >> "$tmpd/chk.hny"
+    local status_line ok_v err_v
+    status_line="$("$HNY" run "$tmpd/chk.hny" --values 2>"$tmpd/chk.err")" || {
+      cat "$tmpd/chk.err" >&2
+      die "compile: HoneySpeakC compiler execution failed"
+    }
+    read -r ok_v err_v _ <<< "$(printf '%s' "$status_line" | tr -d '[],' )"
+    die "compile: REFUSED program (ok=${ok_v:-0} err=${err_v:-1}; 1=parse/stepping 2=undef-fn 3=arity 4=undef-var 5=bad-node)"
+  fi
   chmod +x "$out_elf"
 
   local sha
@@ -403,7 +515,7 @@ cmd_treeshake() {
 
   local stats_file="$tmpd/stats.txt"
   mkdir -p "$(dirname "$out_file")"
-  run_treeshake_awk "$bundle" "$entry_expr" "$out_file" "$stats_file"
+  run_treeshake_fast "$bundle" "$entry_expr" "$out_file" "$stats_file"
 
   local in_defs out_defs in_bytes out_bytes saved_pct
   read -r in_defs out_defs < "$stats_file"
@@ -1375,7 +1487,7 @@ cmd_unify_shake() {
 
   local stats_file="$tmpd/stats.txt"
   mkdir -p "$(dirname "$out_file")"
-  run_treeshake_awk "$bundle" "$entry_expr" "$out_file" "$stats_file"
+  run_treeshake_fast "$bundle" "$entry_expr" "$out_file" "$stats_file"
 
   local in_defs out_defs in_bytes out_bytes saved_pct
   read -r in_defs out_defs < "$stats_file"
@@ -1455,11 +1567,11 @@ cmd_self_host() {
   "$HNY" run "$stage0_run" --bytes > "$rtl0"
 
   # Stage 0 -> Stage 1 (tree-shake honeyspeakc itself for hsn_emit_verilog)
-  run_treeshake_awk "$stage0" "$entry" "$stage1" "$tmpd/st1.stats"
+  run_treeshake_fast "$stage0" "$entry" "$stage1" "$tmpd/st1.stats"
   "$HNY" run "$stage1" --bytes > "$rtl1"
 
   # Stage 1 -> Stage 2 (tree-shake Stage 1 again to prove fixed point)
-  run_treeshake_awk "$stage1" "$entry" "$stage2" "$tmpd/st2.stats"
+  run_treeshake_fast "$stage1" "$entry" "$stage2" "$tmpd/st2.stats"
   "$HNY" run "$stage2" --bytes > "$rtl2"
 
   local b0 b1 b2 d0 d1 d2 sha_s1 sha_s2 sha_r0 sha_r1 sha_r2
@@ -1500,6 +1612,8 @@ main() {
   case "$cmd" in
     version|--version|-V) cmd_version "$@" ;;
     compile)              cmd_compile "$@" ;;
+    compile-sanskrit)     cmd_compile_sanskrit "$@" ;;
+    build-treeshaker)     cmd_build_treeshaker "$@" ;;
     treeshake)            cmd_treeshake "$@" ;;
     parse)                cmd_parse "$@" ;;
     compile-witness)      cmd_compile_witness "$@" ;;

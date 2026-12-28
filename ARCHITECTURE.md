@@ -1,6 +1,6 @@
 # HoneySpeakC (`मधुवाक्संकलकः` / `madhuvāksaṃkalakaḥ`) — Sovereign Architecture
 
-**Version:** `0.5.0`  
+**Version:** `0.6.0`  
 **Language:** 100% Pure HoneySpeak / Honey V1 (`.hny`, `Deva == IAST` verified 17/17 via `nsa_sounds`, Law L1 `--orders 12`)  
 **Zero Entanglement Mandate:** **ZERO Rust. ZERO C. ZERO LLVM/Cranelift. ZERO Python. ZERO JavaScript.**  
 **Execution Law:** **JUMPS & HOLDINGS, NEVER SLOW STEPPING (`Nothing stepped.`).**
@@ -20,7 +20,7 @@ Conventional compilers (GCC, LLVM, `rustc`, Cranelift) lower programs into seque
 
 ---
 
-## 2. Thirteen-Layer Self-Hosted Compiler Pipeline & Three-Layer Nativity Unifier
+## 2. Fifteen-Layer Self-Hosted Compiler Pipeline & Three-Layer Nativity Unifier
 
 ```mermaid
 flowchart TD

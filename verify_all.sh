@@ -101,11 +101,11 @@ if [[ -f "$SWARM_BUNDLE" ]]; then
   echo "[OK] 0 symbol collisions across Unified Ecosystem ($(basename "$SWARM_BUNDLE") + 15 HoneySpeakC = $E_UNIQ unique symbols)"
 fi
 
-# 4. Pre-run prediction SHA-256 integrity check (all 19 sheets!)
+# 4. Pre-run prediction SHA-256 integrity check (all 22 sheets!)
 PRED_CNT=$(ls -1 "$ROOT"/tests/*.pred.sha256 | wc -l)
-(( PRED_CNT == 19 )) || { echo "FAIL: expected 19 prediction sheets, found $PRED_CNT"; exit 1; }
+(( PRED_CNT == 22 )) || { echo "FAIL: expected 22 prediction sheets, found $PRED_CNT"; exit 1; }
 ( cd "$ROOT" && sha256sum -c tests/*.pred.sha256 )
-echo "[OK] All 19/19 pre-run prediction SHA-256 sheets verified"
+echo "[OK] All 22/22 pre-run prediction SHA-256 sheets verified"
 
 # 5. Pure-library Law L1 gates (C1..C13 at --orders 12, including C13 standalone C1+C7+C13!)
 "$ROOT/hsc_gate.sh" "$ROOT/src/hsc_ir.hny"               --standalone --pure-lib --orders "$ORDERS"
@@ -152,6 +152,8 @@ echo "[OK] All 19/19 pre-run prediction SHA-256 sheets verified"
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t18_ast_parser_c14.hny" --libs 15 --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t19_native_x86_c15.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t19_native_x86_c15.hny" --libs 15 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t20_runtime_heap_until.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t20_runtime_heap_until.hny" --libs 15 --orders "$ORDERS" --assert-pass
 
 # 7. Real Silicon & End-to-End CLI Pipeline Verification
 _VT="$(mktemp -d "/tmp/hsc_verify_${$}_XXXXXX")"
@@ -249,6 +251,60 @@ for bad_src in "ask until(step(0), done)" "ask ghost_fn(5)" "sq(x) = x * x; ask 
   fi
 done
 echo "[OK] C14+C15 live general native x86-64 compiler verified: bit-exact stdout vs hny, Deva==IAST identical ELF, recursion+mutual recursion, UTF-8 Devanagari stdout, 10^12 jump_affine, 128-bit pow_mod, CLI args & 3 planted faults refused"
+
+# 7a1b. C14+C15 v0.6.0 Live HNY64 Runtime (heap lists, UTF-8 texts, `at` slice/pos/assoc-map/wall, compiled `until`, systems I/O)
+cat > "$_VT/prog_hny64.hny" <<'EOF'
+TBL = [["अ", 10], ["इति", 42], ["k", 99]]
+PA  = [[10, 100], [20, 200]]
+sum_s(i, n, acc) = [i + 1, n, acc + i]
+sum_d(i, n, acc) = i > n
+-- choice sum_to: bounded sum loop
+sum_to(n) = until(sum_s(1, n, 0), sum_d) at 2
+mk_io(inp, outp) = write_file(outp, bcat_push(bcat_byte(bcat_push(bcat_new(256), inp, 0, 5), 45), inp, 5, length(inp)))
+ask [1, 2, [3, 4]]
+ask text([72, "ello ", "इत्यपि", 33])
+ask text(-12345, 10)
+ask text(255, 16)
+ask "Hello World" at [6, 11]
+ask "इति" at [0, 3]
+ask TBL at "इति"
+ask PA at 20
+ask PA at [0]
+ask ("इत्यपि" == "इत्यपि") * 10 + ([1, [2, 3]] == [1, [2, 3]])
+ask sum_to(100)
+ask mk_io(read_file(arg_str(1)), arg_str(2))
+ask (buf_set(buf_new(4), 2, 777) * 0) + str_find_byte("abc=def", 0, 7, 61)
+ask str_hash("hello", 0, 5) == str_hash("xxhelloyy", 2, 7)
+ask bytes(text(["RAW:", arg_str(3), text(10)]))
+EOF
+printf 'HelloWorld!' > "$_VT/h64_in.txt"
+"$ROOT/honeyspeakc.sh" compile "$_VT/prog_hny64.hny" -o "$_VT/prog_hny64.elf" >/dev/null
+H64_OUT="$("$_VT/prog_hny64.elf" "$_VT/h64_in.txt" "$_VT/h64_out.txt" "इति")"
+H64_EXP=$(printf '[1, 2, [3, 4]]\nHello इत्यपि!\n-12345\nff\nWorld\nइ\n42\n200\n[10, 100]\n11\n5050\n12\n3\n1\nRAW:इति')
+[[ "$H64_OUT" == "$H64_EXP" ]] || { echo "FAIL: prog_hny64.elf mismatch:"; printf '%s\n' "$H64_OUT"; exit 1; }
+[[ "$(cat "$_VT/h64_out.txt")" == "Hello-World!" ]] || { echo "FAIL: prog_hny64 file I/O mismatch"; exit 1; }
+"$ROOT/honeyspeakc.sh" compile "ask [0] at 1" -o "$_VT/prog_wall.elf" >/dev/null
+W64_RC=0; "$_VT/prog_wall.elf" >/dev/null 2>&1 || W64_RC=$?
+[[ "$W64_RC" -eq 3 ]] || { echo "FAIL: expected wall exit 3, got $W64_RC"; exit 1; }
+echo "[OK] C15 v0.6.0 HNY64 runtime verified live on CPU: heap lists, UTF-8 texts, at slice/pos/assoc-map/wall=3, structural ==, compiled until, Linux file I/O, buf_set, str_hash, str_find_byte & raw bytes()"
+
+# 7a1c. Self-Hosted Pure-HoneySpeak Native Tree-Shaker (`progs/treeshaker.hny` -> `out/hsc_treeshake.elf`, 0 AWK hot path!)
+"$ROOT/audit_stepping.sh" --strict --c7-check "$ROOT/progs/treeshaker.hny" | grep -q 'status=CLEAN'
+"$ROOT/honeyspeakc.sh" build-treeshaker --verify | grep -q 'TREESHAKER_SELF_HOST_OK:'
+if [[ -f "$SWARM_BUNDLE" ]]; then
+  cat "$SWARM_BUNDLE" "${HSC_LIBS[@]}" > "$_VT/u5m.hny"
+  E5='[todeva(jn(fromany("इति"), fromany("अपि"), 1)), hsb_cmd_id_v6("यन्त्रसंकलकः"), hcr_term_id("वाहकः")]'
+  HSC_TREESHAKE_ENGINE=awk "$ROOT/honeyspeakc.sh" treeshake "$_VT/u5m.hny" "$E5" -o "$_VT/ts_awk5.hny" >/dev/null
+  "$ROOT/honeyspeakc.sh" treeshake "$_VT/u5m.hny" "$E5" -o "$_VT/ts_nat5.hny" >/dev/null
+  cmp -s "$_VT/ts_awk5.hny" "$_VT/ts_nat5.hny" || { echo "FAIL: native treeshaker != AWK on 5 MiB unified bundle!"; exit 1; }
+  echo "[OK] Self-hosted native tree-shaker (out/hsc_treeshake.elf) verified SHA-256 byte-exact vs AWK on 5 MiB unified ecosystem bundle"
+fi
+
+# 7a1d. Native Compilation of Unmodified HoneySpeak Layer 1 `core.hny` External Sandhi (`compile-sanskrit --target sandhi --verify`)
+if [[ -f "$HS_ROOT/src/unified/core.hny" ]]; then
+  "$ROOT/honeyspeakc.sh" compile-sanskrit --target sandhi -o "$_VT/sandhi_native.elf" --verify | grep -q 'COMPILE_SANSKRIT_VERIFY_OK: target=sandhi'
+  echo "[OK] Unmodified HoneySpeak Layer 1 core.hny external sandhi compiled to standalone bare-metal x86-64 ELF & verified bit-exact (Deva == IAST + chk64 wall=3)"
+fi
 
 # 7a2. C13 Live `compile-witness --verify` (Deva == IAST SHA-256 byte-for-byte identity + planted-fault refusal!)
 WIT_PAIRS=(
