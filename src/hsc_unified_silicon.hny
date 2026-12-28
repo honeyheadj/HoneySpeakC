@@ -1,0 +1,769 @@
+-- HONEYSPEAKC LAYER C17: UNIFIED GENERAL-AST SILICON BACKEND (`एकीकृतशिला` / `ekīkṛtaśilā`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_unified_silicon.hny
+-- Version: v0.1.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO C++, ZERO Python, ZERO JS, ZERO LLVM!)
+-- Depends ONLY on Layers C1 (`hsc_ir.hny`), C4 (`hsc_spirv.hny`), C5 (`hsc_silicon.hny`),
+-- C6 (`hsc_netlist.hny`), and C14 (`hsc_ast_parser.hny`).
+--
+-- Compiles arbitrary general HoneySpeak holding/rule functions parsed by C14 (`hsa_pg_lines`)
+-- into a flat SSA/DAG Unified Silicon Middle IR (`HSU_IR`) and directly emits ALL THREE silicon targets:
+--   1. Direct Khronos SPIR-V 1.3 GPU Compute Shader binary (`hsu_emit_spirv`, C4 `hsv_verify_spv` compliant,
+--      plus full-ISA `hsu_emit_spirv_full` & extended 256-instruction verifier `hsu_verify_spv`)
+--   2. Direct Executable Bare-Metal Linux x86-64 256-bit AVX2 8-Lane SIMD ELF-64 (`hsu_emit_avx2_elf`)
+--   3. Direct Synthesizable 1-Cycle Verilog-2001 Systolic RTL (`hsu_emit_verilog` + `hsu_verify_verilog`)
+--
+-- Strict symbol prefix: ALL top-level identifiers use `hsu_` or `HSU_`.
+-- Pure library ONLY: ZERO top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+-- Every unavoidable AST/IR walk `until()` is annotated `-- choice <sym>: <why>` (0 unlabelled `until()`).
+
+-- =============================================================================
+-- SECTION 1: VERSION, ERROR CODES, IR OP TAGS & CLOSED-FORM ALGEBRA HELPERS
+-- =============================================================================
+HSU_VERSION = "v0.1.0"
+
+-- Structured lowering error codes (never emit silent garbage on invalid input!)
+HSU_ERR_OK               = 0
+HSU_ERR_PARSE            = 1
+HSU_ERR_STEPPING         = 2
+HSU_ERR_DUP_FN           = 3
+HSU_ERR_NO_KERNEL        = 4
+HSU_ERR_UNKNOWN_VAR      = 5
+HSU_ERR_UNSUPPORTED_OP   = 6
+HSU_ERR_UNSUPPORTED_CALL = 7
+HSU_ERR_UNSUPPORTED_NODE = 8
+HSU_ERR_BAD_ALONG        = 9
+HSU_ERR_RECURSION        = 10
+HSU_ERR_DIV_ZERO         = 11
+
+-- Middle IR SSA Op Codes (each instruction is `[op, a, b, c]`)
+HSU_OP_CONST      = 1
+HSU_OP_LOAD_U     = 2
+HSU_OP_LOAD_ALONG = 3
+HSU_OP_LOAD_HERE  = 4
+HSU_OP_NEG        = 5
+HSU_OP_ADD        = 6
+HSU_OP_SUB        = 7
+HSU_OP_MUL        = 8
+HSU_OP_DIV        = 9
+HSU_OP_MOD        = 10
+HSU_OP_CMP_EQ     = 11
+HSU_OP_CMP_NE     = 12
+HSU_OP_CMP_LT     = 13
+HSU_OP_CMP_LE     = 14
+HSU_OP_CMP_GT     = 15
+HSU_OP_CMP_GE     = 16
+HSU_OP_SELECT     = 17
+
+-- Linearity classification
+HSU_LIN_CONST     = 0
+HSU_LIN_LINEAR    = 1
+HSU_LIN_NONLINEAR = 2
+
+-- Lattice geometry tags
+HSU_GEOM_SQUARE = 0
+HSU_GEOM_HEX    = 1
+
+-- Binding kinds in lowering environment (`[name, kind, val]`)
+HSU_BIND_U      = 1
+HSU_BIND_HERE   = 2
+HSU_BIND_ALONG0 = 3
+HSU_BIND_REG    = 4
+
+-- Work-stack frame kinds for explicit-stack AST lowering
+HSU_WK_EVAL   = 1
+HSU_WK_EMIT1  = 2
+HSU_WK_EMIT2  = 3
+HSU_WK_EMIT3  = 4
+HSU_WK_POW    = 5
+HSU_WK_INLINE = 6
+HSU_WK_SIGN   = 7
+
+-- Safe dummy AST / IR sentinel records (100% wall-proof under eager Honey V1 evaluation!)
+HSU_DUM_ND   = [0, [0, 0], [0, 0], [0, 0]]
+HSU_DUM_CALL = [0, "", HSA_EMPTY, 0]
+HSU_DUM_FN   = ["", HSA_EMPTY, [0, [0, 0], [0, 0], [0, 0]]]
+HSU_DUM_META = [HSU_LIN_NONLINEAR, 0, 0]
+HSU_DUM_OP   = [0, 0, 0, 0]
+HSU_DUM_FR   = [0, [0, [0, 0], [0, 0], [0, 0]], HSA_EMPTY, 0]
+
+-- Typed eager-safe AST destructors (never index out-of-bounds or scalar in inactive branches!)
+hsu_nd_int_v(nd)   = [0, nd at [1]] at [((nd at [0]) == HSA_ND_INT)]
+hsu_nd_var_s(nd)   = ["", nd at [1]] at [((nd at [0]) == HSA_ND_VAR)]
+hsu_nd_neg_of(nd)  = [HSU_DUM_ND, nd] at [((nd at [0]) == HSA_ND_NEG)]
+hsu_nd_bin_of(nd)  = [HSU_DUM_ND, nd] at [((nd at [0]) == HSA_ND_BIN)]
+hsu_nd_sel_of(nd)  = [HSU_DUM_ND, nd] at [((nd at [0]) == HSA_ND_SEL)]
+hsu_nd_call_of(nd) = [HSU_DUM_CALL, nd] at [((nd at [0]) == HSA_ND_CALL)]
+hsu_nd_at_of(nd)   = [HSU_DUM_ND, nd] at [((nd at [0]) == HSA_ND_AT)]
+
+-- Safe signed integer to decimal string & guarded div/mod (0 `until`)
+hsu_i_str(n)       = [text(["-", text(0 - n, 10)]), text(n, 10)] at [(n >= 0)]
+hsu_safe_div(a, b) = a div ([1, b] at [(b != 0)])
+hsu_safe_mod(a, b) = a mod ([1, b] at [(b != 0)])
+hsu_bitor(m, bit)  = [m, m + (bit * (1 - ((m div ([1, bit] at [(bit > 0)])) mod 2)))] at [(bit > 0)]
+hsu_hasbit(m, bit) = [0, (m div ([1, bit] at [(bit > 0)])) mod 2] at [(bit > 0)]
+
+-- Closed-form exact power-of-2 exponent `k` for `n == 2^k` (`1 <= k <= 30`, 0 if not pow2; 0 `until`)
+hsu_p2_a(n) = (1 * (n == 2)) + (2 * (n == 4)) + (3 * (n == 8)) + (4 * (n == 16)) + (5 * (n == 32)) + (6 * (n == 64)) + (7 * (n == 128)) + (8 * (n == 256)) + (9 * (n == 512)) + (10 * (n == 1024))
+hsu_p2_b(n) = (11 * (n == 2048)) + (12 * (n == 4096)) + (13 * (n == 8192)) + (14 * (n == 16384)) + (15 * (n == 32768)) + (16 * (n == 65536)) + (17 * (n == 131072)) + (18 * (n == 262144)) + (19 * (n == 524288)) + (20 * (n == 1048576))
+hsu_p2_c(n) = (21 * (n == 2097152)) + (22 * (n == 4194304)) + (23 * (n == 8388608)) + (24 * (n == 16777216)) + (25 * (n == 33554432)) + (26 * (n == 67108864)) + (27 * (n == 134217728)) + (28 * (n == 268435456)) + (29 * (n == 536870912)) + (30 * (n == 1073741824))
+hsu_log2_pow2(n) = hsu_p2_a(n) + hsu_p2_b(n) + hsu_p2_c(n)
+
+-- Exact modular inverse mod 2^32 for any odd integer via 5-step Hensel-Newton lift (0 `until`)
+hsu_hn_step(x, b) = hsi_mod_pos(x * (2 - (b * x)), 4294967296)
+hsu_inv_mod32(b)  = hsu_hn_step(hsu_hn_step(hsu_hn_step(hsu_hn_step(hsu_hn_step(1, b), b), b), b), b)
+
+-- =============================================================================
+-- SECTION 2: TYPED CONS-LIST UTILITIES, NEIGHBOR GEOMETRY & METADATA EXTRACTION
+-- =============================================================================
+-- Eager-safe typed `top` for cons-lists (`s = [len, [head, tail]]` or `[0, 0]`)
+hsu_top_d(s, def) = ([[def, 0], s at [1]] at [(s at [0]) > 0]) at [0]
+hsu_itop(s)       = hsu_top_d(s, 0)
+hsu_stop(s)       = hsu_top_d(s, "")
+hsu_ntop(s)       = hsu_top_d(s, HSU_DUM_ND)
+hsu_ftop(s)       = hsu_top_d(s, HSU_DUM_FN)
+hsu_otop(s)       = hsu_top_d(s, HSU_DUM_OP)
+hsu_mtop(s)       = hsu_top_d(s, HSU_DUM_META)
+hsu_frtop(s)      = hsu_top_d(s, HSU_DUM_FR)
+
+-- Safe indexed access into cons-list (0-based from head) with typed default
+hsu_nth_step(rem, k) = [hsa_pop(rem), k - 1]
+hsu_nth_done(rem, k) = ((k <= 0) + (hsa_len(rem) == 0)) > 0
+-- choice hsu_cons_nth_d: bounded cons-list indexed lookup with typed default
+hsu_cons_nth_d(s, idx, def) = [def, hsu_top_d(until(hsu_nth_step([HSA_EMPTY, s] at [(idx >= 0) * (idx < hsa_len(s))], idx * (idx >= 0) * (idx < hsa_len(s))), hsu_nth_done) at 0, def)] at [(idx >= 0) * (idx < hsa_len(s))]
+hsu_int_nth(s, idx)  = hsu_cons_nth_d(s, idx, 0)
+hsu_ast_nth(s, idx)  = hsu_cons_nth_d(s, idx, HSU_DUM_ND)
+hsu_meta_nth(s, idx) = hsu_cons_nth_d(s, idx, HSU_DUM_META)
+hsu_op_nth(s, idx)   = hsu_cons_nth_d(s, idx, HSU_DUM_OP)
+
+-- Look up a function `[nm, params, body]` by name in cons-list `funcs` -> `[found, fn_entry]`
+hsu_ff_step(rem, nm, fnd, res) = [hsa_pop(rem), nm, (fnd + ((hsu_ftop(rem) at [0]) == nm)) > 0, [res, hsu_ftop(rem)] at [(1 - fnd) * ((hsu_ftop(rem) at [0]) == nm)]]
+hsu_ff_done(rem, nm, fnd, res) = ((hsa_len(rem) == 0) + fnd) > 0
+hsu_ff_unp(r) = [r at 2, r at 3]
+-- choice hsu_find_fn: linear function-table lookup by name
+hsu_find_fn(funcs, nm) = hsu_ff_unp(until(hsu_ff_step(funcs, nm, 0, HSU_DUM_FN), hsu_ff_done))
+
+-- Look up variable binding `[nm, kind, val]` in environment cons-list -> `[found, kind, val]`
+hsu_btop(s) = hsu_top_d(s, ["", 0, 0])
+hsu_fe_step(rem, nm, fnd, k, v) = [hsa_pop(rem), nm, (fnd + ((hsu_btop(rem) at [0]) == nm)) > 0, [k, hsu_btop(rem) at [1]] at [(1 - fnd) * ((hsu_btop(rem) at [0]) == nm)], [v, hsu_btop(rem) at [2]] at [(1 - fnd) * ((hsu_btop(rem) at [0]) == nm)]]
+hsu_fe_done(rem, nm, fnd, k, v) = ((hsa_len(rem) == 0) + fnd) > 0
+hsu_fe_unp(r) = [r at 2, r at 3, r at 4]
+-- choice hsu_find_env: linear lexical environment lookup
+hsu_find_env(env, nm) = hsu_fe_unp(until(hsu_fe_step(env, nm, 0, 0, 0), hsu_fe_done))
+
+-- Closed-form 2D toroidal neighbor index matching Honey V1 `square(2)` & `hexagonal(2)` (0 `until`)
+hsu_nbr_sq(x, y, d, w, h) = [(y * w) + ((x + 1) mod w), (((y + 1) mod h) * w) + x, (y * w) + (((x + w) - 1) mod w), ((((y + h) - 1) mod h) * w) + x, (((y + 1) mod h) * w) + ((x + 1) mod w), ((((y + h) - 1) mod h) * w) + (((x + w) - 1) mod w)] at [hsi_cl(d, 5)]
+hsu_nbr_hx_o(x, y, yo, d, w, h) = [(y * w) + ((x + 1) mod w), (((y + 1) mod h) * w) + ((x + yo) mod w), (((y + 1) mod h) * w) + ((((x + w) + yo) - 1) mod w), (y * w) + (((x + w) - 1) mod w), ((((y + h) - 1) mod h) * w) + ((((x + w) + yo) - 1) mod w), ((((y + h) - 1) mod h) * w) + ((x + yo) mod w)] at [hsi_cl(d, 5)]
+hsu_nbr_idx(i, d, w, h, geom) = [hsu_nbr_sq(i mod w, i div w, d, w, h), hsu_nbr_hx_o(i mod w, i div w, (i div w) mod 2, d, w, h)] at [(geom == HSU_GEOM_HEX)]
+
+-- Scan integer digits starting at `i` in `src` (safe bounded scanner) -> `[next_i, val, got]`
+hsu_ci_step(src, n, j, acc) = [src, n, j + 1, (acc * 10) + (hsa_b(src, n, j) - 48)]
+hsu_ci_done(src, n, j, acc) = ((j >= n) + (1 - hsa_is_dig(hsa_b(src, n, j)))) > 0
+hsu_ci_fin(j0, r) = [r at 2, r at 3, (r at 2) > j0]
+-- choice hsu_scan_cint: scan metadata decimal integer inside comment
+hsu_scan_cint(src, n, j0) = hsu_ci_fin(j0, until(hsu_ci_step(src, n, j0, 0), hsu_ci_done))
+
+-- Parse key=value metadata inside comment lines (`-- w=8 h=1 m=997 ticks=1 seed=7 after 5 hex`)
+hsu_cm_is_kw(src, n, i, kw) = (i >= 0) * ((i + length(kw)) <= n) * (hsa_sl(src, n, i, i + length(kw)) == kw) * ((i == 0) + (1 - hsa_is_id(hsa_b(src, n, i - 1))) > 0)
+hsu_cm_tag(src, n, i) = [[[[[[[0, 1] at [hsu_cm_is_kw(src, n, i, "w=")], 2] at [hsu_cm_is_kw(src, n, i, "h=")], 3] at [hsu_cm_is_kw(src, n, i, "m=")], 4] at [hsu_cm_is_kw(src, n, i, "ticks=")], 5] at [hsu_cm_is_kw(src, n, i, "seed=")], 6] at [hsu_cm_is_kw(src, n, i, "after ")], 7] at [hsu_cm_is_kw(src, n, i, "hex")]
+hsu_cm_off(tg) = [0, 2, 2, 2, 6, 5, 6, 3] at [tg]
+
+hsu_cm_apply(src, n, i, w, h, m, tk, sd, gm, tg, r) = [src, n, [i + 1, r at [0]] at [(tg >= 1) * (tg <= 6) * (r at [2])], 1, [w, r at [1]] at [(tg == 1) * (r at [2]) * ((r at [1]) >= 1)], [h, r at [1]] at [(tg == 2) * (r at [2]) * ((r at [1]) >= 1)], [m, r at [1]] at [(tg == 3) * (r at [2])], [tk, r at [1]] at [((tg == 4) + (tg == 6) > 0) * (r at [2]) * ((r at [1]) >= 1)], [sd, r at [1]] at [(tg == 5) * (r at [2])], [gm, HSU_GEOM_HEX] at [(tg == 7)]]
+hsu_cm_in(src, n, i, w, h, m, tk, sd, gm, tg) = [[src, n, i + 1, 1, w, h, m, tk, sd, gm], hsu_cm_apply(src, n, i, w, h, m, tk, sd, gm, tg, hsu_scan_cint(src, n, [n, i + hsu_cm_off(tg)] at [(tg >= 1) * (tg <= 6)]))] at [(tg > 0)]
+hsu_cm_step_c(src, n, i, inc, w, h, m, tk, sd, gm, b, b1) = [[src, n, i + 1 + ((b == 45) * (b1 == 45)), (b == 45) * (b1 == 45), w, h, m, tk, sd, gm], [[src, n, i + 1, 0, w, h, m, tk, sd, gm], hsu_cm_in(src, n, i, w, h, m, tk, sd, gm, hsu_cm_tag(src, n, i))] at [(b != 10)]] at [inc]
+hsu_cm_step(src, n, i, inc, w, h, m, tk, sd, gm) = hsu_cm_step_c(src, n, i, inc, w, h, m, tk, sd, gm, hsa_b(src, n, i), hsa_b(src, n, i + 1))
+hsu_cm_done(src, n, i, inc, w, h, m, tk, sd, gm) = i >= n
+hsu_cm_unp(r) = [r at 4, r at 5, r at 6, r at 7, r at 8, r at 9]
+-- choice hsu_scan_cmt_meta: scan source comments for grid/seed/mod/ticks metadata
+hsu_scan_cmt_meta(src) = hsu_cm_unp(until(hsu_cm_step(src, length(src), 0, 0, 8, 1, 0, 1, 1, HSU_GEOM_SQUARE), hsu_cm_done))
+
+-- Extract signed integer from a literal AST node (`INT(v)` or `NEG(INT(v))`) -> `[ok, val]` (eager-safe!)
+hsu_ast_lit_neg(sub) = [[0, 0], [1, 0 - hsu_nd_int_v(sub)]] at [((sub at [0]) == HSA_ND_INT)]
+hsu_ast_lit(nd)      = [[hsu_ast_lit_neg(hsu_nd_neg_of(nd) at [1]), [1, hsu_nd_int_v(nd)]] at [((nd at [0]) == HSA_ND_INT)]] at [0]
+
+-- Extract up to 8 integer elements from an `HSA_ND_LIST` of literal ASTs -> `[ok, [v0..v7]]`
+hsu_l8_el(items, idx) = hsu_ast_lit(hsu_ast_nth(items, idx mod ([1, hsa_len(items)] at [(hsa_len(items) > 0)])))
+hsu_l8_ok(items) = (hsa_len(items) >= 1) * (hsu_l8_el(items, 0) at [0]) * (hsu_l8_el(items, 1) at [0]) * (hsu_l8_el(items, 2) at [0]) * (hsu_l8_el(items, 3) at [0]) * (hsu_l8_el(items, 4) at [0]) * (hsu_l8_el(items, 5) at [0]) * (hsu_l8_el(items, 6) at [0]) * (hsu_l8_el(items, 7) at [0])
+hsu_l8_vec(items) = [hsu_l8_el(items, 0) at [1], hsu_l8_el(items, 1) at [1], hsu_l8_el(items, 2) at [1], hsu_l8_el(items, 3) at [1], hsu_l8_el(items, 4) at [1], hsu_l8_el(items, 5) at [1], hsu_l8_el(items, 6) at [1], hsu_l8_el(items, 7) at [1]]
+hsu_extract_list8(nd) = [[0, [0, 0, 0, 0, 0, 0, 0, 0]], [hsu_l8_ok(hsa_nd_items(nd)), hsu_l8_vec(hsa_nd_items(nd))]] at [((nd at [0]) == HSA_ND_LIST) * (hsa_len(hsa_nd_items(nd)) >= 1)]
+
+-- Check if AST node represents `hexagonal(...)` (directly or via 0-arg def in `funcs`)
+hsu_is_hex_nd(nd) = ((nd at [0]) == HSA_ND_CALL) * ((hsu_nd_call_of(nd) at [1]) == "hexagonal")
+hsu_is_hex_ref(nd, funcs) = [hsu_is_hex_nd(nd), hsu_is_hex_nd((hsu_find_fn(funcs, hsu_nd_var_s(nd)) at [1]) at [2])] at [((nd at [0]) == HSA_ND_VAR) * (hsu_find_fn(funcs, hsu_nd_var_s(nd)) at [0])]
+hsu_is_geom_def(nd) = ((nd at [0]) == HSA_ND_CALL) * (((hsu_nd_call_of(nd) at [1]) == "square") + ((hsu_nd_call_of(nd) at [1]) == "hexagonal") + ((hsu_nd_call_of(nd) at [1]) == "holding") > 0)
+
+-- Inspect `holding(geom, [W, H], init)` call AST (unwrapping optional `read(holding(...), ...)`)
+hsu_unwrap_hold(nd)  = [nd, hsu_ntop(hsa_nd_cargs(nd))] at [((nd at [0]) == HSA_ND_CALL) * ((hsu_nd_call_of(nd) at [1]) == "read") * (hsa_len(hsa_nd_cargs(nd)) >= 1)]
+hsu_is_hold_call(nd) = ((nd at [0]) == HSA_ND_CALL) * ((hsu_nd_call_of(nd) at [1]) == "holding") * (hsa_len(hsa_nd_cargs(nd)) >= 2)
+
+-- Extract `[has_h, w, h, geom, has_init, init_vec, has_seed, seed]` from one `holding(...)` AST
+hsu_hold_shape_w(sh) = [0, hsu_ast_lit(hsu_ntop(hsa_nd_items(sh))) at [1]] at [((sh at [0]) == HSA_ND_LIST) * (hsa_len(hsa_nd_items(sh)) >= 1) * (hsu_ast_lit(hsu_ntop(hsa_nd_items(sh))) at [0])]
+hsu_hold_shape_h(sh) = [1, hsu_ast_lit(hsu_ntop(hsa_pop(hsa_nd_items(sh)))) at [1]] at [((sh at [0]) == HSA_ND_LIST) * (hsa_len(hsa_nd_items(sh)) >= 2) * (hsu_ast_lit(hsu_ntop(hsa_pop(hsa_nd_items(sh)))) at [0])]
+hsu_hold_init_a2(a2) = [hsu_extract_list8(a2) at [0], hsu_extract_list8(a2) at [1], hsu_ast_lit(a2) at [0], hsu_ast_lit(a2) at [1]]
+hsu_hold_init_info(args) = [[0, [0, 0, 0, 0, 0, 0, 0, 0], 0, 0], hsu_hold_init_a2(hsu_ntop(hsa_pop(hsa_pop(args))))] at [(hsa_len(args) >= 3)]
+hsu_hold_parse_args(args, funcs, hi) = [1, hsu_hold_shape_w(hsu_ntop(hsa_pop(args))), hsu_hold_shape_h(hsu_ntop(hsa_pop(args))), hsu_is_hex_ref(hsu_ntop(args), funcs), hi at [0], hi at [1], hi at [2], hi at [3]]
+hsu_hold_parse(nd, funcs) = [[0, 0, 0, 0, 0, [0, 0, 0, 0, 0, 0, 0, 0], 0, 0], hsu_hold_parse_args(hsa_nd_cargs(nd), funcs, hsu_hold_init_info(hsa_nd_cargs(nd)))] at [hsu_is_hold_call(nd)]
+
+-- Scan all `funcs` for holding metadata -> `[w, h, geom, has_init, init_vec, seed]`
+hsu_hm_upd(w, h, gm, hi, iv, sd, hp) = [[w, hp at [1]] at [(hp at [0]) * ((hp at [1]) >= 1)], [h, hp at [2]] at [(hp at [0]) * ((hp at [2]) >= 1)], [gm, hp at [3]] at [(hp at [0])], [hi, 1] at [(hp at [0]) * (hp at [4])], [iv, hp at [5]] at [(hp at [0]) * (hp at [4])], [sd, hp at [7]] at [(hp at [0]) * (hp at [6])]]
+hsu_hm_step_u(rem, funcs, u) = [hsa_pop(rem), funcs, u at [0], u at [1], u at [2], u at [3], u at [4], u at [5]]
+hsu_hm_step(rem, funcs, w, h, gm, hi, iv, sd) = hsu_hm_step_u(rem, funcs, hsu_hm_upd(w, h, gm, hi, iv, sd, hsu_hold_parse(hsu_unwrap_hold(hsu_ftop(rem) at [2]), funcs)))
+hsu_hm_done(rem, funcs, w, h, gm, hi, iv, sd) = hsa_len(rem) == 0
+hsu_hm_unp(r) = [r at 2, r at 3, r at 4, r at 5, r at 6, r at 7]
+-- choice hsu_scan_hold_meta: scan AST definitions for holding() shape & initial lane vector
+hsu_scan_hold_meta(funcs, w0, h0, gm0, sd0) = hsu_hm_unp(until(hsu_hm_step(funcs, funcs, w0, h0, gm0, 0, [0, 0, 0, 0, 0, 0, 0, 0], sd0), hsu_hm_done))
+
+-- Scan `asks` for `ask fn(p) after T` or `ask fn(p)` -> `[kernel_hint, ticks]`
+hsu_ak_is_aft(nd)    = ((nd at [0]) == HSA_ND_BIN) * ((hsu_nd_bin_of(nd) at [1]) == HSA_OP_AFTER)
+hsu_ak_inner(nd)     = [nd, hsu_nd_bin_of(nd) at [2]] at [hsu_ak_is_aft(nd)]
+hsu_ak_ticks(nd, tk) = [tk, hsu_ast_lit(hsu_nd_bin_of(nd) at [3]) at [1]] at [hsu_ak_is_aft(nd) * (hsu_ast_lit(hsu_nd_bin_of(nd) at [3]) at [0]) * ((hsu_ast_lit(hsu_nd_bin_of(nd) at [3]) at [1]) >= 1)]
+hsu_ak_kname(nd, kn) = [kn, hsu_nd_call_of(hsu_ak_inner(nd)) at [1]] at [((hsu_ak_inner(nd) at [0]) == HSA_ND_CALL)]
+hsu_ak_step(rem, kn, tk) = [hsa_pop(rem), hsu_ak_kname(hsu_ntop(rem), kn), hsu_ak_ticks(hsu_ntop(rem), tk)]
+hsu_ak_done(rem, kn, tk) = hsa_len(rem) == 0
+hsu_ak_unp(r) = [r at 1, r at 2]
+-- choice hsu_scan_asks_meta: extract target kernel name and tick count from ask directives
+hsu_scan_asks_meta(asks, tk0) = hsu_ak_unp(until(hsu_ak_step(asks, "", tk0), hsu_ak_done))
+
+-- Pick target kernel function: prefer `ask` hint if arity>=1, else LAST function with arity>=1
+hsu_pk_step(rem, best, found) = [hsa_pop(rem), [best, hsu_ftop(rem)] at [(hsa_len(hsu_ftop(rem) at [1]) >= 1)], (found + (hsa_len(hsu_ftop(rem) at [1]) >= 1)) > 0]
+hsu_pk_done(rem, best, found) = hsa_len(rem) == 0
+hsu_pk_unp(r) = [r at 2, r at 1]
+-- choice hsu_pick_last_fn: select last parameterized function definition as default kernel
+hsu_pick_last_fn(funcs) = hsu_pk_unp(until(hsu_pk_step(funcs, HSU_DUM_FN, 0), hsu_pk_done))
+
+hsu_pick_kernel_h(funcs, hint_res) = [hsu_pick_last_fn(funcs), [1, hint_res at [1]]] at [(hint_res at [0]) * (hsa_len((hint_res at [1]) at [1]) >= 1)]
+hsu_pick_kernel(funcs, kn_hint) = [hsu_pick_last_fn(funcs), hsu_pick_kernel_h(funcs, hsu_find_fn(funcs, kn_hint))] at [(length(kn_hint) > 0)]
+
+-- Build initial 8-lane vector (either explicit holding init or deterministic `[seed+0 .. seed+7]`)
+hsu_seed_vec8(sd) = [sd, sd + 1, sd + 2, sd + 3, sd + 4, sd + 5, sd + 6, sd + 7]
+
+-- =============================================================================
+-- SECTION 3: GENERAL C14 AST -> UNIFIED SILICON MIDDLE IR (`hsu_lower_ast`)
+-- =============================================================================
+-- Build initial kernel parameter environment (`p0 -> LOAD_U`, `p1 -> LOAD_HERE|LOAD_ALONG0`, ...)
+hsu_is_here_param(nm) = ((nm == "i") + (nm == "here") + (nm == "idx") + (nm == "pos")) > 0
+hsu_kenv_bind(nm, idx) = [[nm, HSU_BIND_ALONG0, idx - 1], [[nm, HSU_BIND_ALONG0, 0], [nm, HSU_BIND_HERE, 0]] at [hsu_is_here_param(nm)], [nm, HSU_BIND_U, 0]] at [(2 * (idx == 0)) + (1 * (idx == 1))]
+hsu_ke_step(rem, idx, acc) = [hsa_pop(rem), idx + 1, hsa_push(acc, hsu_kenv_bind(hsu_stop(rem), idx))]
+hsu_ke_done(rem, idx, acc) = hsa_len(rem) == 0
+-- choice hsu_mk_kernel_env: bind kernel parameters into lowering environment
+hsu_mk_kernel_env(params) = until(hsu_ke_step(params, 0, HSA_EMPTY), hsu_ke_done) at 2
+
+-- Lookup SSA register metadata `[lin, is_const, cval]` and op from reversed stacks
+hsu_meta_get(meta_rev, n_ops, rid)  = hsu_meta_nth(meta_rev, (n_ops - 1) - rid)
+hsu_op_at_rev(ops_rev, n_ops, rid)  = hsu_op_nth(ops_rev, (n_ops - 1) - rid)
+
+-- Compute linearity metadata `[lin, is_const, cval]` for binary SSA ops (0 `until`)
+hsu_bin_lin_mul(la, lb) = [HSU_LIN_NONLINEAR, [HSU_LIN_LINEAR, HSU_LIN_CONST] at [(la == 0) * (lb == 0)]] at [((la == 0) * (lb <= 1)) + ((lb == 0) * (la <= 1)) > 0]
+hsu_bin_lin(op, la, lb) = [[HSU_LIN_NONLINEAR, hsu_bin_lin_mul(la, lb)] at [(op == HSU_OP_MUL)], hsi_max2(la, lb)] at [((op == HSU_OP_ADD) + (op == HSU_OP_SUB)) > 0]
+hsu_bin_cf_val(op, a, b) = [0, a + b, a - b, a * b, hsu_safe_div(a, b), hsu_safe_mod(a, b), (a == b), (a != b), (a < b), (a <= b), (a > b), (a >= b)] at [hsi_cl(op - 5, 11) * (op >= 6) * (op <= 16)]
+hsu_bin_meta(op, ma, mb) = [[hsu_bin_lin(op, ma at [0], mb at [0]), 0, 0], [HSU_LIN_CONST, 1, hsu_bin_cf_val(op, ma at [2], mb at [2])]] at [(ma at [1]) * (mb at [1]) * (1 - (((op == HSU_OP_DIV) + (op == HSU_OP_MOD) > 0) * ((mb at [2]) == 0)))]
+
+-- Emit one SSA op into `[ops_rev, meta_rev, n_ops, uses_mask]` -> `[new_ops_rev, new_meta_rev, new_n, new_uses, new_rid]`
+hsu_emit_op(ops_rev, meta_rev, n_ops, uses, inst, meta, ubit) = [hsa_push(ops_rev, inst), hsa_push(meta_rev, meta), n_ops + 1, hsu_bitor(uses, ubit), n_ops]
+
+-- Map C14 binary op code -> HSU_OP code (0 if unsupported inside cell kernel)
+hsu_map_binop(op) = [[[[[[[[[[[0, HSU_OP_ADD] at [(op == HSA_OP_ADD)], HSU_OP_SUB] at [(op == HSA_OP_SUB)], HSU_OP_MUL] at [(op == HSA_OP_MUL)], HSU_OP_DIV] at [(op == HSA_OP_DIV)], HSU_OP_MOD] at [(op == HSA_OP_MOD)], HSU_OP_CMP_EQ] at [(op == HSA_OP_EQ)], HSU_OP_CMP_NE] at [(op == HSA_OP_NEQ)], HSU_OP_CMP_LT] at [(op == HSA_OP_LT)], HSU_OP_CMP_LE] at [(op == HSA_OP_LE)], HSU_OP_CMP_GT] at [(op == HSA_OP_GT)], HSU_OP_CMP_GE] at [(op == HSA_OP_GE)]
+
+-- Evaluate a small constant AST (for `along(u, d)` direction or `x ^ k` exponent) -> `[ok, val]`
+hsu_ca_var(nm, funcs) = [[0, 0], hsu_ast_lit((hsu_find_fn(funcs, nm) at [1]) at [2])] at [(hsu_find_fn(funcs, nm) at [0]) * (hsa_len((hsu_find_fn(funcs, nm) at [1]) at [1]) == 0)]
+hsu_const_ast(nd, funcs) = [hsu_ast_lit(nd), hsu_ca_var(hsu_nd_var_s(nd), funcs)] at [((nd at [0]) == HSA_ND_VAR)]
+
+-- Push reversed args list onto `wk` for inline helper call
+hsu_pa_step(rem, wk, env, dep) = [hsa_pop(rem), hsa_push(wk, [HSU_WK_EVAL, hsu_ntop(rem), env, dep]), env, dep]
+hsu_pa_done(rem, wk, env, dep) = hsa_len(rem) == 0
+-- choice hsu_push_args_wk: push helper call argument ASTs onto explicit lowering work-stack
+hsu_push_args_wk(args_fwd, wk, env, dep) = until(hsu_pa_step(hsa_rev(args_fwd), wk, env, dep), hsu_pa_done) at 1
+
+-- Pop `k` argument regs from `vs` and bind them to `params_fwd` in new environment -> `[new_vs, new_env]`
+hsu_ba_step(ps_rev, vs, env) = [hsa_pop(ps_rev), hsa_pop(vs), hsa_push(env, [hsu_stop(ps_rev), HSU_BIND_REG, hsu_itop(vs)])]
+hsu_ba_done(ps_rev, vs, env) = hsa_len(ps_rev) == 0
+hsu_ba_unp(r) = [r at 1, r at 2]
+-- choice hsu_bind_inline_args: bind evaluated SSA regs to inlined helper parameters
+hsu_bind_inline_args(params_fwd, vs) = hsu_ba_unp(until(hsu_ba_step(hsa_rev(params_fwd), vs, HSA_EMPTY), hsu_ba_done))
+
+-- Lower `a ^ k` (`0 <= k <= 8`) into SSA MUL chain
+hsu_pw_step(k, base, acc, ops, meta, n, uses) = [k - 1, base, n, hsa_push(ops, [HSU_OP_MUL, acc, base, 0]), hsa_push(meta, hsu_bin_meta(HSU_OP_MUL, hsu_meta_get(meta, n, acc), hsu_meta_get(meta, n, base))), n + 1, uses]
+hsu_pw_done(k, base, acc, ops, meta, n, uses) = k <= 1
+hsu_pw_unp(r) = [r at 2, r at 3, r at 4, r at 5, r at 6]
+-- choice hsu_lower_pow: unroll small integer exponentiation a^k (k <= 8) into MUL chain
+hsu_lower_pow_ge1(k, base, ops, meta, n, uses) = hsu_pw_unp(until(hsu_pw_step(k, base, base, ops, meta, n, uses), hsu_pw_done))
+hsu_lower_pow(k, base, ops, meta, n, uses) = [hsu_lower_pow_ge1(k, base, ops, meta, n, uses), [n, hsa_push(ops, [HSU_OP_CONST, 1, 0, 0]), hsa_push(meta, [HSU_LIN_CONST, 1, 1]), n + 1, uses]] at [(k == 0)]
+
+-- State tuple for lowering loop: `[wk, vs, ops, meta, n, uses, err, funcs]`
+hsu_lw_err(wk, vs, ops, meta, n, uses, er, funcs) = [HSA_EMPTY, vs, ops, meta, n, uses, er, funcs]
+hsu_lw_push_res(wk, vs, em, funcs) = [wk, hsa_push(vs, em at [4]), em at [0], em at [1], em at [2], em at [3], HSU_ERR_OK, funcs]
+
+-- Handle `HSA_ND_VAR`
+hsu_lw_var_fn(wk, vs, ops, meta, n, uses, funcs, dep, fnd_fn) = [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_UNKNOWN_VAR, funcs), [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_RECURSION, funcs), [hsa_push(wk, [HSU_WK_EVAL, (fnd_fn at [1]) at [2], HSA_EMPTY, dep + 1]), vs, ops, meta, n, uses, HSU_ERR_OK, funcs]] at [(dep < 8)]] at [(fnd_fn at [0]) * (hsa_len((fnd_fn at [1]) at [1]) == 0) * (1 - hsu_is_geom_def((fnd_fn at [1]) at [2]))]
+
+hsu_lw_var_env(wk, vs, ops, meta, n, uses, funcs, bnd) = [hsu_lw_push_res(wk, vs, hsu_emit_op(ops, meta, n, uses, [HSU_OP_LOAD_U, 0, 0, 0], [HSU_LIN_LINEAR, 0, 0], 0), funcs), hsu_lw_push_res(wk, vs, hsu_emit_op(ops, meta, n, uses, [HSU_OP_LOAD_HERE, 0, 0, 0], [HSU_LIN_LINEAR, 0, 0], 64), funcs), hsu_lw_push_res(wk, vs, hsu_emit_op(ops, meta, n, uses, [HSU_OP_LOAD_ALONG, bnd at [2], 0, 0], [HSU_LIN_LINEAR, 0, 0], hsi_pow2(hsi_cl(bnd at [2], 5))), funcs), [wk, hsa_push(vs, bnd at [2]), ops, meta, n, uses, HSU_ERR_OK, funcs]] at [hsi_cl((bnd at [1]) - 1, 3)]
+
+hsu_lw_var(wk, vs, ops, meta, n, uses, funcs, env, dep, nm) = [[hsu_lw_var_fn(wk, vs, ops, meta, n, uses, funcs, dep, hsu_find_fn(funcs, nm)), hsu_lw_var_env(wk, vs, ops, meta, n, uses, funcs, hsu_find_env(env, nm))] at [(hsu_find_env(env, nm) at [0])], hsu_lw_push_res(wk, vs, hsu_emit_op(ops, meta, n, uses, [HSU_OP_LOAD_HERE, 0, 0, 0], [HSU_LIN_LINEAR, 0, 0], 64), funcs)] at [(nm == "here")]
+
+-- Handle `HSA_ND_BIN` (incl. small constant `^` exponent; uses `hsu_nd_bin_of` so eager-safe!)
+hsu_lw_bin_pow(wk, vs, ops, meta, n, uses, funcs, env, dep, lhs, cexp) = [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_UNSUPPORTED_OP, funcs), [hsa_push(hsa_push(wk, [HSU_WK_POW, cexp at [1], 0, 0]), [HSU_WK_EVAL, lhs, env, dep]), vs, ops, meta, n, uses, HSU_ERR_OK, funcs]] at [(cexp at [0]) * ((cexp at [1]) >= 0) * ((cexp at [1]) <= 8)]
+hsu_lw_bin_op(wk, vs, ops, meta, n, uses, funcs, env, dep, hop, lhs, rhs) = [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_UNSUPPORTED_OP, funcs), [hsa_push(hsa_push(hsa_push(wk, [HSU_WK_EMIT2, hop, 0, 0]), [HSU_WK_EVAL, rhs, env, dep]), [HSU_WK_EVAL, lhs, env, dep]), vs, ops, meta, n, uses, HSU_ERR_OK, funcs]] at [(hop > 0)]
+hsu_lw_bin(wk, vs, ops, meta, n, uses, funcs, env, dep, bnd) = [hsu_lw_bin_op(wk, vs, ops, meta, n, uses, funcs, env, dep, hsu_map_binop(bnd at [1]), bnd at [2], bnd at [3]), hsu_lw_bin_pow(wk, vs, ops, meta, n, uses, funcs, env, dep, bnd at [2], hsu_const_ast(bnd at [3], funcs))] at [((bnd at [1]) == HSA_OP_POW)]
+
+-- Handle `HSA_ND_AT` (`here at [0]` -> axis 1, `here at [1]` -> axis 2; uses `hsu_nd_at_of`!)
+hsu_lw_at_ax(idx_nd) = [0, 1 + hsu_nd_int_v(idx_nd)] at [((idx_nd at [0]) == HSA_ND_INT) * ((hsu_nd_int_v(idx_nd) == 0) + (hsu_nd_int_v(idx_nd) == 1) > 0)]
+hsu_lw_at(wk, vs, ops, meta, n, uses, funcs, and_n) = [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_UNSUPPORTED_NODE, funcs), hsu_lw_push_res(wk, vs, hsu_emit_op(ops, meta, n, uses, [HSU_OP_LOAD_HERE, hsu_lw_at_ax(and_n at [2]), 0, 0], [HSU_LIN_LINEAR, 0, 0], 64), funcs)] at [(((and_n at [1]) at [0]) == HSA_ND_VAR) * (hsu_nd_var_s(and_n at [1]) == "here") * (hsu_lw_at_ax(and_n at [2]) > 0)]
+
+-- Handle `HSA_ND_CALL`: `along(u, d)`, `zero(x)`, `sign(x)`, or pure user-defined helper inline!
+hsu_arg0_is_u(a0, env, ops, n) = ((a0 at [0]) == HSA_ND_VAR) * (hsu_find_env(env, hsu_nd_var_s(a0)) at [0]) * (((hsu_find_env(env, hsu_nd_var_s(a0)) at [1]) == HSU_BIND_U) + (((hsu_find_env(env, hsu_nd_var_s(a0)) at [1]) == HSU_BIND_REG) * ((hsu_op_at_rev(ops, n, hsu_find_env(env, hsu_nd_var_s(a0)) at [2]) at [0]) == HSU_OP_LOAD_U)) > 0)
+hsu_lw_along_d(wk, vs, ops, meta, n, uses, funcs, a0_ok, dc) = [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_BAD_ALONG, funcs), hsu_lw_push_res(wk, vs, hsu_emit_op(ops, meta, n, uses, [HSU_OP_LOAD_ALONG, dc at [1], 0, 0], [HSU_LIN_LINEAR, 0, 0], hsi_pow2(hsi_cl(dc at [1], 5))), funcs)] at [a0_ok * (dc at [0]) * ((dc at [1]) >= 0) * ((dc at [1]) <= 5)]
+hsu_lw_along(wk, vs, ops, meta, n, uses, funcs, env, args) = [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_BAD_ALONG, funcs), hsu_lw_along_d(wk, vs, ops, meta, n, uses, funcs, hsu_arg0_is_u(hsu_ntop(args), env, ops, n), hsu_const_ast(hsu_ntop(hsa_pop(args)), funcs))] at [(hsa_len(args) == 2)]
+
+hsu_lw_zero_call(wk, vs, ops, meta, n, uses, funcs, env, dep, args) = [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_UNSUPPORTED_CALL, funcs), [hsa_push(hsa_push(hsa_push(wk, [HSU_WK_EMIT2, HSU_OP_CMP_EQ, 0, 0]), [HSU_WK_EVAL, [HSA_ND_INT, 0], env, dep]), [HSU_WK_EVAL, hsu_ntop(args), env, dep]), vs, ops, meta, n, uses, HSU_ERR_OK, funcs]] at [(hsa_len(args) == 1)]
+hsu_lw_sign_call(wk, vs, ops, meta, n, uses, funcs, env, dep, args) = [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_UNSUPPORTED_CALL, funcs), [hsa_push(hsa_push(wk, [HSU_WK_SIGN, 0, 0, 0]), [HSU_WK_EVAL, hsu_ntop(args), env, dep]), vs, ops, meta, n, uses, HSU_ERR_OK, funcs]] at [(hsa_len(args) == 1)]
+
+hsu_lw_user_call(wk, vs, ops, meta, n, uses, funcs, env, dep, args, fnd) = [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_UNSUPPORTED_CALL, funcs), [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_RECURSION, funcs), [hsu_push_args_wk([HSA_EMPTY, args] at [(fnd at [0]) * (dep < 8)], hsa_push(wk, [HSU_WK_INLINE, (fnd at [1]) at [1], (fnd at [1]) at [2], dep]), env, dep), vs, ops, meta, n, uses, HSU_ERR_OK, funcs]] at [(dep < 8)]] at [(fnd at [0]) * (hsa_len((fnd at [1]) at [1]) == hsa_len(args))]
+
+hsu_lw_call(wk, vs, ops, meta, n, uses, funcs, env, dep, cnd) = [[[hsu_lw_user_call(wk, vs, ops, meta, n, uses, funcs, env, dep, cnd at [2], hsu_find_fn(funcs, cnd at [1])), hsu_lw_sign_call(wk, vs, ops, meta, n, uses, funcs, env, dep, cnd at [2])] at [((cnd at [1]) == "sign")], hsu_lw_zero_call(wk, vs, ops, meta, n, uses, funcs, env, dep, cnd at [2])] at [((cnd at [1]) == "zero")], hsu_lw_along(wk, vs, ops, meta, n, uses, funcs, env, cnd at [2])] at [((cnd at [1]) == "along")]
+
+-- Dispatch `HSU_WK_EVAL` by C14 AST tag (100% eager-safe!)
+hsu_lw_eval_sel(wk, vs, ops, meta, n, uses, funcs, snd, env, dep) = [hsa_push(hsa_push(hsa_push(hsa_push(wk, [HSU_WK_EMIT3, HSU_OP_SELECT, 0, 0]), [HSU_WK_EVAL, snd at [3], env, dep]), [HSU_WK_EVAL, snd at [2], env, dep]), [HSU_WK_EVAL, snd at [1], env, dep]), vs, ops, meta, n, uses, HSU_ERR_OK, funcs]
+
+hsu_lw_eval_tag(wk, vs, ops, meta, n, uses, funcs, nd, env, dep, tag) = [hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_UNSUPPORTED_NODE, funcs), hsu_lw_push_res(wk, vs, hsu_emit_op(ops, meta, n, uses, [HSU_OP_CONST, hsu_nd_int_v(nd), 0, 0], [HSU_LIN_CONST, 1, hsu_nd_int_v(nd)], 0), funcs), hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_UNSUPPORTED_NODE, funcs), hsu_lw_var(wk, vs, ops, meta, n, uses, funcs, env, dep, hsu_nd_var_s(nd)), [hsa_push(hsa_push(wk, [HSU_WK_EMIT1, HSU_OP_NEG, 0, 0]), [HSU_WK_EVAL, hsu_nd_neg_of(nd) at [1], env, dep]), vs, ops, meta, n, uses, HSU_ERR_OK, funcs], hsu_lw_bin(wk, vs, ops, meta, n, uses, funcs, env, dep, hsu_nd_bin_of(nd)), hsu_lw_eval_sel(wk, vs, ops, meta, n, uses, funcs, hsu_nd_sel_of(nd), env, dep), hsu_lw_call(wk, vs, ops, meta, n, uses, funcs, env, dep, hsu_nd_call_of(nd)), hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_UNSUPPORTED_NODE, funcs), hsu_lw_at(wk, vs, ops, meta, n, uses, funcs, hsu_nd_at_of(nd)), hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_STEPPING, funcs), hsu_lw_err(wk, vs, ops, meta, n, uses, HSU_ERR_UNSUPPORTED_NODE, funcs)] at [hsi_cl(tag, 11)]
+
+-- Handle `HSU_WK_EMIT1` (`NEG`), `HSU_WK_EMIT2` (binary), `HSU_WK_EMIT3` (`SELECT`), `HSU_WK_POW`, `HSU_WK_INLINE`, `HSU_WK_SIGN`
+hsu_lw_e1(wk, vs, ops, meta, n, uses, funcs, op, a, ma) = hsu_lw_push_res(wk, hsa_pop(vs), hsu_emit_op(ops, meta, n, uses, [op, a, 0, 0], [ma at [0], ma at [1], 0 - (ma at [2])], 0), funcs)
+hsu_lw_e2_ubit(op, mb) = (128 * (op >= HSU_OP_CMP_EQ) * (op <= HSU_OP_CMP_GE)) + (256 * (op == HSU_OP_DIV) * (1 - ((mb at [1]) * ((mb at [2]) > 0) * (((mb at [2]) mod 2) == 1)))) + (512 * (op == HSU_OP_MOD))
+hsu_lw_e2_ok(wk, vs2, ops, meta, n, uses, funcs, op, a, b, ma, mb) = [hsu_lw_err(wk, vs2, ops, meta, n, uses, HSU_ERR_DIV_ZERO, funcs), hsu_lw_push_res(wk, vs2, hsu_emit_op(ops, meta, n, uses, [op, a, b, 0], hsu_bin_meta(op, ma, mb), hsu_lw_e2_ubit(op, mb)), funcs)] at [(1 - (((op == HSU_OP_DIV) + (op == HSU_OP_MOD) > 0) * (mb at [1]) * ((mb at [2]) == 0)))]
+hsu_lw_e2(wk, vs, ops, meta, n, uses, funcs, op) = hsu_lw_e2_ok(wk, hsa_pop(hsa_pop(vs)), ops, meta, n, uses, funcs, op, hsu_itop(hsa_pop(vs)), hsu_itop(vs), hsu_meta_get(meta, n, hsu_itop(hsa_pop(vs))), hsu_meta_get(meta, n, hsu_itop(vs)))
+
+hsu_lw_e3(wk, vs, ops, meta, n, uses, funcs) = hsu_lw_push_res(wk, hsa_pop(hsa_pop(hsa_pop(vs))), hsu_emit_op(ops, meta, n, uses, [HSU_OP_SELECT, hsu_itop(hsa_pop(hsa_pop(vs))), hsu_itop(hsa_pop(vs)), hsu_itop(vs)], [HSU_LIN_NONLINEAR, 0, 0], 128), funcs)
+
+hsu_lw_pw_fin(wk, vs1, pr, funcs) = [wk, hsa_push(vs1, pr at [0]), pr at [1], pr at [2], pr at [3], pr at [4], HSU_ERR_OK, funcs]
+hsu_lw_pw(wk, vs, ops, meta, n, uses, funcs, k) = hsu_lw_pw_fin(wk, hsa_pop(vs), hsu_lower_pow(k, hsu_itop(vs), ops, meta, n, uses), funcs)
+
+hsu_lw_inl_fin(wk, body, dep, bi, ops, meta, n, uses, funcs) = [hsa_push(wk, [HSU_WK_EVAL, body, bi at [1], dep + 1]), bi at [0], ops, meta, n, uses, HSU_ERR_OK, funcs]
+hsu_lw_inl(wk, vs, ops, meta, n, uses, funcs, ps, body, dep) = hsu_lw_inl_fin(wk, body, dep, hsu_bind_inline_args(ps, vs), ops, meta, n, uses, funcs)
+
+-- Emit `sign(a)` = `SELECT(a > 0, 1, SELECT(a < 0, -1, 0))` (7 SSA ops)
+hsu_lw_sgn(wk, vs, ops, meta, n, uses, funcs, a) = [wk, hsa_push(hsa_pop(vs), n + 6), hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(ops, [HSU_OP_CONST, 0, 0, 0]), [HSU_OP_CONST, 1, 0, 0]), [HSU_OP_CONST, 0 - 1, 0, 0]), [HSU_OP_CMP_GT, a, n, 0]), [HSU_OP_CMP_LT, a, n, 0]), [HSU_OP_SELECT, n + 4, n + 2, n]), [HSU_OP_SELECT, n + 3, n + 1, n + 5]), hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(meta, [HSU_LIN_CONST, 1, 0]), [HSU_LIN_CONST, 1, 1]), [HSU_LIN_CONST, 1, 0 - 1]), [HSU_LIN_NONLINEAR, 0, 0]), [HSU_LIN_NONLINEAR, 0, 0]), [HSU_LIN_NONLINEAR, 0, 0]), [HSU_LIN_NONLINEAR, 0, 0]), n + 7, hsu_bitor(uses, 128), HSU_ERR_OK, funcs]
+
+-- Guarded frame field extractors so inactive `hsu_lw_disp` branches never inspect mismatched types!
+hsu_fr_eval_nd(fr)  = [HSU_DUM_ND, fr at [1]] at [((fr at [0]) == HSU_WK_EVAL)]
+hsu_fr_eval_env(fr) = [HSA_EMPTY, fr at [2]] at [((fr at [0]) == HSU_WK_EVAL)]
+hsu_fr_int1(fr)     = [0, fr at [1]] at [(((fr at [0]) == HSU_WK_EMIT1) + ((fr at [0]) == HSU_WK_EMIT2) + ((fr at [0]) == HSU_WK_POW)) > 0]
+hsu_fr_inl_ps(fr)   = [HSA_EMPTY, fr at [1]] at [((fr at [0]) == HSU_WK_INLINE)]
+hsu_fr_inl_bd(fr)   = [HSU_DUM_ND, fr at [2]] at [((fr at [0]) == HSU_WK_INLINE)]
+
+-- Master lowering step over work-stack top frame `fr` (100% eager-safe!)
+hsu_lw_disp(wk2, vs, ops, meta, n, uses, funcs, fr) = [hsu_lw_err(wk2, vs, ops, meta, n, uses, HSU_ERR_PARSE, funcs), hsu_lw_eval_tag(wk2, vs, ops, meta, n, uses, funcs, hsu_fr_eval_nd(fr), hsu_fr_eval_env(fr), fr at [3], (hsu_fr_eval_nd(fr)) at [0]), hsu_lw_e1(wk2, vs, ops, meta, n, uses, funcs, hsu_fr_int1(fr), hsu_itop(vs), hsu_meta_get(meta, n, hsu_itop(vs))), hsu_lw_e2(wk2, vs, ops, meta, n, uses, funcs, hsu_fr_int1(fr)), hsu_lw_e3(wk2, vs, ops, meta, n, uses, funcs), hsu_lw_pw(wk2, vs, ops, meta, n, uses, funcs, hsu_fr_int1(fr)), hsu_lw_inl(wk2, vs, ops, meta, n, uses, funcs, hsu_fr_inl_ps(fr), hsu_fr_inl_bd(fr), fr at [3]), hsu_lw_sgn(wk2, vs, ops, meta, n, uses, funcs, hsu_itop(vs))] at [hsi_cl(fr at [0], 7)]
+
+hsu_lw_step(wk, vs, ops, meta, n, uses, er, funcs) = hsu_lw_disp(hsa_pop(wk), vs, ops, meta, n, uses, funcs, hsu_frtop(wk))
+hsu_lw_done(wk, vs, ops, meta, n, uses, er, funcs) = ((er > 0) + (hsa_len(wk) == 0)) > 0
+hsu_lw_unp(r) = [r at 1, r at 2, r at 3, r at 4, r at 5, r at 6]
+-- choice hsu_lower_body: explicit-stack AST-to-SSA lowering loop
+hsu_lower_body(body, env0, funcs) = hsu_lw_unp(until(hsu_lw_step(hsa_push(HSA_EMPTY, [HSU_WK_EVAL, body, env0, 0]), HSA_EMPTY, HSA_EMPTY, HSA_EMPTY, 0, 0, HSU_ERR_OK, funcs), hsu_lw_done))
+
+-- Finalize lowered IR (append metadata `mod M` if `m > 0` and root isn't already `mod M`, compute linearity)
+hsu_root_is_mod(ops_rev, meta_rev, n, root) = ((hsu_op_at_rev(ops_rev, n, root) at [0]) == HSU_OP_MOD) * (hsu_meta_get(meta_rev, n, hsu_op_at_rev(ops_rev, n, root) at [2]) at [1]) * ((hsu_meta_get(meta_rev, n, hsu_op_at_rev(ops_rev, n, root) at [2]) at [2]) > 0)
+hsu_root_mod_val(ops_rev, meta_rev, n, root) = hsu_meta_get(meta_rev, n, hsu_op_at_rev(ops_rev, n, root) at [2]) at [2]
+hsu_root_lin_eff(ops_rev, meta_rev, n, root) = [hsu_meta_get(meta_rev, n, root) at [0], hsu_meta_get(meta_rev, n, hsu_op_at_rev(ops_rev, n, root) at [1]) at [0]] at [hsu_root_is_mod(ops_rev, meta_rev, n, root)]
+
+hsu_fin_mod(k_nm, lr, w, h, m, tk, sd, gm, iv) = hsu_fin_mod2(k_nm, lr at [1], lr at [2], lr at [3], hsu_itop(lr at [0]), lr at [4], w, h, m, tk, sd, gm, iv, (m > 0) * (1 - (hsu_root_is_mod(lr at [1], lr at [2], lr at [3], hsu_itop(lr at [0])) * (hsu_root_mod_val(lr at [1], lr at [2], lr at [3], hsu_itop(lr at [0])) == m))))
+hsu_fin_mod2(k_nm, ops_r, meta_r, n, root, uses, w, h, m, tk, sd, gm, iv, add_m) = [1, HSU_ERR_OK, k_nm, hsa_rev([ops_r, hsa_push(hsa_push(ops_r, [HSU_OP_CONST, m, 0, 0]), [HSU_OP_MOD, root, n, 0])] at [add_m]), [root, n + 1] at [add_m], [w, h, [m, hsu_root_mod_val(ops_r, meta_r, n, root)] at [(m == 0) * hsu_root_is_mod(ops_r, meta_r, n, root)], tk, sd, gm], hsu_root_lin_eff(ops_r, meta_r, n, root), iv, [uses, hsu_bitor(uses, 512)] at [add_m], hsa_rev([meta_r, hsa_push(hsa_push(meta_r, [HSU_LIN_CONST, 1, m]), [HSU_LIN_NONLINEAR, 0, 0])] at [add_m])]
+
+hsu_err_ir(code) = [0, code, "", HSA_EMPTY, 0, [8, 1, 0, 1, 1, 0], HSU_LIN_NONLINEAR, [0, 0, 0, 0, 0, 0, 0, 0], 0, HSA_EMPTY]
+
+hsu_lower_k(k_fn, funcs, w, h, m, tk, sd, gm, iv) = hsu_lower_k2(k_fn at [0], hsu_lower_body(k_fn at [2], hsu_mk_kernel_env(k_fn at [1]), funcs), w, h, m, tk, sd, gm, iv)
+hsu_lower_k2(k_nm, lr, w, h, m, tk, sd, gm, iv) = [hsu_err_ir(lr at [5]), hsu_fin_mod(k_nm, lr, w, h, m, tk, sd, gm, iv)] at [((lr at [5]) == HSU_ERR_OK) * (hsa_len(lr at [0]) == 1)]
+
+hsu_lower_parsed3(funcs, pk, w, h, m, tk, sd, gm, iv) = [hsu_err_ir(HSU_ERR_NO_KERNEL), hsu_lower_k(pk at [1], funcs, w, h, m, tk, sd, gm, iv)] at [(pk at [0])]
+hsu_lower_parsed2(funcs, asks, cm, hm, am) = hsu_lower_parsed3(funcs, hsu_pick_kernel(funcs, am at [0]), hm at [0], hm at [1], cm at [2], am at [1], hm at [5], hm at [2], [hsu_seed_vec8(hm at [5]), hm at [4]] at [(hm at [3])])
+hsu_lower_parsed_ok(src, funcs, asks, cm) = hsu_lower_parsed2(funcs, asks, cm, hsu_scan_hold_meta(funcs, cm at [0], cm at [1], cm at [5], cm at [4]), hsu_scan_asks_meta(asks, cm at [3]))
+hsu_lower_parsed(src, pg_r) = [hsu_err_ir(pg_r at [6]), hsu_lower_parsed_ok(src, hsa_rev([HSA_EMPTY, pg_r at [3]] at [((pg_r at [6]) == HSA_ERR_OK)]), hsa_rev([HSA_EMPTY, pg_r at [5]] at [((pg_r at [6]) == HSA_ERR_OK)]), hsu_scan_cmt_meta(src))] at [((pg_r at [6]) == HSA_ERR_OK)]
+
+-- Public entrypoint: general HoneySpeak source -> Unified Silicon Middle IR (`HSU_IR`)
+hsu_lower_ast(src) = hsu_lower_parsed(src, hsa_pg_lines(src, 0))
+
+-- `HSU_IR` Public Accessors
+hsu_ir_ok(ir)     = ir at [0]
+hsu_ir_err(ir)    = ir at [1]
+hsu_ir_name(ir)   = ir at [2]
+hsu_ir_ops(ir)    = ir at [3]
+hsu_ir_nops(ir)   = hsa_len(ir at [3])
+hsu_ir_root(ir)   = ir at [4]
+hsu_ir_grid(ir)   = ir at [5]
+hsu_ir_w(ir)      = (ir at [5]) at [0]
+hsu_ir_h(ir)      = (ir at [5]) at [1]
+hsu_ir_m(ir)      = (ir at [5]) at [2]
+hsu_ir_ticks(ir)  = (ir at [5]) at [3]
+hsu_ir_seed(ir)   = (ir at [5]) at [4]
+hsu_ir_geom(ir)   = (ir at [5]) at [5]
+hsu_ir_lin(ir)    = ir at [6]
+hsu_ir_is_lin(ir) = (ir at [6]) <= HSU_LIN_LINEAR
+hsu_ir_init8(ir)  = ir at [7]
+hsu_ir_uses(ir)   = ir at [8]
+hsu_ir_meta(ir)   = ir at [9]
+
+-- =============================================================================
+-- SECTION 4: IR HUMAN-READABLE FORMATTER & EXACT 8-LANE REFERENCE EVALUATOR
+-- =============================================================================
+hsu_lin_name(l)  = ["CONST", "LINEAR", "NONLINEAR"] at [hsi_cl(l, 2)]
+hsu_geom_name(g) = ["square(2)", "hexagonal(2)"] at [hsi_cl(g, 1)]
+hsu_op_name(op)  = ["NOP", "CONST", "LOAD_U", "LOAD_ALONG", "LOAD_HERE", "NEG", "ADD", "SUB", "MUL", "DIV", "MOD", "CMP_EQ", "CMP_NE", "CMP_LT", "CMP_LE", "CMP_GT", "CMP_GE", "SELECT"] at [hsi_cl(op, 17)]
+
+hsu_fmt_op(idx, ins) = text(["  r", text(idx, 10), " = ", hsu_op_name(ins at [0]), "(", hsu_i_str(ins at [1]), ", ", hsu_i_str(ins at [2]), ", ", hsu_i_str(ins at [3]), ")", HSI_NL])
+hsu_fo_step(rem, idx, acc) = [hsa_pop(rem), idx + 1, text([acc, hsu_fmt_op(idx, hsu_otop(rem))])]
+hsu_fo_done(rem, idx, acc) = hsa_len(rem) == 0
+-- choice hsu_format_ops: format SSA instruction stream for human-readable IR output
+hsu_format_ops(ops) = until(hsu_fo_step(ops, 0, ""), hsu_fo_done) at 2
+
+hsu_format_ir(ir) = [text(["HSU_IR_ERR code=", text(hsu_ir_err(ir), 10), HSI_NL]), text(["HSU_IR kernel=", hsu_ir_name(ir), " grid=", text(hsu_ir_w(ir), 10), "x", text(hsu_ir_h(ir), 10), " geom=", hsu_geom_name(hsu_ir_geom(ir)), " m=", text(hsu_ir_m(ir), 10), " ticks=", text(hsu_ir_ticks(ir), 10), " seed=", hsu_i_str(hsu_ir_seed(ir)), " lin=", hsu_lin_name(hsu_ir_lin(ir)), " ops=", text(hsu_ir_nops(ir), 10), " root=r", text(hsu_ir_root(ir), 10), HSI_NL, hsu_format_ops(hsu_ir_ops(ir))])] at [hsu_ir_ok(ir)]
+
+-- Effective 8-lane geometry for AVX2 & 8-lane reference evaluator (exact when W*H==8, else [8,1])
+hsu_eff_w(ir) = [8, hsu_ir_w(ir)] at [((hsu_ir_w(ir) * hsu_ir_h(ir)) == 8)]
+hsu_eff_h(ir) = [1, hsu_ir_h(ir)] at [((hsu_ir_w(ir) * hsu_ir_h(ir)) == 8)]
+
+-- Evaluate one IR op on lane `i` given current `u_vec8` and reversed `vals_rev` (length `idx`)
+hsu_ev_reg(vals_rev, idx, rid) = hsu_int_nth(vals_rev, (idx - 1) - rid)
+hsu_ev_here(i, ax, w) = [i, i mod w, i div w] at [hsi_cl(ax, 2)]
+hsu_ev_op(ins, i, uv, w, h, gm, vr, idx) = hsu_ev_op_v(ins at [0], ins at [1], hsu_ev_reg(vr, idx, ins at [1]), hsu_ev_reg(vr, idx, ins at [2]), hsu_ev_reg(vr, idx, ins at [3]), i, uv, w, h, gm)
+hsu_ev_op_v(op, a_raw, va, vb, vc, i, uv, w, h, gm) = [0, a_raw, uv at [i], uv at [hsu_nbr_idx(i, a_raw, w, h, gm)], hsu_ev_here(i, a_raw, w), 0 - va, va + vb, va - vb, va * vb, hsu_safe_div(va, vb), hsu_safe_mod(va, vb), (va == vb), (va != vb), (va < vb), (va <= vb), (va > vb), (va >= vb), [vc, vb] at [(va != 0)]] at [hsi_cl(op, 17)]
+
+hsu_evl_step(rem, idx, vr, i, uv, w, h, gm) = [hsa_pop(rem), idx + 1, hsa_push(vr, hsu_ev_op(hsu_otop(rem), i, uv, w, h, gm, vr, idx)), i, uv, w, h, gm]
+hsu_evl_done(rem, idx, vr, i, uv, w, h, gm) = hsa_len(rem) == 0
+-- choice hsu_eval_lane: evaluate SSA IR ops for one holding lane
+hsu_eval_lane(ops, root, i, uv, w, h, gm) = hsu_ev_reg(until(hsu_evl_step(ops, 0, HSA_EMPTY, i, uv, w, h, gm), hsu_evl_done) at 2, hsa_len(ops), root)
+
+hsu_eval_tick8(ops, root, uv, w, h, gm) = [hsu_eval_lane(ops, root, 0, uv, w, h, gm), hsu_eval_lane(ops, root, 1, uv, w, h, gm), hsu_eval_lane(ops, root, 2, uv, w, h, gm), hsu_eval_lane(ops, root, 3, uv, w, h, gm), hsu_eval_lane(ops, root, 4, uv, w, h, gm), hsu_eval_lane(ops, root, 5, uv, w, h, gm), hsu_eval_lane(ops, root, 6, uv, w, h, gm), hsu_eval_lane(ops, root, 7, uv, w, h, gm)]
+
+hsu_evt_step(ops, root, uv, w, h, gm, rem) = [ops, root, hsu_eval_tick8(ops, root, uv, w, h, gm), w, h, gm, rem - 1]
+hsu_evt_done(ops, root, uv, w, h, gm, rem) = rem <= 0
+-- choice hsu_eval_ir: evaluate Middle IR over 8 lanes for T ticks as exact reference oracle
+hsu_eval_ir(ir) = [[0, 0, 0, 0, 0, 0, 0, 0], until(hsu_evt_step([HSA_EMPTY, hsu_ir_ops(ir)] at [hsu_ir_ok(ir)], hsu_ir_root(ir), hsu_ir_init8(ir), hsu_eff_w(ir), hsu_eff_h(ir), hsu_ir_geom(ir), hsu_ir_ticks(ir) * hsu_ir_ok(ir)), hsu_evt_done) at 2] at [hsu_ir_ok(ir)]
+
+hsu_vec8_str(v) = text(["[", hsu_i_str(v at [0]), ", ", hsu_i_str(v at [1]), ", ", hsu_i_str(v at [2]), ", ", hsu_i_str(v at [3]), ", ", hsu_i_str(v at [4]), ", ", hsu_i_str(v at [5]), ", ", hsu_i_str(v at [6]), ", ", hsu_i_str(v at [7]), "]", HSI_NL])
+
+-- =============================================================================
+-- SECTION 5: BACKEND 1 — DIRECT KHRONOS SPIR-V 1.3 GPU COMPUTE SHADER EMITTER
+-- =============================================================================
+-- Additional SPIR-V 1.3 Opcodes (§3.32) for full-ISA mode & extended verifier
+HSU_SPV_OP_ISUB  = 130
+HSU_SPV_OP_UDIV  = 134
+HSU_SPV_OP_SDIV  = 135
+HSU_SPV_OP_SMOD  = 139
+HSU_SPV_OP_INEQ  = 171
+HSU_SPV_OP_SGT   = 173
+HSU_SPV_OP_SGE   = 175
+HSU_SPV_OP_SLT   = 177
+HSU_SPV_OP_SLE   = 179
+
+-- Fixed SPIR-V 1.3 ID table (IDs 1..23; dynamic OpConstants start at 24; body SSA starts after constants)
+HSU_SID_T_VOID       = 1
+HSU_SID_T_FN         = 2
+HSU_SID_T_U32        = 3
+HSU_SID_T_V3U32      = 4
+HSU_SID_T_PTR_IN_V3  = 5
+HSU_SID_T_PTR_IN_U32 = 6
+HSU_SID_T_RTARR      = 7
+HSU_SID_T_BUF        = 8
+HSU_SID_T_PTR_SB_BUF = 9
+HSU_SID_T_PTR_SB_U32 = 10
+HSU_SID_T_BOOL       = 11
+HSU_SID_GL_GID       = 12
+HSU_SID_V_IN         = 13
+HSU_SID_V_OUT        = 14
+HSU_SID_MAIN         = 15
+HSU_SID_LBL          = 16
+HSU_SID_C_0          = 17
+HSU_SID_C_1          = 18
+HSU_SID_C_W          = 19
+HSU_SID_C_H          = 20
+HSU_SID_C_N          = 21
+HSU_SID_C_NEG1       = 22
+HSU_SID_C_SIGNBIT    = 23
+HSU_SID_DYN_START    = 24
+
+-- Fixed SPIR-V 1.3 Prologue, Annotations, Types & Globals (0 `until`, strict §2.4 order)
+HSU_SPV_PROLOGUE = hsi_cat4(hsi_w2(hsv_op(2, HSV_OP_CAPABILITY), HSV_CAP_SHADER), hsi_w3(hsv_op(3, HSV_OP_MEM_MODEL), HSV_ADDR_LOGICAL, HSV_MEM_GLSL450), hsi_w6(hsv_op(6, HSV_OP_ENTRY_POINT), HSV_EXEC_GLCOMPUTE, HSU_SID_MAIN, HSV_MAIN_WORD, 0, HSU_SID_GL_GID), hsi_w6(hsv_op(6, HSV_OP_EXEC_MODE), HSU_SID_MAIN, HSV_MODE_LOCAL_SIZE, 64, 1, 1))
+
+HSU_SPV_ANNOT = hsi_cat8(hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSU_SID_GL_GID, HSV_DEC_BUILTIN, HSV_BUILTIN_GID), hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSU_SID_T_RTARR, HSV_DEC_ARR_STRIDE, 4), hsi_w3(hsv_op(3, HSV_OP_DECORATE), HSU_SID_T_BUF, HSV_DEC_BLOCK), hsi_w5(hsv_op(5, HSV_OP_MEMBER_DECORATE), HSU_SID_T_BUF, 0, HSV_DEC_OFFSET, 0), hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSU_SID_V_IN, HSV_DEC_DESC_SET, 0), hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSU_SID_V_IN, HSV_DEC_BINDING, 0), hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSU_SID_V_OUT, HSV_DEC_DESC_SET, 0), hsi_w4(hsv_op(4, HSV_OP_DECORATE), HSU_SID_V_OUT, HSV_DEC_BINDING, 1))
+
+HSU_SPV_TYPES = hsi_cat3(hsi_cat5(hsi_w2(hsv_op(2, HSV_OP_TYPE_VOID), HSU_SID_T_VOID), hsi_w3(hsv_op(3, HSV_OP_TYPE_FUNC), HSU_SID_T_FN, HSU_SID_T_VOID), hsi_w4(hsv_op(4, HSV_OP_TYPE_INT), HSU_SID_T_U32, 32, 0), hsi_w4(hsv_op(4, HSV_OP_TYPE_VEC), HSU_SID_T_V3U32, HSU_SID_T_U32, 3), hsi_w4(hsv_op(4, HSV_OP_TYPE_PTR), HSU_SID_T_PTR_IN_V3, HSV_SC_INPUT, HSU_SID_T_V3U32)), hsi_cat5(hsi_w4(hsv_op(4, HSV_OP_TYPE_PTR), HSU_SID_T_PTR_IN_U32, HSV_SC_INPUT, HSU_SID_T_U32), hsi_w3(hsv_op(3, HSV_OP_TYPE_RTARR), HSU_SID_T_RTARR, HSU_SID_T_U32), hsi_w3(hsv_op(3, HSV_OP_TYPE_STRUCT), HSU_SID_T_BUF, HSU_SID_T_RTARR), hsi_w4(hsv_op(4, HSV_OP_TYPE_PTR), HSU_SID_T_PTR_SB_BUF, HSV_SC_STORAGE_BUF, HSU_SID_T_BUF), hsi_w4(hsv_op(4, HSV_OP_TYPE_PTR), HSU_SID_T_PTR_SB_U32, HSV_SC_STORAGE_BUF, HSU_SID_T_U32)), hsi_w2(hsv_op(2, HSV_OP_TYPE_BOOL), HSU_SID_T_BOOL))
+
+HSU_SPV_GLOBALS = hsi_cat3(hsi_w4(hsv_op(4, HSV_OP_VARIABLE), HSU_SID_T_PTR_IN_V3, HSU_SID_GL_GID, HSV_SC_INPUT), hsi_w4(hsv_op(4, HSV_OP_VARIABLE), HSU_SID_T_PTR_SB_BUF, HSU_SID_V_IN, HSV_SC_STORAGE_BUF), hsi_w4(hsv_op(4, HSV_OP_VARIABLE), HSU_SID_T_PTR_SB_BUF, HSU_SID_V_OUT, HSV_SC_STORAGE_BUF))
+
+hsu_spv_core_consts(w, h) = hsi_cat7(hsv_const_u32(HSU_SID_C_0, 0), hsv_const_u32(HSU_SID_C_1, 1), hsv_const_u32(HSU_SID_C_W, w), hsv_const_u32(HSU_SID_C_H, h), hsv_const_u32(HSU_SID_C_N, w * h), hsv_const_u32(HSU_SID_C_NEG1, 4294967295), hsv_const_u32(HSU_SID_C_SIGNBIT, 2147483648))
+
+-- SPIR-V instruction constructors
+hsu_spv_alu(opc, rid, a, b) = hsi_w5(hsv_op(5, opc), HSU_SID_T_U32, rid, a, b)
+hsu_spv_cmp(opc, rid, a, b) = hsi_w5(hsv_op(5, opc), HSU_SID_T_BOOL, rid, a, b)
+hsu_spv_sel(rid, c, t, f)   = hsi_w6(hsv_op(6, HSV_OP_SELECT), HSU_SID_T_U32, rid, c, t, f)
+hsu_spv_ac_in(rid, idx_id)  = hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSU_SID_T_PTR_SB_U32, rid, HSU_SID_V_IN, HSU_SID_C_0, idx_id)
+hsu_spv_load(rid, ptr_id)   = hsi_w4(hsv_op(4, HSV_OP_LOAD), HSU_SID_T_U32, rid, ptr_id)
+
+-- Lookup u32 constant ID in constant map (`cons-list` of `[u32_val, sid]`) -> `sid` (0 if not found)
+hsu_ctop(s) = hsu_top_d(s, [0, 0])
+hsu_cm_find_step(rem, val, hit) = [hsa_pop(rem), val, [hit, hsu_ctop(rem) at [1]] at [(hit == 0) * ((hsu_ctop(rem) at [0]) == val)]]
+hsu_cm_find_done(rem, val, hit) = ((hsa_len(rem) == 0) + (hit > 0)) > 0
+-- choice hsu_spv_find_const: lookup deduplicated SPIR-V OpConstant SSA ID
+hsu_spv_find_const(cmap, val) = until(hsu_cm_find_step(cmap, hsi_mod_pos(val, 4294967296), 0), hsu_cm_find_done) at 2
+
+-- Add a constant to `[cmap, cbin, nid]` if not already present -> `[cmap', cbin', nid']`
+hsu_spv_add_c2(cmap, cbin, nid, uval, fnd) = [[hsa_push(cmap, [uval, nid]), hsi_cat(cbin, hsv_const_u32(nid, uval)), nid + 1], [cmap, cbin, nid]] at [(fnd > 0)]
+hsu_spv_add_c(st, val) = hsu_spv_add_c2(st at [0], st at [1], st at [2], hsi_mod_pos(val, 4294967296), hsu_spv_find_const(st at [0], val))
+
+-- Initial constant map populated with core constants 17..23
+hsu_spv_init_cmap(w, h) = hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(HSA_EMPTY, [0, HSU_SID_C_0]), [1, HSU_SID_C_1]), [hsi_mod_pos(w, 4294967296), HSU_SID_C_W]), [hsi_mod_pos(h, 4294967296), HSU_SID_C_H]), [hsi_mod_pos(w * h, 4294967296), HSU_SID_C_N]), [4294967295, HSU_SID_C_NEG1]), [2147483648, HSU_SID_C_SIGNBIT])
+
+-- Seed extra neighbor offset constants needed for `along(u, 0..5)`
+hsu_spv_seed_nbr_c(st, w, h, uses) = hsu_spv_add_c(hsu_spv_add_c(hsu_spv_add_c(st, [0, w - 1] at [(w > 1) * ((hsu_hasbit(uses, 4) + hsu_hasbit(uses, 8) + hsu_hasbit(uses, 32)) > 0)]), [0, w * (h - 1)] at [(h > 1) * ((hsu_hasbit(uses, 8) + hsu_hasbit(uses, 16) + hsu_hasbit(uses, 32)) > 0)]), [0, ((w * h) + w) - 1] at [(h > 1) * (hsu_hasbit(uses, 32) > 0)])
+
+-- Collect all dynamic constants from `ops` (and odd-const `DIV` modular inverses for C4-compat mode!)
+hsu_spv_c_op(st, ins, meta, full_isa) = [[st, hsu_spv_add_c(st, hsu_inv_mod32(hsu_meta_nth(meta, ins at [2]) at [2]))] at [(1 - full_isa) * ((ins at [0]) == HSU_OP_DIV) * (hsu_meta_nth(meta, ins at [2]) at [1]) * ((hsu_meta_nth(meta, ins at [2]) at [2]) > 0) * (((hsu_meta_nth(meta, ins at [2]) at [2]) mod 2) == 1)], hsu_spv_add_c(st, ins at [1])] at [((ins at [0]) == HSU_OP_CONST)]
+
+hsu_spv_cp_step(rem, meta, full_isa, st) = [hsa_pop(rem), meta, full_isa, hsu_spv_c_op(st, hsu_otop(rem), meta, full_isa)]
+hsu_spv_cp_done(rem, meta, full_isa, st) = hsa_len(rem) == 0
+-- choice hsu_spv_collect_consts: collect deduplicated SPIR-V OpConstant table over IR ops
+hsu_spv_collect_consts(ir, full_isa) = until(hsu_spv_cp_step(hsu_ir_ops(ir), hsu_ir_meta(ir), full_isa, hsu_spv_seed_nbr_c([hsu_spv_init_cmap(hsu_ir_w(ir), hsu_ir_h(ir)), HSI_EMPTY, HSU_SID_DYN_START], hsu_ir_w(ir), hsu_ir_h(ir), hsu_ir_uses(ir))), hsu_spv_cp_done) at 3
+
+-- Emit SPIR-V `%main` preamble -> `[bin, nid, idx_id, u_id, x_id, rowb_id]`
+hsu_spv_pre_base(nid) = [hsi_cat6(hsi_w5(hsv_op(5, HSV_OP_FUNC), HSU_SID_T_VOID, HSU_SID_MAIN, HSV_FN_CTRL_NONE, HSU_SID_T_FN), hsi_w2(hsv_op(2, HSV_OP_LABEL), HSU_SID_LBL), hsi_w5(hsv_op(5, HSV_OP_ACCESS_CHAIN), HSU_SID_T_PTR_IN_U32, nid, HSU_SID_GL_GID, HSU_SID_C_0), hsi_w4(hsv_op(4, HSV_OP_LOAD), HSU_SID_T_U32, nid + 1, nid), hsu_spv_ac_in(nid + 2, nid + 1), hsu_spv_load(nid + 3, nid + 2)), nid + 4, nid + 1, nid + 3]
+
+hsu_spv_need_xy(h, uses) = (h > 1) * ((hsu_hasbit(uses, 1) + hsu_hasbit(uses, 4) + hsu_hasbit(uses, 16) + hsu_hasbit(uses, 32) + hsu_hasbit(uses, 64)) > 0)
+hsu_spv_pre_xy(pb, need_xy) = [[pb at [0], pb at [1], pb at [2], pb at [3], pb at [2], HSU_SID_C_0], [hsi_cat4(pb at [0], hsu_spv_alu(HSV_OP_UMOD, pb at [1], pb at [2], HSU_SID_C_W), hsu_spv_alu(HSV_OP_IMUL, (pb at [1]) + 1, HSU_SID_C_NEG1, pb at [1]), hsu_spv_alu(HSV_OP_IADD, (pb at [1]) + 2, pb at [2], (pb at [1]) + 1)), (pb at [1]) + 3, pb at [2], pb at [3], pb at [1], (pb at [1]) + 2]] at [need_xy]
+hsu_spv_preamble(nid, h, uses) = hsu_spv_pre_xy(hsu_spv_pre_base(nid), hsu_spv_need_xy(h, uses))
+
+-- Emit SPIR-V `along(u, d)` load -> `[new_bin, new_nid, val_id]`
+hsu_spv_ld_at(bin, nid, idx_d) = [hsi_cat3(bin, hsu_spv_ac_in(nid, idx_d), hsu_spv_load(nid + 1, nid)), nid + 2, nid + 1]
+hsu_spv_al_1d(bin, nid, d, idx_id, u_id, cmap, w) = [[bin, nid, u_id], hsu_spv_ld_at(hsi_cat3(bin, hsu_spv_alu(HSV_OP_IADD, nid, idx_id, [HSU_SID_C_1, hsu_spv_find_const(cmap, w - 1)] at [(d == 2)]), hsu_spv_alu(HSV_OP_UMOD, nid + 1, nid, HSU_SID_C_W)), nid + 2, nid + 1)] at [((d == 0) + (d == 2)) > 0]
+
+hsu_spv_al_2d_h(bin, nid, x_id, rowb_id, delta_cid) = hsu_spv_ld_at(hsi_cat4(bin, hsu_spv_alu(HSV_OP_IADD, nid, x_id, delta_cid), hsu_spv_alu(HSV_OP_UMOD, nid + 1, nid, HSU_SID_C_W), hsu_spv_alu(HSV_OP_IADD, nid + 2, rowb_id, nid + 1)), nid + 3, nid + 2)
+hsu_spv_al_2d_v(bin, nid, idx_id, delta_cid) = hsu_spv_ld_at(hsi_cat3(bin, hsu_spv_alu(HSV_OP_IADD, nid, idx_id, delta_cid), hsu_spv_alu(HSV_OP_UMOD, nid + 1, nid, HSU_SID_C_N)), nid + 2, nid + 1)
+
+hsu_spv_al_2d(bin, nid, d, idx_id, x_id, rowb_id, cmap, w, h) = [hsu_spv_al_2d_h(bin, nid, x_id, rowb_id, HSU_SID_C_1), hsu_spv_al_2d_v(bin, nid, idx_id, HSU_SID_C_W), hsu_spv_al_2d_h(bin, nid, x_id, rowb_id, hsu_spv_find_const(cmap, w - 1)), hsu_spv_al_2d_v(bin, nid, idx_id, hsu_spv_find_const(cmap, w * (h - 1))), hsu_spv_al_2d_v(bin, nid, idx_id, HSU_SID_C_W), hsu_spv_al_2d_v(bin, nid, idx_id, hsu_spv_find_const(cmap, w * (h - 1)))] at [hsi_cl(d, 5)]
+
+hsu_spv_emit_along(bin, nid, d, idx_id, u_id, x_id, rowb_id, cmap, w, h) = [hsu_spv_al_2d(bin, nid, d, idx_id, x_id, rowb_id, cmap, w, h), hsu_spv_al_1d(bin, nid, d, idx_id, u_id, cmap, w)] at [(h == 1)]
+
+-- Emit SPIR-V C4-compatible signed comparison (u32 0 or 1 using ONLY IAdd/IMul/UMod/IEqual/Select!)
+hsu_spv_cmp_ge_c4(bin, nid, a, b, t_cid, f_cid) = [hsi_cat6(bin, hsu_spv_alu(HSV_OP_IMUL, nid, HSU_SID_C_NEG1, b), hsu_spv_alu(HSV_OP_IADD, nid + 1, a, nid), hsu_spv_alu(HSV_OP_UMOD, nid + 2, nid + 1, HSU_SID_C_SIGNBIT), hsu_spv_cmp(HSV_OP_IEQUAL, nid + 3, nid + 2, nid + 1), hsu_spv_sel(nid + 4, nid + 3, t_cid, f_cid)), nid + 5, nid + 4]
+hsu_spv_cmp_eq_c4(bin, nid, a, b, t_cid, f_cid) = [hsi_cat3(bin, hsu_spv_cmp(HSV_OP_IEQUAL, nid, a, b), hsu_spv_sel(nid + 1, nid, t_cid, f_cid)), nid + 2, nid + 1]
+hsu_spv_cmp_full(bin, nid, opc, a, b) = [hsi_cat3(bin, hsu_spv_cmp(opc, nid, a, b), hsu_spv_sel(nid + 1, nid, HSU_SID_C_1, HSU_SID_C_0)), nid + 2, nid + 1]
+
+-- Emit SPIR-V SUB, DIV, MOD (C4-compat vs full-ISA)
+hsu_spv_sub(bin, nid, a, b, fi) = [[hsi_cat3(bin, hsu_spv_alu(HSV_OP_IMUL, nid, HSU_SID_C_NEG1, b), hsu_spv_alu(HSV_OP_IADD, nid + 1, a, nid)), nid + 2, nid + 1], [hsi_cat(bin, hsu_spv_alu(HSU_SPV_OP_ISUB, nid, a, b)), nid + 1, nid]] at [fi]
+hsu_spv_mod(bin, nid, a, b, fi) = [hsi_cat(bin, hsu_spv_alu([HSV_OP_UMOD, HSU_SPV_OP_SMOD] at [fi], nid, a, b)), nid + 1, nid]
+hsu_spv_div_odd(bin, nid, a, b, inv_cid) = [hsi_cat5(bin, hsu_spv_alu(HSV_OP_UMOD, nid, a, b), hsu_spv_alu(HSV_OP_IMUL, nid + 1, HSU_SID_C_NEG1, nid), hsu_spv_alu(HSV_OP_IADD, nid + 2, a, nid + 1), hsu_spv_alu(HSV_OP_IMUL, nid + 3, nid + 2, inv_cid)), nid + 4, nid + 3]
+hsu_spv_div(bin, nid, a, b, mb, cmap, fi) = [[hsi_cat(bin, hsu_spv_alu(HSU_SPV_OP_SDIV, nid, a, b)), nid + 1, nid], hsu_spv_div_odd(bin, nid, a, b, hsu_spv_find_const(cmap, hsu_inv_mod32(mb at [2])))] at [(1 - fi) * (mb at [1]) * ((mb at [2]) > 0) * (((mb at [2]) mod 2) == 1)]
+
+-- Emit SPIR-V SELECT(c, t, f) & LOAD_HERE(axis)
+hsu_spv_select(bin, nid, c, t, f) = [hsi_cat3(bin, hsu_spv_cmp(HSV_OP_IEQUAL, nid, c, HSU_SID_C_0), hsu_spv_sel(nid + 1, nid, f, t)), nid + 2, nid + 1]
+hsu_spv_here(bin, nid, ax, idx_id, x_id, h) = [[bin, nid, idx_id], [bin, nid, x_id], [[hsi_cat(bin, hsu_spv_alu(HSU_SPV_OP_UDIV, nid, idx_id, HSU_SID_C_W)), nid + 1, nid], [bin, nid, HSU_SID_C_0]] at [(h == 1)]] at [hsi_cl(ax, 2)]
+
+-- Master per-IR-op SPIR-V emitter -> `[new_bin, new_nid, res_sid]`
+hsu_spv_sid_at(sids_rev, idx, rid) = [HSU_SID_C_0, hsu_int_nth(sids_rev, (idx - 1) - rid)] at [(rid >= 0) * (rid < idx)]
+
+hsu_spv_emit_op(bin, nid, ins, sa, sb, sc, mb, idx_id, u_id, x_id, rowb_id, cmap, w, h, fi) = [[bin, nid, HSU_SID_C_0], [bin, nid, hsu_spv_find_const(cmap, ins at [1])], [bin, nid, u_id], hsu_spv_emit_along(bin, nid, ins at [1], idx_id, u_id, x_id, rowb_id, cmap, w, h), hsu_spv_here(bin, nid, ins at [1], idx_id, x_id, h), [hsi_cat(bin, hsu_spv_alu(HSV_OP_IMUL, nid, HSU_SID_C_NEG1, sa)), nid + 1, nid], [hsi_cat(bin, hsu_spv_alu(HSV_OP_IADD, nid, sa, sb)), nid + 1, nid], hsu_spv_sub(bin, nid, sa, sb, fi), [hsi_cat(bin, hsu_spv_alu(HSV_OP_IMUL, nid, sa, sb)), nid + 1, nid], hsu_spv_div(bin, nid, sa, sb, mb, cmap, fi), hsu_spv_mod(bin, nid, sa, sb, fi), [hsu_spv_cmp_eq_c4(bin, nid, sa, sb, HSU_SID_C_1, HSU_SID_C_0), hsu_spv_cmp_full(bin, nid, HSV_OP_IEQUAL, sa, sb)] at [fi], [hsu_spv_cmp_eq_c4(bin, nid, sa, sb, HSU_SID_C_0, HSU_SID_C_1), hsu_spv_cmp_full(bin, nid, HSU_SPV_OP_INEQ, sa, sb)] at [fi], [hsu_spv_cmp_ge_c4(bin, nid, sa, sb, HSU_SID_C_0, HSU_SID_C_1), hsu_spv_cmp_full(bin, nid, HSU_SPV_OP_SLT, sa, sb)] at [fi], [hsu_spv_cmp_ge_c4(bin, nid, sb, sa, HSU_SID_C_1, HSU_SID_C_0), hsu_spv_cmp_full(bin, nid, HSU_SPV_OP_SLE, sa, sb)] at [fi], [hsu_spv_cmp_ge_c4(bin, nid, sb, sa, HSU_SID_C_0, HSU_SID_C_1), hsu_spv_cmp_full(bin, nid, HSU_SPV_OP_SGT, sa, sb)] at [fi], [hsu_spv_cmp_ge_c4(bin, nid, sa, sb, HSU_SID_C_1, HSU_SID_C_0), hsu_spv_cmp_full(bin, nid, HSU_SPV_OP_SGE, sa, sb)] at [fi], hsu_spv_select(bin, nid, sa, sb, sc)] at [hsi_cl(ins at [0], 17)]
+
+-- Walk `ops` emitting SPIR-V body instructions
+hsu_spv_b_apply(rem, idx, sr, cfg, r) = [hsa_pop(rem), idx + 1, hsa_push(sr, r at [2]), r at [0], r at [1], cfg]
+hsu_spv_b_step(rem, idx, sr, bin, nid, cfg) = hsu_spv_b_apply(rem, idx, sr, cfg, hsu_spv_emit_op(bin, nid, hsu_otop(rem), hsu_spv_sid_at(sr, idx, hsu_otop(rem) at [1]), hsu_spv_sid_at(sr, idx, hsu_otop(rem) at [2]), hsu_spv_sid_at(sr, idx, hsu_otop(rem) at [3]), hsu_meta_nth(cfg at [5], hsu_otop(rem) at [2]), cfg at [0], cfg at [1], cfg at [2], cfg at [3], cfg at [4], cfg at [6], cfg at [7], cfg at [8]))
+hsu_spv_b_done(rem, idx, sr, bin, nid, cfg) = hsa_len(rem) == 0
+hsu_spv_b_unp(r) = [r at 2, r at 3, r at 4]
+-- choice hsu_spv_emit_body: emit dynamic SPIR-V 1.3 SSA instructions over Middle IR ops
+hsu_spv_emit_body(ops, pre, cmap, meta, w, h, fi) = hsu_spv_b_unp(until(hsu_spv_b_step(ops, 0, HSA_EMPTY, pre at [0], pre at [1], [pre at [2], pre at [3], pre at [4], pre at [5], cmap, meta, w, h, fi]), hsu_spv_b_done))
+
+-- Assemble complete SPIR-V 1.3 binary (`Header + Prologue + Annot + Types + Consts + Globals + Function`)
+hsu_spv_fin(ir, cinfo, pre, bres) = hsu_spv_fin2(hsu_ir_w(ir), hsu_ir_h(ir), cinfo at [1], bres at [1], bres at [2], pre at [2], hsu_spv_sid_at(bres at [0], hsu_ir_nops(ir), hsu_ir_root(ir)))
+hsu_spv_fin2(w, h, extra_c, fbody, nid, idx_id, res_sid) = hsi_cat8(hsv_header(nid + 1), HSU_SPV_PROLOGUE, HSU_SPV_ANNOT, HSU_SPV_TYPES, hsu_spv_core_consts(w, h), extra_c, HSU_SPV_GLOBALS, hsi_cat5(fbody, hsi_w6(hsv_op(6, HSV_OP_ACCESS_CHAIN), HSU_SID_T_PTR_SB_U32, nid, HSU_SID_V_OUT, HSU_SID_C_0, idx_id), hsi_w3(hsv_op(3, HSV_OP_STORE), nid, res_sid), hsv_fn_ret, hsv_fn_end))
+
+hsu_emit_spirv_m(ir, fi) = hsu_emit_spirv_m2(ir, hsu_spv_collect_consts(ir, fi), fi)
+hsu_emit_spirv_m2(ir, cinfo, fi) = hsu_emit_spirv_m3(ir, cinfo, hsu_spv_preamble(cinfo at [2], hsu_ir_h(ir), hsu_ir_uses(ir)), fi)
+hsu_emit_spirv_m3(ir, cinfo, pre, fi) = hsu_spv_fin(ir, cinfo, pre, hsu_spv_emit_body(hsu_ir_ops(ir), pre, cinfo at [0], hsu_ir_meta(ir), hsu_ir_w(ir), hsu_ir_h(ir), fi))
+
+-- Public SPIR-V 1.3 emitters: default C4-verified (`hsv_verify_spv == 1`) & full native ISA
+hsu_emit_spirv(ir)      = [HSI_EMPTY, hsu_emit_spirv_m(ir, 0)] at [hsu_ir_ok(ir)]
+hsu_emit_spirv_full(ir) = [HSI_EMPTY, hsu_emit_spirv_m(ir, 1)] at [hsu_ir_ok(ir)]
+
+-- Extended Pure-HoneySpeak SPIR-V 1.3 §2.4 Verifier (up to 256 insts, C4 subset + full native ops; 0 `until`)
+hsu_spv_ext_op(opc) = (opc == 130) + (opc == 134) + (opc == 135) + (opc == 139) + (opc == 171) + (opc == 173) + (opc == 175) + (opc == 177) + (opc == 179)
+hsu_spv_sec_rank(opc) = [hsv_sec_rank(opc), 7] at [(hsu_spv_ext_op(opc) > 0)]
+hsu_spv_min_wc(opc)   = [hsv_min_wc(opc), 5] at [(hsu_spv_ext_op(opc) > 0)]
+hsu_spv_hr2(opc)      = (hsv_has_res2(opc) + hsu_spv_ext_op(opc)) > 0
+
+hsu_vw_commit(st, ok, w0, wc, opc, sec, w1, w2) = [[st at [0], 1, st at [2], st at [3], st at [4], st at [5]], [(st at [0]) + wc, 0, hsv_flg_upd(st at [2], opc, wc, w1, w2), w0, sec, (st at [5]) + 1]] at [ok]
+hsu_vw_eval(st, nw, bnd, w0, w1, w2, wc, opc, sec, hr1, hr2) = hsu_vw_commit(st, (wc >= 1) * (((st at [0]) + wc) <= nw) * (sec >= 1) * (sec >= (st at [4])) * (wc >= hsu_spv_min_wc(opc)) * ((1 - (hr1 + hr2)) + ((hr1 + hr2) * (((hr1 * w1) + (hr2 * w2)) >= 1) * (((hr1 * w1) + (hr2 * w2)) < bnd))), w0, wc, opc, sec, w1, w2)
+hsu_vw_dec(st, spv, nw, bnd, w0) = hsu_vw_eval(st, nw, bnd, w0, hsi_u32le_at(spv, ((st at [0]) + 1) * 4), hsi_u32le_at(spv, ((st at [0]) + 2) * 4), w0 div 65536, w0 mod 65536, hsu_spv_sec_rank(w0 mod 65536), hsv_has_res1(w0 mod 65536), hsu_spv_hr2(w0 mod 65536))
+
+hsu_vw_1(st, spv, nw, bnd)   = [st, hsu_vw_dec(st, spv, nw, bnd, hsi_u32le_at(spv, (st at [0]) * 4))] at [((st at [1]) == 0) * ((st at [0]) < nw)]
+hsu_vw_2(st, spv, nw, bnd)   = hsu_vw_1(hsu_vw_1(st, spv, nw, bnd), spv, nw, bnd)
+hsu_vw_4(st, spv, nw, bnd)   = hsu_vw_2(hsu_vw_2(st, spv, nw, bnd), spv, nw, bnd)
+hsu_vw_8(st, spv, nw, bnd)   = hsu_vw_4(hsu_vw_4(st, spv, nw, bnd), spv, nw, bnd)
+hsu_vw_16(st, spv, nw, bnd)  = hsu_vw_8(hsu_vw_8(st, spv, nw, bnd), spv, nw, bnd)
+hsu_vw_32(st, spv, nw, bnd)  = hsu_vw_16(hsu_vw_16(st, spv, nw, bnd), spv, nw, bnd)
+hsu_vw_64(st, spv, nw, bnd)  = hsu_vw_32(hsu_vw_32(st, spv, nw, bnd), spv, nw, bnd)
+hsu_vw_128(st, spv, nw, bnd) = hsu_vw_64(hsu_vw_64(st, spv, nw, bnd), spv, nw, bnd)
+hsu_vw_256(st, spv, nw, bnd) = hsu_vw_128(hsu_vw_128(st, spv, nw, bnd), spv, nw, bnd)
+
+hsu_verify_spv_r(spv, r) = hsv_hdr_ok(spv) * ((r at [1]) == 0) * ((r at [0]) == (hsi_len(spv) div 4)) * (((r at [2]) mod 128) == 127) * ((r at [3]) == HSV_FN_END_WORD)
+hsu_verify_spv(spv)      = hsu_verify_spv_r(spv, hsu_vw_256([5, 0, 0, 0, 0, 0], spv, hsi_len(spv) div 4, hsi_u32le_at(spv, 12)))
+
+-- =============================================================================
+-- SECTION 6: BACKEND 2 — DIRECT EXECUTABLE LINUX x86-64 AVX2 8-LANE SIMD ELF-64
+-- =============================================================================
+-- Exact Intel SDM Vol. 2 256-bit AVX2 VEX & x86-64 Machine-Code Encoders (0 `until`)
+hsu_avx_ld_rsp(r, d) = hsi_cat6(hsi_b1(197), hsi_b1(254), hsi_b1(111), hsi_b1(132 + (8 * (r mod 8))), hsi_b1(36), hsi_i32le(d))
+hsu_avx_st_rsp(r, d) = hsi_cat6(hsi_b1(197), hsi_b1(254), hsi_b1(127), hsi_b1(132 + (8 * (r mod 8))), hsi_b1(36), hsi_i32le(d))
+hsu_avx_ld_r15(r, d) = hsi_cat6(hsi_b1(196), hsi_b1(193), hsi_b1(126), hsi_b1(111), hsi_b1(135 + (8 * (r mod 8))), hsi_i32le(d))
+
+-- 256-bit AVX2 ALU / Logic / Shift / Permute / Compare / Blend instructions (ymm0..ymm3)
+HSU_AVX_VPADDD_001   = hsi_cat4(hsi_b1(197), hsi_b1(253), hsi_b1(254), hsi_b1(193))
+HSU_AVX_VPSUBD_001   = hsi_cat4(hsi_b1(197), hsi_b1(253), hsi_b1(250), hsi_b1(193))
+HSU_AVX_VPMULLD_001  = hsi_cat5(hsi_b1(196), hsi_b1(226), hsi_b1(125), hsi_b1(64), hsi_b1(193))
+HSU_AVX_VPAND_001    = hsi_cat4(hsi_b1(197), hsi_b1(253), hsi_b1(219), hsi_b1(193))
+HSU_AVX_VPXOR_001    = hsi_cat4(hsi_b1(197), hsi_b1(253), hsi_b1(239), hsi_b1(193))
+HSU_AVX_VPCMPEQD_001 = hsi_cat4(hsi_b1(197), hsi_b1(253), hsi_b1(118), hsi_b1(193))
+HSU_AVX_VPCMPEQD_223 = hsi_cat4(hsi_b1(197), hsi_b1(237), hsi_b1(118), hsi_b1(211))
+HSU_AVX_VPCMPGTD_001 = hsi_cat4(hsi_b1(197), hsi_b1(253), hsi_b1(102), hsi_b1(193))
+HSU_AVX_VPERMD_010   = hsi_cat5(hsi_b1(196), hsi_b1(226), hsi_b1(117), hsi_b1(54), hsi_b1(192))
+HSU_AVX_VPBLENDVB    = hsi_cat6(hsi_b1(196), hsi_b1(227), hsi_b1(125), hsi_b1(76), hsi_b1(193), hsi_b1(32))
+hsu_avx_vpsrad_0(k)  = hsi_cat5(hsi_b1(197), hsi_b1(253), hsi_b1(114), hsi_b1(224), hsi_b1(k))
+
+-- x86-64 scalar helpers for multi-tick loop, exact Euclidean div/mod, and stdout formatter
+hsu_x86_sub_rsp_i32(n)     = hsi_cat4(hsi_b1(72), hsi_b1(129), hsi_b1(236), hsi_u32le(n))
+hsu_x86_add_r64_i8(r, imm) = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(131), hsi_b1(192 + (r mod 8)), hsi_i8(imm))
+hsu_x86_inc_r64(r)         = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(255), hsi_b1(192 + (r mod 8)))
+hsu_x86_dec_r64(r)         = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(255), hsi_b1(200 + (r mod 8)))
+hsu_x86_neg_r64(r)         = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(247), hsi_b1(216 + (r mod 8)))
+hsu_x86_cmp_r64_r64(a, b)  = hsi_cat3(hsi_b1(72 + (4 * (b div 8)) + (a div 8)), hsi_b1(57), hsi_b1(192 + (8 * (b mod 8)) + (a mod 8)))
+hsu_x86_cmp_r64_i8(r, imm) = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(131), hsi_b1(248 + (r mod 8)), hsi_i8(imm))
+hsu_x86_jge_rel8(d)        = hsi_cat(hsi_b1(125), hsi_i8(d))
+hsu_x86_jl_rel8(d)         = hsi_cat(hsi_b1(124), hsi_i8(d))
+hsu_x86_jnz_rel8(d)        = hsi_cat(hsi_b1(117), hsi_i8(d))
+hsu_x86_jns_rel8(d)        = hsi_cat(hsi_b1(121), hsi_i8(d))
+hsu_x86_jnz_rel32(d)       = hsi_cat3(hsi_b1(15), hsi_b1(133), hsi_i32le(d))
+hsu_x86_lea_rdi_rsp(d)     = hsi_cat5(hsi_b1(72), hsi_b1(141), hsi_b1(188), hsi_b1(36), hsi_i32le(d))
+hsu_x86_lea_rsi_rsp(d)     = hsi_cat5(hsi_b1(72), hsi_b1(141), hsi_b1(180), hsi_b1(36), hsi_i32le(d))
+hsu_x86_mov_m_rdi_i8(ch)   = hsi_cat3(hsi_b1(198), hsi_b1(7), hsi_b1(ch))
+hsu_x86_mov_m_rdi1_i8(ch)  = hsi_cat4(hsi_b1(198), hsi_b1(71), hsi_b1(1), hsi_b1(ch))
+hsu_x86_mov_m_rdi_dl       = hsi_cat(hsi_b1(136), hsi_b1(23))
+hsu_x86_add_dl_i8(v)       = hsi_cat3(hsi_b1(128), hsi_b1(194), hsi_b1(v))
+hsu_x86_sub_rdx_rsi        = hsi_cat3(hsi_b1(72), hsi_b1(41), hsi_b1(242))
+hsu_x86_movsxd_rax_lane    = hsi_cat4(hsi_b1(72), hsi_b1(99), hsi_b1(4), hsi_b1(156))
+
+-- Fixed data section offsets from `r15`
+HSU_DOFF_INIT  = 0
+HSU_DOFF_HERE  = 32
+HSU_DOFF_HEREX = 64
+HSU_DOFF_HEREY = 96
+HSU_DOFF_ONES  = 128
+HSU_DOFF_ZEROS = 160
+HSU_DOFF_ALL1  = 192
+HSU_DOFF_PERM0 = 224
+HSU_DOFF_DYN   = 416
+
+-- Stack slot offset for SSA reg `rid`: slot 0 (`[rsp+0]`) = `u`, slot `rid+1` = reg `rid`
+hsu_slot_off(rid) = (rid + 1) * 32
+
+-- Exact 8-lane Euclidean signed `div` (`is_mod=0`) or `mod` (`is_mod=1`) loop over `[rsp + rbx*4 + disp]`
+hsu_avx_divmod_body(da, db, dd, is_mod) = hsi_cat8(hsi_cat4(hsi_b1(139), hsi_b1(132), hsi_b1(156), hsi_i32le(da)), hsi_cat4(hsi_b1(139), hsi_b1(140), hsi_b1(156), hsi_i32le(db)), hsi_cat3(hsi_b1(153), hsi_b1(247), hsi_b1(249)), hsi_cat4(hsi_b1(133), hsi_b1(210), hsi_b1(121), hsi_b1(4)), hsi_cat4(hsi_b1(1), hsi_b1(202), hsi_b1(255), hsi_b1(200)), hsi_cat4(hsi_b1(137), hsi_b1([132, 148] at [is_mod]), hsi_b1(156), hsi_i32le(dd)), hsu_x86_inc_r64(3), hsu_x86_cmp_r64_i8(3, 8))
+hsu_avx_divmod_loop(da, db, dd, is_mod) = hsi_cat3(hss_x86_xor_r32_r32(3), hsu_avx_divmod_body(da, db, dd, is_mod), hsu_x86_jl_rel8(0 - (hsi_len(hsu_avx_divmod_body(da, db, dd, is_mod)) + 2)))
+
+-- Collect deduplicated 32-byte constant vectors for AVX2 data section (`[cmap, cdata, next_off]`)
+hsu_ac_add2(cmap, cdata, noff, uval, fnd) = [[hsa_push(cmap, [uval, noff]), hsi_cat(cdata, hss_avx2_bcast8(uval)), noff + 32], [cmap, cdata, noff]] at [(fnd > 0)]
+hsu_ac_add(st, val) = hsu_ac_add2(st at [0], st at [1], st at [2], hsi_mod_pos(val, 4294967296), hsu_spv_find_const(st at [0], val))
+hsu_ac_op(st, ins, meta) = [[st, hsu_ac_add(st, (hsu_meta_nth(meta, ins at [2]) at [2]) - 1)] at [((ins at [0]) == HSU_OP_MOD) * (hsu_meta_nth(meta, ins at [2]) at [1]) * (hsu_log2_pow2(hsu_meta_nth(meta, ins at [2]) at [2]) > 0)], hsu_ac_add(st, ins at [1])] at [((ins at [0]) == HSU_OP_CONST)]
+hsu_ac_step(rem, meta, st) = [hsa_pop(rem), meta, hsu_ac_op(st, hsu_otop(rem), meta)]
+hsu_ac_done(rem, meta, st) = hsa_len(rem) == 0
+-- choice hsu_avx_collect_consts: collect deduplicated 256-bit constant broadcast vectors for AVX2
+hsu_avx_collect_consts(ir) = until(hsu_ac_step(hsu_ir_ops(ir), hsu_ir_meta(ir), [HSA_EMPTY, HSI_EMPTY, HSU_DOFF_DYN]), hsu_ac_done) at 2
+
+-- Build fixed 416-byte AVX2 data header (init8, here, here_x, here_y, ones, zeros, all1, 6× perm_d)
+hsu_avx_perm8(d, w, h, gm) = hsi_w8(hsu_nbr_idx(0, d, w, h, gm), hsu_nbr_idx(1, d, w, h, gm), hsu_nbr_idx(2, d, w, h, gm), hsu_nbr_idx(3, d, w, h, gm), hsu_nbr_idx(4, d, w, h, gm), hsu_nbr_idx(5, d, w, h, gm), hsu_nbr_idx(6, d, w, h, gm), hsu_nbr_idx(7, d, w, h, gm))
+hsu_avx_herex8(w) = hsi_w8(0 mod w, 1 mod w, 2 mod w, 3 mod w, 4 mod w, 5 mod w, 6 mod w, 7 mod w)
+hsu_avx_herey8(w) = hsi_w8(0 div w, 1 div w, 2 div w, 3 div w, 4 div w, 5 div w, 6 div w, 7 div w)
+hsu_avx_data_fixed(iv, w, h, gm) = hsi_cat(hsi_cat7(hsi_w8(iv at [0], iv at [1], iv at [2], iv at [3], iv at [4], iv at [5], iv at [6], iv at [7]), hsi_w8(0, 1, 2, 3, 4, 5, 6, 7), hsu_avx_herex8(w), hsu_avx_herey8(w), hss_avx2_bcast8(1), hss_avx2_bcast8(0), hss_avx2_bcast8(4294967295)), hsi_cat6(hsu_avx_perm8(0, w, h, gm), hsu_avx_perm8(1, w, h, gm), hsu_avx_perm8(2, w, h, gm), hsu_avx_perm8(3, w, h, gm), hsu_avx_perm8(4, w, h, gm), hsu_avx_perm8(5, w, h, gm)))
+
+-- Emit 256-bit AVX2 code for one SSA op `idx` -> binary bytes
+hsu_avx_bin2(da, db, dd, op_bytes) = hsi_cat4(hsu_avx_ld_rsp(0, da), hsu_avx_ld_rsp(1, db), op_bytes, hsu_avx_st_rsp(0, dd))
+hsu_avx_cmp_pos(da, db, dd, cmp_b) = hsi_cat6(hsu_avx_ld_rsp(0, da), hsu_avx_ld_rsp(1, db), cmp_b, hsu_avx_ld_r15(1, HSU_DOFF_ONES), HSU_AVX_VPAND_001, hsu_avx_st_rsp(0, dd))
+hsu_avx_cmp_neg(da, db, dd, cmp_b) = hsi_cat8(hsu_avx_ld_rsp(0, da), hsu_avx_ld_rsp(1, db), cmp_b, hsu_avx_ld_r15(1, HSU_DOFF_ALL1), HSU_AVX_VPXOR_001, hsu_avx_ld_r15(1, HSU_DOFF_ONES), HSU_AVX_VPAND_001, hsu_avx_st_rsp(0, dd))
+
+hsu_avx_div_op(da, db, dd, mb) = [hsu_avx_divmod_loop(da, db, dd, 0), hsi_cat3(hsu_avx_ld_rsp(0, da), hsu_avx_vpsrad_0(hsu_log2_pow2(mb at [2])), hsu_avx_st_rsp(0, dd))] at [(mb at [1]) * (hsu_log2_pow2(mb at [2]) > 0)]
+hsu_avx_mod_op(da, db, dd, mb, cmap) = [hsu_avx_divmod_loop(da, db, dd, 1), hsi_cat4(hsu_avx_ld_rsp(0, da), hsu_avx_ld_r15(1, hsu_spv_find_const(cmap, (mb at [2]) - 1)), HSU_AVX_VPAND_001, hsu_avx_st_rsp(0, dd))] at [(mb at [1]) * (hsu_log2_pow2(mb at [2]) > 0)]
+
+hsu_avx_sel_op(dc, dt, df, dd) = hsi_cat7(hsu_avx_ld_rsp(2, dc), hsu_avx_ld_r15(3, HSU_DOFF_ZEROS), HSU_AVX_VPCMPEQD_223, hsu_avx_ld_rsp(0, dt), hsu_avx_ld_rsp(1, df), HSU_AVX_VPBLENDVB, hsu_avx_st_rsp(0, dd))
+hsu_avx_here_off(ax) = [HSU_DOFF_HERE, HSU_DOFF_HEREX, HSU_DOFF_HEREY] at [hsi_cl(ax, 2)]
+
+hsu_avx_emit_op(idx, ins, mb, cmap) = hsu_avx_emit_op2(ins at [0], ins at [1], hsu_slot_off(ins at [1]), hsu_slot_off(ins at [2]), hsu_slot_off(ins at [3]), hsu_slot_off(idx), mb, cmap)
+hsu_avx_emit_op2(op, a_raw, da, db, dc, dd, mb, cmap) = [HSI_EMPTY, hsi_cat(hsu_avx_ld_r15(0, hsu_spv_find_const(cmap, a_raw)), hsu_avx_st_rsp(0, dd)), hsi_cat(hsu_avx_ld_rsp(0, 0), hsu_avx_st_rsp(0, dd)), hsi_cat4(hsu_avx_ld_rsp(0, 0), hsu_avx_ld_r15(1, HSU_DOFF_PERM0 + (32 * hsi_cl(a_raw, 5))), HSU_AVX_VPERMD_010, hsu_avx_st_rsp(0, dd)), hsi_cat(hsu_avx_ld_r15(0, hsu_avx_here_off(a_raw)), hsu_avx_st_rsp(0, dd)), hsi_cat4(hsu_avx_ld_r15(0, HSU_DOFF_ZEROS), hsu_avx_ld_rsp(1, da), HSU_AVX_VPSUBD_001, hsu_avx_st_rsp(0, dd)), hsu_avx_bin2(da, db, dd, HSU_AVX_VPADDD_001), hsu_avx_bin2(da, db, dd, HSU_AVX_VPSUBD_001), hsu_avx_bin2(da, db, dd, HSU_AVX_VPMULLD_001), hsu_avx_div_op(da, db, dd, mb), hsu_avx_mod_op(da, db, dd, mb, cmap), hsu_avx_cmp_pos(da, db, dd, HSU_AVX_VPCMPEQD_001), hsu_avx_cmp_neg(da, db, dd, HSU_AVX_VPCMPEQD_001), hsu_avx_cmp_pos(db, da, dd, HSU_AVX_VPCMPGTD_001), hsu_avx_cmp_neg(da, db, dd, HSU_AVX_VPCMPGTD_001), hsu_avx_cmp_pos(da, db, dd, HSU_AVX_VPCMPGTD_001), hsu_avx_cmp_neg(db, da, dd, HSU_AVX_VPCMPGTD_001), hsu_avx_sel_op(da, db, dc, dd)] at [hsi_cl(op, 17)]
+
+hsu_avx_b_step(rem, idx, code, meta, cmap) = [hsa_pop(rem), idx + 1, hsi_cat(code, hsu_avx_emit_op(idx, hsu_otop(rem), hsu_meta_nth(meta, hsu_otop(rem) at [2]), cmap)), meta, cmap]
+hsu_avx_b_done(rem, idx, code, meta, cmap) = hsa_len(rem) == 0
+-- choice hsu_avx_emit_body: emit 256-bit AVX2 SIMD machine code over Middle IR ops
+hsu_avx_emit_body(ir, cmap) = until(hsu_avx_b_step(hsu_ir_ops(ir), 0, HSI_EMPTY, hsu_ir_meta(ir), cmap), hsu_avx_b_done) at 2
+
+-- Bare-metal 8-lane signed int32 formatter `[v0, v1, ..., v7]\n` + `SYS_write(1)` + `SYS_exit(0)` (0 `until`)
+HSU_FMT_SEP   = hsi_cat3(hsu_x86_mov_m_rdi_i8(44), hsu_x86_mov_m_rdi1_i8(32), hsu_x86_add_r64_i8(7, 2))
+HSU_FMT_NEG   = hsi_cat3(hsu_x86_mov_m_rdi_i8(45), hsu_x86_inc_r64(7), hsu_x86_neg_r64(0))
+HSU_FMT_DIG   = hsi_cat6(hss_x86_xor_r32_r32(2), hss_x86_div_r64(1), hsu_x86_add_dl_i8(48), hsu_x86_mov_m_rdi_dl, hsu_x86_inc_r64(7), hss_x86_test_r64_r64(0))
+HSU_FMT_DIGL  = hsi_cat(HSU_FMT_DIG, hsu_x86_jnz_rel8(0 - (hsi_len(HSU_FMT_DIG) + 2)))
+HSU_FMT_REVB  = hsi_cat6(hsi_cat3(hsi_b1(65), hsi_b1(138), hsi_b1(0)), hsi_cat3(hsi_b1(65), hsi_b1(138), hsi_b1(9)), hsi_cat3(hsi_b1(65), hsi_b1(136), hsi_b1(8)), hsi_cat3(hsi_b1(65), hsi_b1(136), hsi_b1(1)), hsu_x86_inc_r64(8), hsu_x86_dec_r64(9))
+HSU_FMT_REVC  = hsi_cat3(hsu_x86_cmp_r64_r64(8, 9), hsu_x86_jge_rel8(hsi_len(HSU_FMT_REVB) + 2), HSU_FMT_REVB)
+HSU_FMT_REVL  = hsi_cat(HSU_FMT_REVC, hss_x86_jmp_rel8(0 - (hsi_len(HSU_FMT_REVC) + 2)))
+HSU_FMT_LANE  = hsi_cat8(hsi_cat3(hss_x86_test_r64_r64(3), hss_x86_jz_rel8(hsi_len(HSU_FMT_SEP)), HSU_FMT_SEP), hsu_x86_movsxd_rax_lane, hsi_cat3(hss_x86_test_r64_r64(0), hsu_x86_jns_rel8(hsi_len(HSU_FMT_NEG)), HSU_FMT_NEG), hsi_cat(hss_x86_mov_r64_r64(8, 7), hss_x86_mov_r32_imm32(1, 10)), HSU_FMT_DIGL, hsi_cat(hss_x86_mov_r64_r64(9, 7), hsu_x86_dec_r64(9)), HSU_FMT_REVL, hsi_cat(hsu_x86_inc_r64(3), hsu_x86_cmp_r64_i8(3, 8)))
+HSU_FMT_LOOP  = hsi_cat(HSU_FMT_LANE, hsu_x86_jl_rel8(0 - (hsi_len(HSU_FMT_LANE) + 2)))
+
+hsu_avx_epilogue(buf_off) = hsi_cat8(HSS_AVX2_VZEROUPPER, hsu_x86_lea_rdi_rsp(buf_off), hsi_cat3(hsu_x86_mov_m_rdi_i8(91), hsu_x86_inc_r64(7), hss_x86_xor_r32_r32(3)), HSU_FMT_LOOP, hsi_cat3(hsu_x86_mov_m_rdi_i8(93), hsu_x86_mov_m_rdi1_i8(10), hsu_x86_add_r64_i8(7, 2)), hsi_cat3(hss_x86_mov_r64_r64(2, 7), hsu_x86_lea_rsi_rsp(buf_off), hsu_x86_sub_rdx_rsi), hsi_cat3(hss_x86_mov_r32_imm32(7, 1), hss_x86_mov_r32_imm32(0, 1), HSS_X86_SYSCALL), hsi_cat3(hss_x86_xor_r32_r32(7), hss_x86_mov_r32_imm32(0, 60), HSS_X86_SYSCALL))
+
+-- Assemble complete executable Linux x86-64 AVX2 8-Lane SIMD ELF-64
+hsu_avx_frame_sz(n_ops) = (32 * (n_ops + 2)) + 256
+hsu_avx_buf_off(n_ops)  = 32 * (n_ops + 1)
+hsu_avx_tick_loop(body, root) = hsi_cat4(body, hsu_avx_ld_rsp(0, hsu_slot_off(root)), hsu_avx_st_rsp(0, 0), hsu_x86_dec_r64(14))
+hsu_avx_code_rest(ir, body) = hsi_cat5(hsu_x86_sub_rsp_i32(hsu_avx_frame_sz(hsu_ir_nops(ir))), hsi_cat(hsu_avx_ld_r15(0, HSU_DOFF_INIT), hsu_avx_st_rsp(0, 0)), hss_x86_mov_r64_imm64(14, hsu_ir_ticks(ir)), hsi_cat(hsu_avx_tick_loop(body, hsu_ir_root(ir)), hsu_x86_jnz_rel32(0 - (hsi_len(hsu_avx_tick_loop(body, hsu_ir_root(ir))) + 6))), hsu_avx_epilogue(hsu_avx_buf_off(hsu_ir_nops(ir))))
+
+hsu_avx_assemble(ir, cinfo, crest) = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat4(hss_x86_mov_r64_imm64(15, HSS_X86_VADDR + HSS_HDR_LEN + 10 + hsi_len(crest)), crest, hsu_avx_data_fixed(hsu_ir_init8(ir), hsu_eff_w(ir), hsu_eff_h(ir), hsu_ir_geom(ir)), cinfo at [1]))
+
+hsu_emit_avx2_elf2(ir, cinfo) = hsu_avx_assemble(ir, cinfo, hsu_avx_code_rest(ir, hsu_avx_emit_body(ir, cinfo at [0])))
+hsu_emit_avx2_elf(ir) = [HSI_EMPTY, hsu_emit_avx2_elf2(ir, hsu_avx_collect_consts(ir))] at [hsu_ir_ok(ir)]
+
+-- Pure-HoneySpeak structural verifier for emitted AVX2 ELF-64 (0 `until`)
+hsu_verify_avx2_elf(b) = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) > 550) * (hsi_byte_at(b, HSS_HDR_LEN) == 73) * (hsi_byte_at(b, HSS_HDR_LEN + 1) == 191) * (hsi_byte_at(b, HSS_HDR_LEN + 10) == 72) * (hsi_byte_at(b, HSS_HDR_LEN + 11) == 129) * (hsi_byte_at(b, HSS_HDR_LEN + 12) == 236) * (hsi_byte_at(b, HSS_HDR_LEN + 17) == 196) * (hsi_byte_at(b, HSS_HDR_LEN + 18) == 193) * (hsi_byte_at(b, HSS_HDR_LEN + 19) == 126) * (hsi_byte_at(b, HSS_HDR_LEN + 20) == 111) * (hsi_byte_at(b, HSS_HDR_LEN + 26) == 197) * (hsi_byte_at(b, HSS_HDR_LEN + 27) == 254) * (hsi_byte_at(b, HSS_HDR_LEN + 28) == 127)
+
+-- =============================================================================
+-- SECTION 7: BACKEND 3 — SYNTHESIZABLE 1-CYCLE VERILOG-2001 SYSTOLIC RTL EMITTER
+-- =============================================================================
+hsu_v_s(r)    = text(["s_", text(r, 10)])
+hsu_v_lit(n)  = [text(["(-32'sd", text(0 - n, 10), ")"]), text(["32'sd", text(n, 10)])] at [(n >= 0)]
+hsu_v_al(d)   = text(["along_", text(hsi_cl(d, 5), 10), "_in"])
+hsu_v_hr(ax)  = ["here_idx", "here_x", "here_y"] at [hsi_cl(ax, 2)]
+
+-- Exact Verilog-2001 RHS expression for one SSA op (signed 32-bit, zero latches, exact ternary `?:`)
+hsu_v_op_rhs(op, a, b, c) = ["32'sd0", hsu_v_lit(a), "u_in", hsu_v_al(a), hsu_v_hr(a), text(["(-", hsu_v_s(a), ")"]), text(["(", hsu_v_s(a), " + ", hsu_v_s(b), ")"]), text(["(", hsu_v_s(a), " - ", hsu_v_s(b), ")"]), text(["(", hsu_v_s(a), " * ", hsu_v_s(b), ")"]), text(["(((", hsu_v_s(a), " % ", hsu_v_s(b), ") < 0) ? ((", hsu_v_s(a), " / ", hsu_v_s(b), ") - 32'sd1) : (", hsu_v_s(a), " / ", hsu_v_s(b), "))"]), text(["(((", hsu_v_s(a), " % ", hsu_v_s(b), ") + ", hsu_v_s(b), ") % ", hsu_v_s(b), ")"]), text(["((", hsu_v_s(a), " == ", hsu_v_s(b), ") ? 32'sd1 : 32'sd0)"]), text(["((", hsu_v_s(a), " != ", hsu_v_s(b), ") ? 32'sd1 : 32'sd0)"]), text(["((", hsu_v_s(a), " < ", hsu_v_s(b), ") ? 32'sd1 : 32'sd0)"]), text(["((", hsu_v_s(a), " <= ", hsu_v_s(b), ") ? 32'sd1 : 32'sd0)"]), text(["((", hsu_v_s(a), " > ", hsu_v_s(b), ") ? 32'sd1 : 32'sd0)"]), text(["((", hsu_v_s(a), " >= ", hsu_v_s(b), ") ? 32'sd1 : 32'sd0)"]), text(["((", hsu_v_s(a), " != 32'sd0) ? ", hsu_v_s(b), " : ", hsu_v_s(c), ")"])] at [hsi_cl(op, 17)]
+
+hsu_v_line(idx, ins) = text(["  wire signed [31:0] ", hsu_v_s(idx), " = ", hsu_v_op_rhs(ins at [0], ins at [1], ins at [2], ins at [3]), ";", HSI_NL])
+hsu_vl_step(rem, idx, acc) = [hsa_pop(rem), idx + 1, text([acc, hsu_v_line(idx, hsu_otop(rem))])]
+hsu_vl_done(rem, idx, acc) = hsa_len(rem) == 0
+-- choice hsu_v_emit_wires: emit combinational Verilog-2001 SSA wire declarations over IR ops
+hsu_v_emit_wires(ops) = until(hsu_vl_step(ops, 0, ""), hsu_vl_done) at 2
+
+hsu_v_pe_hdr(ir) = text(["// HoneySpeakC Layer C17 (", HSU_VERSION, ") - Synthesizable 1-Cycle Verilog-2001 Systolic RTL", HSI_NL, "// Kernel: ", hsu_ir_name(ir), " | Grid: ", text(hsu_ir_w(ir), 10), "x", text(hsu_ir_h(ir), 10), " | Geom: ", hsu_geom_name(hsu_ir_geom(ir)), " | Linearity: ", hsu_lin_name(hsu_ir_lin(ir)), HSI_NL, "module hsu_kernel #(", HSI_NL, "  parameter W = ", text(hsu_ir_w(ir), 10), ",", HSI_NL, "  parameter H = ", text(hsu_ir_h(ir), 10), ",", HSI_NL, "  parameter SEED = ", hsu_i_str(hsu_ir_seed(ir)), HSI_NL, ") (", HSI_NL, "  input  wire               clk,", HSI_NL, "  input  wire               rst_n,", HSI_NL, "  input  wire               step_en,", HSI_NL, "  input  wire signed [31:0] u_in,", HSI_NL, "  input  wire signed [31:0] along_0_in,", HSI_NL, "  input  wire signed [31:0] along_1_in,", HSI_NL, "  input  wire signed [31:0] along_2_in,", HSI_NL, "  input  wire signed [31:0] along_3_in,", HSI_NL, "  input  wire signed [31:0] along_4_in,", HSI_NL, "  input  wire signed [31:0] along_5_in,", HSI_NL, "  input  wire signed [31:0] here_idx,", HSI_NL, "  input  wire signed [31:0] here_x,", HSI_NL, "  input  wire signed [31:0] here_y,", HSI_NL, "  output wire signed [31:0] next_comb,", HSI_NL, "  output reg  signed [31:0] u_out", HSI_NL, ");", HSI_NL])
+
+hsu_v_pe_tail(root) = text(["  assign next_comb = ", hsu_v_s(root), ";", HSI_NL, "  always @(posedge clk or negedge rst_n) begin", HSI_NL, "    if (!rst_n) u_out <= 32'sd0;", HSI_NL, "    else if (step_en) u_out <= next_comb;", HSI_NL, "  end", HSI_NL, "endmodule", HSI_NL])
+
+-- Systolic W×H mesh instantiating `hsu_kernel` PEs with strictly local `along` wires (HE-MOV-06, zero latches)
+hsu_v_mesh_nbrs(gm) = [text(["      localparam integer N0 = (PY * W) + ((PX + 1) % W);", HSI_NL, "      localparam integer N1 = (((PY + 1) % H) * W) + PX;", HSI_NL, "      localparam integer N2 = (PY * W) + ((PX + W - 1) % W);", HSI_NL, "      localparam integer N3 = (((PY + H - 1) % H) * W) + PX;", HSI_NL, "      localparam integer N4 = (((PY + 1) % H) * W) + ((PX + 1) % W);", HSI_NL, "      localparam integer N5 = (((PY + H - 1) % H) * W) + ((PX + W - 1) % W);", HSI_NL]), text(["      localparam integer YO = PY % 2;", HSI_NL, "      localparam integer N0 = (PY * W) + ((PX + 1) % W);", HSI_NL, "      localparam integer N1 = (((PY + 1) % H) * W) + ((PX + YO) % W);", HSI_NL, "      localparam integer N2 = (((PY + 1) % H) * W) + ((PX + W + YO - 1) % W);", HSI_NL, "      localparam integer N3 = (PY * W) + ((PX + W - 1) % W);", HSI_NL, "      localparam integer N4 = (((PY + H - 1) % H) * W) + ((PX + W + YO - 1) % W);", HSI_NL, "      localparam integer N5 = (((PY + H - 1) % H) * W) + ((PX + YO) % W);", HSI_NL])] at [(gm == HSU_GEOM_HEX)]
+
+hsu_v_mesh(w, h, sd, gm) = text([HSI_NL, "module hsu_kernel_mesh #(", HSI_NL, "  parameter W = ", text(w, 10), ",", HSI_NL, "  parameter H = ", text(h, 10), ",", HSI_NL, "  parameter N = ", text(w * h, 10), ",", HSI_NL, "  parameter SEED = ", hsu_i_str(sd), HSI_NL, ") (", HSI_NL, "  input  wire         clk,", HSI_NL, "  input  wire         rst_n,", HSI_NL, "  input  wire         step_en,", HSI_NL, "  output wire [31:0]  place0_out,", HSI_NL, "  output wire [N-1:0] is_zero", HSI_NL, ");", HSI_NL, "  reg signed [31:0] place [0:N-1];", HSI_NL, "  genvar i;", HSI_NL, "  generate", HSI_NL, "    for (i = 0; i < N; i = i + 1) begin : g_pe", HSI_NL, "      localparam integer PX = i % W;", HSI_NL, "      localparam integer PY = i / W;", HSI_NL, hsu_v_mesh_nbrs(gm), "      wire signed [31:0] pe_next;", HSI_NL, "      wire signed [31:0] pe_reg;", HSI_NL, "      hsu_kernel #(.W(W), .H(H), .SEED(SEED)) u_pe (", HSI_NL, "        .clk(clk), .rst_n(rst_n), .step_en(step_en),", HSI_NL, "        .u_in(place[i]), .along_0_in(place[N0]), .along_1_in(place[N1]),", HSI_NL, "        .along_2_in(place[N2]), .along_3_in(place[N3]),", HSI_NL, "        .along_4_in(place[N4]), .along_5_in(place[N5]),", HSI_NL, "        .here_idx(i), .here_x(PX), .here_y(PY),", HSI_NL, "        .next_comb(pe_next), .u_out(pe_reg)", HSI_NL, "      );", HSI_NL, "      assign is_zero[i] = (place[i] == 32'sd0);", HSI_NL, "      always @(posedge clk or negedge rst_n) begin", HSI_NL, "        if (!rst_n) place[i] <= SEED + i;", HSI_NL, "        else if (step_en) place[i] <= pe_next;", HSI_NL, "      end", HSI_NL, "    end", HSI_NL, "  endgenerate", HSI_NL, "  assign place0_out = place[0];", HSI_NL, "endmodule", HSI_NL])
+
+hsu_emit_verilog(ir) = ["", text([hsu_v_pe_hdr(ir), hsu_v_emit_wires(hsu_ir_ops(ir)), hsu_v_pe_tail(hsu_ir_root(ir)), hsu_v_mesh(hsu_ir_w(ir), hsu_ir_h(ir), hsu_ir_seed(ir), hsu_ir_geom(ir))])] at [hsu_ir_ok(ir)]
+
+-- Pure-HoneySpeak structural Verilog-2001 verifier (reuses C6 `hsn_has`)
+hsu_verify_verilog_a(rtl) = (length(rtl) > 400) * hsn_has(rtl, "module hsu_kernel") * hsn_has(rtl, "endmodule") * hsn_has(rtl, "input  wire               clk,") * hsn_has(rtl, "input  wire               rst_n,")
+hsu_verify_verilog_b(rtl) = hsn_has(rtl, "along_0_in") * hsn_has(rtl, "here_idx") * hsn_has(rtl, "always @(posedge clk or negedge rst_n)") * hsn_has(rtl, "if (!rst_n) u_out <= 32'sd0;") * hsn_has(rtl, "module hsu_kernel_mesh")
+hsu_verify_verilog(rtl)   = hsu_verify_verilog_a(rtl) * hsu_verify_verilog_b(rtl)
+hsu_verify_verilog_sel(rtl) = hsu_verify_verilog(rtl) * hsn_has(rtl, " ? ")
+
+-- =============================================================================
+-- SECTION 8: END-TO-END CONVENIENCE PIPELINES (`src -> target`)
+-- =============================================================================
+hsu_compile_spirv(src)      = hsu_emit_spirv(hsu_lower_ast(src))
+hsu_compile_spirv_full(src) = hsu_emit_spirv_full(hsu_lower_ast(src))
+hsu_compile_avx2(src)       = hsu_emit_avx2_elf(hsu_lower_ast(src))
+hsu_compile_verilog(src)    = hsu_emit_verilog(hsu_lower_ast(src))
+hsu_compile_eval(src)       = hsu_eval_ir(hsu_lower_ast(src))

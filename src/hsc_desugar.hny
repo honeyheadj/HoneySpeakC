@@ -1,0 +1,763 @@
+-- HONEYSPEAKC LAYER C16: BILINGUAL SANSKRIT FRONTEND, CANONICAL LOWERER & DIAGNOSTICS (`संस्कारकः` / `saṃskārakaḥ`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_desugar.hny
+-- Version: v0.1.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO C++, ZERO Python, ZERO JavaScript!)
+-- Depends ONLY on Layer C1 (`src/hsc_ir.hny`) + Layer C14 (`src/hsc_ast_parser.hny`).
+-- Capabilities:
+--   1. Multi-line expression folding (balanced `(...)`/`[...]`, trailing ops/keywords, indented continuations)
+--      with exact 1-based physical line-number map (`hsd_fold_lines`, `hsd_line_map`).
+--   2. Hygienic local lexical bindings (`स्थापय`/`sthāpaya`/`let x = e1 अन्तः/antaḥ/in e2`, nested & capture-free)
+--      lowered via explicit-stack environment substitution (zero recursion, Law L1 pure!).
+--   3. Bilingual Sanskrit -> Canonical Honey V1 lowering (`Deva == IAST` 100% byte-for-byte identical output!):
+--      - `यदि cond तर्हि a अन्यथा b` == `yadi cond tarhi a anyathā b` -> `[b, a] at [(cond) != 0]`
+--      - `कार्यम्`/`kāryam`, `पृच्छ`/`pṛccha`, `विभज्य`/`vibhajya`, `शेषः`/`śeṣaḥ`, `अनन्तरम्`/`anantaram`
+--      - All 13 Sanskrit builtin aliases (`whole`, `ratio`, `total`, `holding`, `along`, `here`, `zero`,
+--        `lift`, `length`, `divisors`, `sign`, `min`, `max`) with automatic Law-L1 `min`/`max` polyfill
+--      - Import directive extraction (`उपयोगः "mod"` / `upayogaḥ "mod"` / `use "mod"` -> `hsd_extract_imports`)
+--   4. Human-grade bilingual `file:line:col` diagnostic engine (`hsd_diagnose(fname, src)`) with exact
+--      1-based line:col, raw source excerpt & caret `^` pointer across 7 error/warning classes.
+-- Every unavoidable variable-length scan/parse `until()` has preceding + inline `-- choice <sym>: <why>`.
+-- Strict symbol prefix: ALL top-level identifiers use `hsd_` or `HSD_`.
+-- Pure library ONLY: zero top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+
+-- =============================================================================
+-- SECTION 1: VERSION, CONSTANTS, TAGS & ZERO-STEPPING HELPERS
+-- =============================================================================
+HSD_VERSION     = "v0.1.0"
+hsd_version     = HSD_VERSION
+HSD_BUILTIN_CNT = 13
+
+-- Token kinds (`[kind, txt, lno, col]`)
+HSD_TK_EOF    = 0
+HSD_TK_SEP    = 1
+HSD_TK_INT    = 2
+HSD_TK_STR    = 3
+HSD_TK_ID     = 4
+HSD_TK_ASK    = 5
+HSD_TK_KW_FN  = 6
+HSD_TK_DIV    = 7
+HSD_TK_MOD    = 8
+HSD_TK_AT     = 9
+HSD_TK_UNTIL  = 10
+HSD_TK_ASSIGN = 11
+HSD_TK_EQEQ   = 12
+HSD_TK_NEQ    = 13
+HSD_TK_LT     = 14
+HSD_TK_LE     = 15
+HSD_TK_GT     = 16
+HSD_TK_GE     = 17
+HSD_TK_PLUS   = 18
+HSD_TK_MINUS  = 19
+HSD_TK_STAR   = 20
+HSD_TK_POW    = 21
+HSD_TK_LP     = 22
+HSD_TK_RP     = 23
+HSD_TK_LB     = 24
+HSD_TK_RB     = 25
+HSD_TK_COMMA  = 26
+HSD_TK_AFTER  = 27
+HSD_TK_DOTDOT = 28
+HSD_TK_IF     = 29
+HSD_TK_THEN   = 30
+HSD_TK_ELSE   = 31
+HSD_TK_LET    = 32
+HSD_TK_IN     = 33
+HSD_TK_IN_EN  = 34
+HSD_TK_USE    = 35
+HSD_TK_SUPPLY = 36
+HSD_TK_ERR    = 99
+
+-- AST node tags
+HSD_ND_INT   = 1
+HSD_ND_STR   = 2
+HSD_ND_VAR   = 3
+HSD_ND_NEG   = 4
+HSD_ND_BIN   = 5
+HSD_ND_IF    = 6
+HSD_ND_CALL  = 7
+HSD_ND_LIST  = 8
+HSD_ND_RANGE = 9
+HSD_ND_LET   = 10
+
+-- Shunting-Yard operator & sentinel codes
+HSD_OP_ADD      = 1
+HSD_OP_SUB      = 2
+HSD_OP_MUL      = 3
+HSD_OP_DIV      = 4
+HSD_OP_MOD      = 5
+HSD_OP_POW      = 6
+HSD_OP_EQ       = 7
+HSD_OP_NEQ      = 8
+HSD_OP_LT       = 9
+HSD_OP_LE       = 10
+HSD_OP_GT       = 11
+HSD_OP_GE       = 12
+HSD_OP_AT       = 13
+HSD_OP_UNEG     = 14
+HSD_OP_AFTER    = 15
+HSD_OP_ELSE     = 16
+HSD_OP_LET_IN   = 17
+HSD_OP_LP       = 20
+HSD_OP_CALL_LP  = 21
+HSD_OP_LB       = 22
+HSD_OP_RANGE_LB = 23
+HSD_OP_IF       = 24
+HSD_OP_THEN     = 25
+HSD_OP_LET_EQ   = 26
+
+-- Diagnostic severities & codes
+HSD_SEV_WARN             = 1
+HSD_SEV_ERR              = 2
+HSD_DIAG_UNCLOSED_STR    = 1
+HSD_DIAG_UNMATCHED_OPEN  = 2
+HSD_DIAG_UNMATCHED_CLOSE = 3
+HSD_DIAG_BAD_IF          = 4
+HSD_DIAG_BAD_LET         = 5
+HSD_DIAG_DUP_DEF         = 6
+HSD_DIAG_UNLAB_UNTIL     = 7
+HSD_DIAG_DIVMOD_PREC     = 8
+HSD_DIAG_UNARY_NEG       = 9
+HSD_DIAG_BAD_CHAR        = 10
+
+-- Safe accessors & zero-stepping formatters (`Nothing stepped.`)
+hsd_u(v)    = text(v * (v >= 0), 10)
+hsd_tk_k(t) = t at [0]
+hsd_tk_t(t) = t at [1]
+hsd_tk_l(t) = t at [2]
+hsd_tk_c(t) = t at [3]
+hsd_nd_g(nd, tag, dflt) = [dflt, nd] at [((nd at [0]) == tag)]
+
+-- Zero-stepping O(1) space generator (0..255 spaces via 8-bit binary doubling, 0 `until()`)
+HSD_SP1  = " "
+HSD_SP2  = "  "
+HSD_SP4  = "    "
+HSD_SP8  = "        "
+HSD_SP16 = "                "
+HSD_SP32 = "                                "
+HSD_SP64 = text([HSD_SP32, HSD_SP32])
+HSD_SP128 = text([HSD_SP64, HSD_SP64])
+hsd_sp_bit(k, b, sp) = ["", sp] at [((k div b) mod 2) == 1]
+hsd_spaces_u(k) = text([hsd_sp_bit(k, 128, HSD_SP128), hsd_sp_bit(k, 64, HSD_SP64), hsd_sp_bit(k, 32, HSD_SP32), hsd_sp_bit(k, 16, HSD_SP16), hsd_sp_bit(k, 8, HSD_SP8), hsd_sp_bit(k, 4, HSD_SP4), hsd_sp_bit(k, 2, HSD_SP2), hsd_sp_bit(k, 1, HSD_SP1)])
+hsd_spaces(k)   = hsd_spaces_u(hsi_cl(k, 255))
+
+-- Unpack helpers for multi-field `until()` results
+hsd_unp3(r) = [r at 0, r at 1, r at 2]
+hsd_unp4(r) = [r at 0, r at 1, r at 2, r at 3]
+hsd_unp5(r) = [r at 0, r at 1, r at 2, r at 3, r at 4]
+hsd_unp6(r) = [r at 0, r at 1, r at 2, r at 3, r at 4, r at 5]
+hsd_unp7(r) = [r at 0, r at 1, r at 2, r at 3, r at 4, r at 5, r at 6]
+hsd_unp8(r) = [r at 0, r at 1, r at 2, r at 3, r at 4, r at 5, r at 6, r at 7]
+
+-- Fast 8-way chunked cons-list string joiner (takes reversed cons-list -> forward joined string!)
+hsd_j8_p(s) = ["", hsa_top(s)] at [(hsa_len(s) > 0)]
+hsd_j8_chunk(s0, s1, s2, s3, s4, s5, s6, s7) = [hsa_pop(s7), text([hsd_j8_p(s7), hsd_j8_p(s6), hsd_j8_p(s5), hsd_j8_p(s4), hsd_j8_p(s3), hsd_j8_p(s2), hsd_j8_p(s1), hsd_j8_p(s0)])]
+hsd_j8_pack(s0) = hsd_j8_chunk(s0, hsa_pop(s0), hsa_pop(hsa_pop(s0)), hsa_pop(hsa_pop(hsa_pop(s0))), hsa_pop(hsa_pop(hsa_pop(hsa_pop(s0)))), hsa_pop(hsa_pop(hsa_pop(hsa_pop(hsa_pop(s0))))), hsa_pop(hsa_pop(hsa_pop(hsa_pop(hsa_pop(hsa_pop(s0)))))), hsa_pop(hsa_pop(hsa_pop(hsa_pop(hsa_pop(hsa_pop(hsa_pop(s0))))))))
+hsd_j8_app(r, acc) = [r at [0], hsa_push(acc, r at [1])]
+hsd_j8_step(rem, acc) = hsd_j8_app(hsd_j8_pack(rem), acc)
+hsd_j8_done(rem, acc) = hsa_len(rem) == 0
+-- choice hsd_join_c8: 8-way chunked reduction of string cons-list
+hsd_join_c8(s) = until(hsd_j8_step(s, HSA_EMPTY), hsd_j8_done) at 1 -- choice hsd_join_c8: 8-way chunked reduction of string cons-list
+
+hsd_jf_step(rem, acc) = [hsa_pop(rem), text([acc, hsa_top(rem)])]
+hsd_jf_done(rem, acc) = hsa_len(rem) == 0
+-- choice hsd_join_fwd: linear concatenation of chunked string pieces
+hsd_join_fwd(s) = until(hsd_jf_step(s, ""), hsd_jf_done) at 1 -- choice hsd_join_fwd: linear concatenation of chunked string pieces
+hsd_join_rev(s) = ["", hsd_join_fwd(hsd_join_c8(s))] at [(hsa_len(s) > 0)]
+hsd_join(s)     = hsd_join_rev(hsa_rev(s))
+
+-- Append forward cons-list `src_c` onto reversed accumulator `acc_rev`
+hsd_ap_step(rem, acc) = [hsa_pop(rem), hsa_push(acc, hsa_top(rem))]
+hsd_ap_done(rem, acc) = hsa_len(rem) == 0
+-- choice hsd_append_to_rev: append forward token cons-list onto reversed accumulator
+hsd_append_to_rev(acc_rev, src_c) = until(hsd_ap_step(src_c, acc_rev), hsd_ap_done) at 1 -- choice hsd_append_to_rev: append forward token cons-list onto reversed accumulator
+
+-- =============================================================================
+-- SECTION 2: BILINGUAL SANSKRIT KEYWORD, OPERATOR & 13-BUILTIN TABLES (`Deva == IAST`)
+-- =============================================================================
+HSD_BUILTIN_DEVA = ["सम्पूर्णम्", "अनुपातः", "कुलम्", "धारणम्", "अनुदिशम्", "अत्र", "शून्यम्", "उन्नयनम्", "दैर्घ्यम्", "भाजकाः", "चिह्नम्", "न्यूनतमम्", "अधिकतमम्"]
+HSD_BUILTIN_IAST = ["sampūrṇam", "anupātaḥ", "kulam", "dhāraṇam", "anudiśam", "atra", "śūnyam", "unnayanam", "dairghyam", "bhājakāḥ", "cihnam", "nyūnatamam", "adhikatamam"]
+HSD_BUILTIN_EN   = ["whole", "ratio", "total", "holding", "along", "here", "zero", "lift", "length", "divisors", "sign", "min", "max"]
+
+-- Bilingual keyword predicates (Devanagari == IAST == English)
+hsd_is_ask_w(w)   = ((w == "ask") + (w == "पृच्छ") + (w == "pṛccha")) > 0
+hsd_is_fn_w(w)    = ((w == "कार्यम्") + (w == "kāryam")) > 0
+hsd_is_div_w(w)   = ((w == "div") + (w == "विभज्य") + (w == "vibhajya")) > 0
+hsd_is_mod_w(w)   = ((w == "mod") + (w == "शेषः") + (w == "śeṣaḥ")) > 0
+hsd_is_after_w(w) = ((w == "after") + (w == "अनन्तरम्") + (w == "anantaram")) > 0
+hsd_is_if_w(w)    = ((w == "यदि") + (w == "yadi")) > 0
+hsd_is_then_w(w)  = ((w == "तर्हि") + (w == "tarhi")) > 0
+hsd_is_else_w(w)  = ((w == "अन्यथा") + (w == "anyathā")) > 0
+hsd_is_let_w(w)   = ((w == "स्थापय") + (w == "sthāpaya") + (w == "let")) > 0
+hsd_is_in_w(w)    = ((w == "अन्तः") + (w == "antaḥ")) > 0
+hsd_is_use_w(w)   = ((w == "उपयोगः") + (w == "upayogaḥ") + (w == "use")) > 0
+
+hsd_id_kind(w) = [[[[[[[[[[[[[[[HSD_TK_ID, HSD_TK_SUPPLY] at [(w == "supply")], HSD_TK_USE] at [hsd_is_use_w(w)], HSD_TK_IN_EN] at [(w == "in")], HSD_TK_IN] at [hsd_is_in_w(w)], HSD_TK_LET] at [hsd_is_let_w(w)], HSD_TK_ELSE] at [hsd_is_else_w(w)], HSD_TK_THEN] at [hsd_is_then_w(w)], HSD_TK_IF] at [hsd_is_if_w(w)], HSD_TK_AFTER] at [hsd_is_after_w(w)], HSD_TK_UNTIL] at [(w == "until")], HSD_TK_AT] at [(w == "at")], HSD_TK_MOD] at [hsd_is_mod_w(w)], HSD_TK_DIV] at [hsd_is_div_w(w)], HSD_TK_KW_FN] at [hsd_is_fn_w(w)], HSD_TK_ASK] at [hsd_is_ask_w(w)]
+
+-- Canonical normalization of all 13 Sanskrit builtin aliases (Deva == IAST -> canonical Honey V1)
+hsd_norm_var(w) = [w, [w, "here"] at [((w == "अत्र") + (w == "atra")) > 0]] at [((hsa_b(w, length(w), 0) == 224) + (hsa_b(w, length(w), 0) == 97)) > 0]
+hsd_norm_call_deva(w) = [[[[[[[[[[[[w, "whole"] at [(w == "सम्पूर्णम्")], "ratio"] at [(w == "अनुपातः")], "total"] at [(w == "कुलम्")], "holding"] at [(w == "धारणम्")], "along"] at [(w == "अनुदिशम्")], "zero"] at [(w == "शून्यम्")], "lift"] at [(w == "उन्नयनम्")], "length"] at [(w == "दैर्घ्यम्")], "divisors"] at [(w == "भाजकाः")], "sign"] at [(w == "चिह्नम्")], "min"] at [(w == "न्यूनतमम्")], "max"] at [(w == "अधिकतमम्")]
+hsd_norm_call_iast(w) = [[[[[[[[[[[[w, "whole"] at [(w == "sampūrṇam")], "ratio"] at [(w == "anupātaḥ")], "total"] at [(w == "kulam")], "holding"] at [(w == "dhāraṇam")], "along"] at [(w == "anudiśam")], "zero"] at [(w == "śūnyam")], "lift"] at [(w == "unnayanam")], "length"] at [(w == "dairghyam")], "divisors"] at [(w == "bhājakāḥ")], "sign"] at [(w == "cihnam")], "min"] at [(w == "nyūnatamam")], "max"] at [(w == "adhikatamam")]
+hsd_is_iast_b0(b)     = ((b == 97) + (b == 98) + (b == 99) + (b == 100) + (b == 107) + (b == 110) + (b == 115) + (b == 117) + (b == 197)) > 0
+hsd_norm_call_b(w, b) = [[w, hsd_norm_call_iast(w)] at [hsd_is_iast_b0(b)], hsd_norm_call_deva(w)] at [(b == 224)]
+hsd_norm_call(w)      = hsd_norm_call_b(w, hsa_b(w, length(w), 0))
+hsd_builtin_norm(w)   = [hsd_norm_call(w), "here"] at [((w == "अत्र") + (w == "atra") + (w == "here")) > 0]
+
+-- Verify 100% bilingual table parity (`Deva == IAST`, 0 `until()`)
+hsd_bp_ok(i) = (hsd_builtin_norm(HSD_BUILTIN_DEVA at [i]) == (HSD_BUILTIN_EN at [i])) * (hsd_builtin_norm(HSD_BUILTIN_IAST at [i]) == (HSD_BUILTIN_EN at [i]))
+hsd_bilingual_table_ok = hsd_bp_ok(0) * hsd_bp_ok(1) * hsd_bp_ok(2) * hsd_bp_ok(3) * hsd_bp_ok(4) * hsd_bp_ok(5) * hsd_bp_ok(6) * hsd_bp_ok(7) * hsd_bp_ok(8) * hsd_bp_ok(9) * hsd_bp_ok(10) * hsd_bp_ok(11) * hsd_bp_ok(12) * (hsd_id_kind("कार्यम्") == hsd_id_kind("kāryam")) * (hsd_id_kind("पृच्छ") == hsd_id_kind("pṛccha")) * (hsd_id_kind("यदि") == hsd_id_kind("yadi")) * (hsd_id_kind("तर्हि") == hsd_id_kind("tarhi")) * (hsd_id_kind("अन्यथा") == hsd_id_kind("anyathā")) * (hsd_id_kind("स्थापय") == hsd_id_kind("sthāpaya")) * (hsd_id_kind("अन्तः") == hsd_id_kind("antaḥ")) * (hsd_id_kind("उपयोगः") == hsd_id_kind("upayogaḥ")) * (hsd_id_kind("विभज्य") == hsd_id_kind("vibhajya")) * (hsd_id_kind("शेषः") == hsd_id_kind("śeṣaḥ")) * (hsd_id_kind("अनन्तरम्") == hsd_id_kind("anantaram"))
+
+-- =============================================================================
+-- SECTION 3: LOCATION-AWARE SINGLE-LINE TOKENIZER (`hsd_lex_line`)
+-- =============================================================================
+-- UTF-8 codepoint column increment: 1 for ASCII (<128) or UTF-8 lead byte (>=192), 0 for continuation (128..191)
+hsd_col_inc(b)  = ((b < 128) + (b >= 192)) > 0
+hsd_is_danda(s, n, i) = ((i + 2) < n) * (hsa_b(s, n, i) == 224) * (hsa_b(s, n, i + 1) == 165) * (hsa_b(s, n, i + 2) == 164)
+hsd_is_tag_wc(b) = ((((b >= 65) * (b <= 90)) + ((b >= 97) * (b <= 122)) + ((b >= 48) * (b <= 57)) + (b == 95) + (b == 45)) > 0)
+
+-- Check if `-- ...` comment slice starting at `p` contains a valid `-- choice` or `-- no jump` stepping tag
+hsd_sksp_s(s, n, i) = [s, n, i + 1]
+hsd_sksp_d(s, n, i) = ((i >= n) + (1 - hsa_is_sp(hsa_b(s, n, i)))) > 0
+-- choice hsd_skip_sp: bounded skip of spaces/tabs inside comment
+hsd_skip_sp(s, n, i0) = until(hsd_sksp_s(s, n, i0), hsd_sksp_d) at 2 -- choice hsd_skip_sp: bounded skip of spaces/tabs inside comment
+
+hsd_tag_end(s, n, e) = ((e >= n) + ((e < n) * (1 - hsd_is_tag_wc(hsa_b(s, n, e))))) > 0
+hsd_tag_at(s, n, q)  = ((((q + 6) <= n) * (hsa_sl(s, n, q, q + 6) == "choice") * hsd_tag_end(s, n, q + 6)) + (((q + 7) <= n) * (hsa_sl(s, n, q, q + 7) == "no jump") * hsd_tag_end(s, n, q + 7))) > 0
+hsd_cmt_has_tag_s(s, n, p, hit) = [[s, n, p + 1, hit], [s, n, p + 2, (hit + hsd_tag_at(s, n, hsd_skip_sp(s, n, p + 2))) > 0]] at [((p + 1) < n) * (hsa_b(s, n, p) == 45) * (hsa_b(s, n, p + 1) == 45)]
+hsd_cmt_has_tag_d(s, n, p, hit) = (hit + (p >= n)) > 0
+-- choice hsd_cmt_has_tag: scan comment text for `-- choice` or `-- no jump` tag
+hsd_cmt_has_tag(s, n, p0) = [0, until(hsd_cmt_has_tag_s(s, n, p0, 0), hsd_cmt_has_tag_d) at 3] at [(p0 < n)] -- choice hsd_cmt_has_tag: scan comment text for `-- choice` or `-- no jump` tag
+
+-- Scanners that track both byte index `j` and UTF-8 visual column `col`
+hsd_sstr_s(s, n, j, col) = [s, n, j + 1, col + hsd_col_inc(hsa_b(s, n, j))]
+hsd_sstr_d(s, n, j, col) = ((j >= n) + (hsa_b(s, n, j) == 34)) > 0
+-- choice hsd_scan_str_c: bounded string literal scan with column tracking
+hsd_scan_str_c(s, n, j0, c0) = hsd_unp4(until(hsd_sstr_s(s, n, j0, c0), hsd_sstr_d)) -- choice hsd_scan_str_c: bounded string literal scan with column tracking
+
+hsd_sint_s(s, n, j, col) = [s, n, j + 1, col + 1]
+hsd_sint_d(s, n, j, col) = ((j >= n) + (1 - hsa_is_dig(hsa_b(s, n, j)))) > 0
+-- choice hsd_scan_int_c: bounded decimal literal scan with column tracking
+hsd_scan_int_c(s, n, j0, c0) = hsd_unp4(until(hsd_sint_s(s, n, j0, c0), hsd_sint_d)) -- choice hsd_scan_int_c: bounded decimal literal scan with column tracking
+
+hsd_sid_s(s, n, j, col) = [s, n, j + 1, col + hsd_col_inc(hsa_b(s, n, j))]
+hsd_sid_d(s, n, j, col) = ((j >= n) + (1 - hsa_is_id(hsa_b(s, n, j))) + hsd_is_danda(s, n, j)) > 0
+-- choice hsd_scan_id_c: bounded UTF-8 identifier scan stopping before danda
+hsd_scan_id_c(s, n, j0, c0) = hsd_unp4(until(hsd_sid_s(s, n, j0, c0), hsd_sid_d)) -- choice hsd_scan_id_c: bounded UTF-8 identifier scan stopping before danda
+
+-- 2-char and 1-char operator lookup for `hsd_lex_line`
+hsd_op2_k(b, b1) = [[[[[0, HSD_TK_EQEQ] at [(b == 61) * (b1 == 61)], HSD_TK_NEQ] at [(b == 33) * (b1 == 61)], HSD_TK_LE] at [(b == 60) * (b1 == 61)], HSD_TK_GE] at [(b == 62) * (b1 == 61)], HSD_TK_DOTDOT] at [(b == 46) * (b1 == 46)]
+hsd_op1_k(b)     = [[[[[[[[[[[[0, HSD_TK_ASSIGN] at [(b == 61)], HSD_TK_LT] at [(b == 60)], HSD_TK_GT] at [(b == 62)], HSD_TK_PLUS] at [(b == 43)], HSD_TK_MINUS] at [(b == 45)], HSD_TK_STAR] at [(b == 42)], HSD_TK_POW] at [(b == 94)], HSD_TK_LP] at [(b == 40)], HSD_TK_RP] at [(b == 41)], HSD_TK_LB] at [(b == 91)], HSD_TK_RB] at [(b == 93)], HSD_TK_COMMA] at [(b == 44)]
+
+-- Diagnostic constructor: `[sev, code, lno, col, msg_en, msg_sa]`
+hsd_mk_diag(sev, code, lno, col, men, msa) = [sev, code, lno, col, men, msa]
+
+-- Character class for line tokenizer:
+-- 0=sp, 1=semi, 2=danda, 3=cmt(--), 4=str("), 5=int, 6=id, 7=op2, 8=op1, 9=err
+hsd_lcls(s, n, i, b, b1) = [[[[[[[[[9, 8] at [(hsd_op1_k(b) > 0)], 7] at [(hsd_op2_k(b, b1) > 0)], 6] at [hsa_is_id0(b)], 5] at [hsa_is_dig(b)], 4] at [(b == 34)], 3] at [(b == 45) * (b1 == 45)], 2] at [hsd_is_danda(s, n, i)], 1] at [(b == 59)], 0] at [hsa_is_sp(b)]
+
+hsd_lx_cmt(s, n, i, lno, acc, ers) = [s, n, n, 1, lno, acc, ["", hsa_sl(s, n, i, n)] at [hsd_cmt_has_tag(s, n, i)], ers]
+hsd_lx_str(s, n, i, col, lno, r, acc, tag, ers) = [[s, n, n, col + 1, lno, hsa_push(acc, [HSD_TK_ERR, "", lno, col]), tag, hsa_push(ers, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_UNCLOSED_STR, lno, col, text(["Unterminated string literal (missing closing '", HSI_DQ, "')"]), "असमाप्तं वाक्यम् (अन्तिमं उद्धरणचिह्नं नास्ति)"))], [s, n, (r at [2]) + 1, (r at [3]) + 1, lno, hsa_push(acc, [HSD_TK_STR, hsa_sl(s, n, i + 1, r at [2]), lno, col]), tag, ers]] at [((r at [2]) < n)]
+hsd_lx_int(s, n, i, col, lno, r, acc, tag, ers) = [s, n, r at [2], r at [3], lno, hsa_push(acc, [HSD_TK_INT, hsa_sl(s, n, i, r at [2]), lno, col]), tag, ers]
+hsd_lx_id_w(s, n, lno, col, jend, cend, w, acc, tag, ers) = [s, n, jend, cend, lno, hsa_push(acc, [hsd_id_kind(w), w, lno, col]), tag, ers]
+hsd_lx_id(s, n, i, col, lno, r, acc, tag, ers) = hsd_lx_id_w(s, n, lno, col, r at [2], r at [3], hsa_sl(s, n, i, r at [2]), acc, tag, ers)
+hsd_lx_bad(s, n, i, col, lno, b, acc, tag, ers) = [s, n, i + 1, col + hsd_col_inc(b), lno, hsa_push(acc, [HSD_TK_ERR, hsa_sl(s, n, i, i + 1), lno, col]), tag, hsa_push(ers, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_BAD_CHAR, lno, col, text(["Unexpected character '", hsa_sl(s, n, i, i + 1), "'"]), text(["अमान्यं वर्णम् '", hsa_sl(s, n, i, i + 1), "'"])))]
+
+hsd_lx_disp(s, n, i, col, lno, acc, tag, ers, b, b1, cls) = [[s, n, i + 1, col + 1, lno, acc, tag, ers], [s, n, i + 1, col + 1, lno, hsa_push(acc, [HSD_TK_SEP, ";", lno, col]), tag, ers], [s, n, i + 3, col + 1, lno, hsa_push(acc, [HSD_TK_SEP, "।", lno, col]), tag, ers], hsd_lx_cmt(s, n, [n, i] at [(cls == 3)], lno, acc, ers), hsd_lx_str(s, n, i, col, lno, hsd_scan_str_c(s, n, [n, i + 1] at [(cls == 4)], col + 1), acc, tag, ers), hsd_lx_int(s, n, i, col, lno, hsd_scan_int_c(s, n, [n, i] at [(cls == 5)], col), acc, tag, ers), hsd_lx_id(s, n, i, col, lno, hsd_scan_id_c(s, n, [n, i] at [(cls == 6)], col), acc, tag, ers), [s, n, i + 2, col + 2, lno, hsa_push(acc, [hsd_op2_k(b, b1), hsa_sl(s, n, i, i + 2), lno, col]), tag, ers], [s, n, i + 1, col + 1, lno, hsa_push(acc, [hsd_op1_k(b), hsa_sl(s, n, i, i + 1), lno, col]), tag, ers], hsd_lx_bad(s, n, i, col, lno, b, acc, tag, ers)] at [cls]
+
+hsd_lx_step(s, n, i, col, lno, acc, tag, ers) = hsd_lx_disp(s, n, i, col, lno, acc, tag, ers, hsa_b(s, n, i), hsa_b(s, n, i + 1), hsd_lcls(s, n, i, hsa_b(s, n, i), hsa_b(s, n, i + 1)))
+hsd_lx_done(s, n, i, col, lno, acc, tag, ers) = i >= n
+-- choice hsd_lex_line: single-line UTF-8 tokenizer with exact 1-based line:col
+hsd_lx_run(s, n, lno) = hsd_unp8(until(hsd_lx_step(s, n, 0, 1, lno, HSA_EMPTY, "", HSA_EMPTY), hsd_lx_done)) -- choice hsd_lex_line: single-line UTF-8 tokenizer with exact 1-based line:col
+hsd_lx_fin(r, has_ind) = [hsa_rev(r at [5]), r at [6], hsa_rev(r at [7]), has_ind]
+hsd_lex_line(line_txt, lno) = hsd_lx_fin(hsd_lx_run(line_txt, length(line_txt), lno), (length(line_txt) > 0) * hsa_is_sp(hsa_b(line_txt, length(line_txt), 0)))
+
+-- =============================================================================
+-- SECTION 4: MULTI-LINE EXPRESSION FOLDING & EXACT LINE-NUMBER MAP (`hsd_fold_lines`)
+-- =============================================================================
+-- Split a physical line's token list on `HSD_TK_SEP` (`;` / `।`) into segments (cons-list of forward token lists)
+hsd_ss_push(segs, cur) = [segs, hsa_push(segs, hsa_rev(cur))] at [(hsa_len(cur) > 0)]
+hsd_ss_step(rem, cur, segs) = [[hsa_pop(rem), hsa_push(cur, hsa_top(rem)), segs], [hsa_pop(rem), HSA_EMPTY, hsd_ss_push(segs, cur)]] at [(hsd_tk_k(hsa_top(rem)) == HSD_TK_SEP)]
+hsd_ss_done(rem, cur, segs) = hsa_len(rem) == 0
+-- choice hsd_split_seps: split physical-line tokens on `;` / `।` statement separators
+hsd_ss_run(toks) = hsd_unp3(until(hsd_ss_step(toks, HSA_EMPTY, HSA_EMPTY), hsd_ss_done)) -- choice hsd_split_seps: split physical-line tokens on `;` / `।` statement separators
+hsd_ss_fin(r) = hsa_rev(hsd_ss_push(r at [2], r at [1]))
+hsd_split_seps(toks) = hsd_ss_fin(hsd_ss_run(toks))
+
+-- Track delimiter depth, open `यदि`/`स्थापय` counts, and trailing continuation status over a token segment
+hsd_is_end_cont(k) = ((k == HSD_TK_ASSIGN) + (k == HSD_TK_PLUS) + (k == HSD_TK_MINUS) + (k == HSD_TK_STAR) + (k == HSD_TK_POW) + (k == HSD_TK_DIV) + (k == HSD_TK_MOD) + (k == HSD_TK_AT) + (k == HSD_TK_AFTER) + (k == HSD_TK_COMMA) + (k == HSD_TK_DOTDOT) + (k == HSD_TK_EQEQ) + (k == HSD_TK_NEQ) + (k == HSD_TK_LT) + (k == HSD_TK_LE) + (k == HSD_TK_GT) + (k == HSD_TK_GE) + (k == HSD_TK_IF) + (k == HSD_TK_THEN) + (k == HSD_TK_ELSE) + (k == HSD_TK_LET) + (k == HSD_TK_IN) + (k == HSD_TK_IN_EN) + (k == HSD_TK_LP) + (k == HSD_TK_LB) + (k == HSD_TK_ASK) + (k == HSD_TK_KW_FN)) > 0
+hsd_is_start_cont(k, let_open) = ((k == HSD_TK_PLUS) + (k == HSD_TK_MINUS) + (k == HSD_TK_STAR) + (k == HSD_TK_POW) + (k == HSD_TK_DIV) + (k == HSD_TK_MOD) + (k == HSD_TK_AT) + (k == HSD_TK_AFTER) + (k == HSD_TK_COMMA) + (k == HSD_TK_DOTDOT) + (k == HSD_TK_RP) + (k == HSD_TK_RB) + (k == HSD_TK_EQEQ) + (k == HSD_TK_NEQ) + (k == HSD_TK_LT) + (k == HSD_TK_LE) + (k == HSD_TK_GT) + (k == HSD_TK_GE) + (k == HSD_TK_THEN) + (k == HSD_TK_ELSE) + (k == HSD_TK_IN) + ((k == HSD_TK_IN_EN) * (let_open > 0))) > 0
+
+-- Detect whether a token list starts a fresh top-level statement (`ask`, `कार्यम्`, `use`, `supply`, `id =`, `id(...) =`)
+hsd_lp_eq_s(rem, hit, dn) = [[hsa_pop(rem), hit, dn], [hsa_pop(rem), (hsa_len(hsa_pop(rem)) > 0) * (hsd_tk_k(hsa_top(hsa_pop(rem))) == HSD_TK_ASSIGN), 1]] at [(hsd_tk_k(hsa_top(rem)) == HSD_TK_RP)]
+hsd_lp_eq_d(rem, hit, dn) = (dn + (hsa_len(rem) == 0)) > 0
+-- choice hsd_has_fn_eq: check if `id(` on a line is followed by `) =`
+hsd_has_fn_eq(rem) = until(hsd_lp_eq_s(rem, 0, 0), hsd_lp_eq_d) at 1 -- choice hsd_has_fn_eq: check if `id(` on a line is followed by `) =`
+
+hsd_toks_is_def_after(rm1) = (hsa_len(rm1) > 0) * (((hsd_tk_k(hsa_top(rm1)) == HSD_TK_ASSIGN) + ((hsd_tk_k(hsa_top(rm1)) == HSD_TK_LP) * hsd_has_fn_eq([HSA_EMPTY, hsa_pop(rm1)] at [(hsd_tk_k(hsa_top(rm1)) == HSD_TK_LP)]))) > 0)
+hsd_toks_is_def(toks) = (hsa_len(toks) >= 2) * ((((hsd_tk_k(hsa_top(toks)) == HSD_TK_KW_FN) * (hsa_len(toks) >= 3) * (hsd_tk_k(hsa_top(hsa_pop(toks))) == HSD_TK_ID)) + ((hsd_tk_k(hsa_top(toks)) == HSD_TK_ID) * hsd_toks_is_def_after(hsa_pop(toks)))) > 0)
+hsd_toks_is_fresh(toks) = (hsa_len(toks) > 0) * (((hsd_tk_k(hsa_top(toks)) == HSD_TK_ASK) + (hsd_tk_k(hsa_top(toks)) == HSD_TK_KW_FN) + (hsd_tk_k(hsa_top(toks)) == HSD_TK_USE) + (hsd_tk_k(hsa_top(toks)) == HSD_TK_SUPPLY) + hsd_toks_is_def(toks)) > 0)
+
+-- Update folding counters `[pd, bd, ifo, lto, last_k]` over a token list
+hsd_fc_k(pd, bd, ifo, lto, k) = [pd + (k == HSD_TK_LP) - ((k == HSD_TK_RP) * (pd > 0)), bd + (k == HSD_TK_LB) - ((k == HSD_TK_RB) * (bd > 0)), ifo + (k == HSD_TK_IF) - ((k == HSD_TK_ELSE) * (ifo > 0)), lto + (k == HSD_TK_LET) - (((k == HSD_TK_IN) + (k == HSD_TK_IN_EN) > 0) * (lto > 0)), k]
+hsd_fc_app(rm, fc) = [rm, fc at [0], fc at [1], fc at [2], fc at [3], fc at [4]]
+hsd_fc_step(rem, pd, bd, ifo, lto, lk) = hsd_fc_app(hsa_pop(rem), hsd_fc_k(pd, bd, ifo, lto, hsd_tk_k(hsa_top(rem))))
+hsd_fc_done(rem, pd, bd, ifo, lto, lk) = hsa_len(rem) == 0
+-- choice hsd_fold_cnt: update paren/bracket/if/let counters across tokens of one segment
+hsd_fold_cnt(toks, pd, bd, ifo, lto) = hsd_unp6(until(hsd_fc_step(toks, pd, bd, ifo, lto, 0), hsd_fc_done)) -- choice hsd_fold_cnt: update paren/bracket/if/let counters across tokens of one segment
+
+-- Logical statement record: `[start_lno, end_lno, toks_fwd_cons, tag_cmt]`
+-- Note: standalone tag-comment lines have `toks_fwd_cons == HSA_EMPTY` and non-empty `tag_cmt`.
+hsd_fl_flush(stmts, cur) = [stmts, hsa_push(stmts, [cur at [0], cur at [1], hsa_rev(cur at [2]), cur at [3]])] at [(hsa_len(cur at [2]) > 0)]
+HSD_CUR_EMPTY = [0, 0, HSA_EMPTY, "", 0, 0, 0, 0, 0]
+
+hsd_fl_break_fresh(cur, seg, has_ind) = (1 - has_ind) * hsd_toks_is_fresh(seg) * (1 - ((hsa_len(cur at [2]) > 0) * (hsd_tk_k(hsa_top(cur at [2])) == HSD_TK_LET)))
+hsd_fl_should_cont(cur, seg, has_ind) = (hsa_len(cur at [2]) > 0) * (1 - hsd_fl_break_fresh(cur, seg, has_ind)) * (((cur at [4]) > 0) + ((cur at [5]) > 0) + (cur at [8]) + hsd_is_start_cont(hsd_tk_k(hsa_top(seg)), cur at [7]) + (has_ind * (1 - hsd_toks_is_fresh(seg))) > 0)
+hsd_fl_merge_tag(t1, t2) = [t2, t1] at [(length(t2) == 0)]
+hsd_fl_mk_cur(s_lno, e_lno, rev_t, tag, fc) = [s_lno, e_lno, rev_t, tag, fc at [1], fc at [2], fc at [3], fc at [4], hsd_is_end_cont(fc at [5])]
+hsd_fl_seg_cont(stmts, cur, seg, lno, tag) = [stmts, hsd_fl_mk_cur(cur at [0], lno, hsd_append_to_rev(cur at [2], seg), hsd_fl_merge_tag(cur at [3], tag), hsd_fold_cnt(seg, cur at [4], cur at [5], cur at [6], cur at [7]))]
+hsd_fl_seg_new(stmts, cur, seg, lno, tag)  = [hsd_fl_flush(stmts, cur), hsd_fl_mk_cur(lno, lno, hsd_append_to_rev(HSA_EMPTY, seg), tag, hsd_fold_cnt(seg, 0, 0, 0, 0))]
+hsd_fl_one_seg(stmts, cur, seg, lno, tag, has_ind) = [hsd_fl_seg_new(stmts, cur, seg, lno, tag), hsd_fl_seg_cont(stmts, cur, seg, lno, tag)] at [hsd_fl_should_cont(cur, seg, has_ind)]
+
+-- Process all `;`/`।`-separated segments on one physical line (only 1st segment inherits `has_ind`, last gets `tag`)
+hsd_fs_step_go(rem, lno, tag, hi, stmts, cur, r) = [hsa_pop(rem), lno, tag, 0, r at [0], r at [1]]
+hsd_fs_step(rem, lno, tag, hi, stmts, cur) = hsd_fs_step_go(rem, lno, tag, hi, stmts, cur, hsd_fl_one_seg(stmts, cur, hsa_top(rem), lno, ["", tag] at [(hsa_len(rem) == 1)], hi))
+hsd_fs_done(rem, lno, tag, hi, stmts, cur) = hsa_len(rem) == 0
+-- choice hsd_fold_segs: ingest `;`/`।`-split segments of a physical line
+hsd_fold_segs(segs, lno, tag, hi, stmts, cur) = hsd_unp6(until(hsd_fs_step(segs, lno, tag, hi, stmts, cur), hsd_fs_done)) -- choice hsd_fold_segs: ingest `;`/`।`-split segments of a physical line
+
+-- Handle blank/comment-only physical line (preserve standalone `-- choice`/`-- no jump` tag comments!)
+hsd_fl_empty_line(stmts, cur, lno, tag) = [[stmts, cur], [[hsa_push(stmts, [lno, lno, HSA_EMPTY, tag]), cur], [stmts, [cur at [0], cur at [1], cur at [2], hsd_fl_merge_tag(cur at [3], tag), cur at [4], cur at [5], cur at [6], cur at [7], cur at [8]]]] at [(hsa_len(cur at [2]) > 0)]] at [(length(tag) > 0)]
+
+-- Master file folder: returns `[stmts_fwd_cons, lex_errs_fwd_cons, phys_lines_fwd_cons]`
+-- Each `phys_line` entry = `[lno, raw_line_txt, toks_fwd_cons, tag_cmt, has_ind]`
+hsd_fl_apply_segs(src, n, j, lno, fsr, ers, plines) = [src, n, j + 1, lno + 1, fsr at [4], fsr at [5], ers, plines]
+hsd_fl_apply_emp(src, n, j, lno, er2, ers, plines)  = [src, n, j + 1, lno + 1, er2 at [0], er2 at [1], ers, plines]
+hsd_fl_line_lx(src, n, j, lno, raw, lx, stmts, cur, ers, plines) = [hsd_fl_apply_emp(src, n, j, lno, hsd_fl_empty_line(stmts, cur, lno, lx at [1]), hsd_append_to_rev(ers, lx at [2]), hsa_push(plines, [lno, raw, lx at [0], lx at [1], lx at [3]])), hsd_fl_apply_segs(src, n, j, lno, hsd_fold_segs(hsd_split_seps([HSA_EMPTY, lx at [0]] at [(hsa_len(lx at [0]) > 0)]), lno, lx at [1], lx at [3], stmts, cur), hsd_append_to_rev(ers, lx at [2]), hsa_push(plines, [lno, raw, lx at [0], lx at [1], lx at [3]]))] at [(hsa_len(lx at [0]) > 0)]
+hsd_fl_line_raw(src, n, j, lno, raw, stmts, cur, ers, plines) = hsd_fl_line_lx(src, n, j, lno, raw, hsd_lex_line(raw, lno), stmts, cur, ers, plines)
+hsd_fl_line_j(src, n, i, j, lno, stmts, cur, ers, plines) = hsd_fl_line_raw(src, n, j, lno, hsa_sl(src, n, i, j - ((j > i) * (hsa_b(src, n, j - 1) == 13))), stmts, cur, ers, plines)
+hsd_fl_step(src, n, i, lno, stmts, cur, ers, plines) = hsd_fl_line_j(src, n, i, hsa_find_nl(src, n, i), lno, stmts, cur, ers, plines)
+hsd_fl_done(src, n, i, lno, stmts, cur, ers, plines) = i >= n
+-- choice hsd_scan_file: single-pass physical line scanner & multi-line expression folder
+hsd_scan_file_r(src) = hsd_unp8(until(hsd_fl_step(src, length(src), 0, 1, HSA_EMPTY, HSD_CUR_EMPTY, HSA_EMPTY, HSA_EMPTY), hsd_fl_done)) -- choice hsd_scan_file: single-pass physical line scanner & multi-line expression folder
+hsd_scan_file_fin(r) = [hsa_rev(hsd_fl_flush(r at [4], r at [5])), hsa_rev(r at [6]), hsa_rev(r at [7])]
+hsd_scan_file(src)   = hsd_scan_file_fin(hsd_scan_file_r(src))
+
+hsd_fold_lines(src)  = hsd_scan_file(src) at [0]
+
+-- Extract exact line-number map `[stmt_idx, start_lno, end_lno]` for all folded logical statements
+hsd_lm_step(rem, idx, acc) = [hsa_pop(rem), idx + 1, hsa_push(acc, [idx, (hsa_top(rem)) at [0], (hsa_top(rem)) at [1]])]
+hsd_lm_done(rem, idx, acc) = hsa_len(rem) == 0
+-- choice hsd_line_map: build exact logical-to-physical line-number map
+hsd_line_map(src) = hsa_rev(until(hsd_lm_step(hsd_fold_lines(src), 1, HSA_EMPTY), hsd_lm_done) at 2) -- choice hsd_line_map: build exact logical-to-physical line-number map
+
+-- =============================================================================
+-- SECTION 5: EXTENDED SHUNTING-YARD PARSER (`यदि...तर्हि...अन्यथा` + `स्थापय`/`let...in`)
+-- =============================================================================
+hsd_tk_binop(k) = [[[[[[[[[[[[[[0, HSD_OP_ADD] at [(k == HSD_TK_PLUS)], HSD_OP_SUB] at [(k == HSD_TK_MINUS)], HSD_OP_MUL] at [(k == HSD_TK_STAR)], HSD_OP_DIV] at [(k == HSD_TK_DIV)], HSD_OP_MOD] at [(k == HSD_TK_MOD)], HSD_OP_POW] at [(k == HSD_TK_POW)], HSD_OP_EQ] at [(k == HSD_TK_EQEQ)], HSD_OP_NEQ] at [(k == HSD_TK_NEQ)], HSD_OP_LT] at [(k == HSD_TK_LT)], HSD_OP_LE] at [(k == HSD_TK_LE)], HSD_OP_GT] at [(k == HSD_TK_GT)], HSD_OP_GE] at [(k == HSD_TK_GE)], HSD_OP_AT] at [(k == HSD_TK_AT)], HSD_OP_AFTER] at [(k == HSD_TK_AFTER)]
+
+hsd_op_prec(op)   = (4 * (op == HSD_OP_LET_IN)) + (5 * (op == HSD_OP_ELSE)) + (20 * (op >= 7) * (op <= 12)) + (30 * (op >= 1) * (op <= 2)) + (40 * (op >= 3) * (op <= 5)) + (45 * (op == HSD_OP_UNEG)) + (50 * (op == HSD_OP_POW)) + (55 * (op == HSD_OP_AFTER)) + (60 * (op == HSD_OP_AT))
+hsd_op_rassoc(op) = ((op == HSD_OP_POW) + (op == HSD_OP_UNEG) + (op == HSD_OP_ELSE) + (op == HSD_OP_LET_IN)) > 0
+hsd_is_sent(op)   = (op >= 20)
+
+-- Apply one operator entry `[op, nm, ac]` to `vs` -> `[new_vs, err]`
+hsd_app_uneg(vs)  = [[vs, 1], [hsa_push(hsa_pop(vs), [HSD_ND_NEG, hsa_top(vs)]), 0]] at [(hsa_len(vs) >= 1)]
+hsd_app_bin2(vs2, op, lhs, rhs) = [hsa_push(vs2, [HSD_ND_BIN, op, lhs, rhs]), 0]
+hsd_app_bin(vs, op) = [[vs, 1], hsd_app_bin2(hsa_pop(hsa_pop(vs)), op, hsa_top(hsa_pop(vs)), hsa_top(vs))] at [(hsa_len(vs) >= 2)]
+hsd_app_else2(vs, vs1, vs2) = [hsa_push(hsa_pop(vs2), [HSD_ND_IF, hsa_top(vs2), hsa_top(vs1), hsa_top(vs)]), 0]
+hsd_app_else(vs) = [[vs, 1], hsd_app_else2(vs, hsa_pop(vs), hsa_pop(hsa_pop(vs)))] at [(hsa_len(vs) >= 3)]
+hsd_app_let2(vs, vs1, nm) = [hsa_push(hsa_pop(vs1), [HSD_ND_LET, nm, hsa_top(vs1), hsa_top(vs)]), 0]
+hsd_app_let(vs, nm) = [[vs, 1], hsd_app_let2(vs, hsa_pop(vs), nm)] at [(hsa_len(vs) >= 2)]
+hsd_app_op(vs, ope) = [[[hsd_app_bin(vs, ope at [0]), hsd_app_else(vs)] at [((ope at [0]) == HSD_OP_ELSE)], hsd_app_let(vs, ope at [1])] at [((ope at [0]) == HSD_OP_LET_IN)], hsd_app_uneg(vs)] at [((ope at [0]) == HSD_OP_UNEG)]
+
+hsd_should_pop(os, in_op) = (hsa_len(os) > 0) * (1 - hsd_is_sent(hsa_top(os) at [0])) * (((1 - hsd_op_rassoc(in_op)) * (hsd_op_prec(hsa_top(os) at [0]) >= hsd_op_prec(in_op))) + (hsd_op_rassoc(in_op) * (hsd_op_prec(hsa_top(os) at [0]) > hsd_op_prec(in_op))) > 0)
+hsd_po_app(vs, os, in_op, res) = [res at [0], hsa_pop(os), in_op, res at [1]]
+hsd_po_step(vs, os, in_op, er) = hsd_po_app(vs, os, in_op, hsd_app_op(vs, hsa_top(os)))
+hsd_po_done(vs, os, in_op, er) = ((er > 0) + (1 - hsd_should_pop(os, in_op))) > 0
+-- choice hsd_pop_ops: Shunting-Yard precedence reduction loop
+hsd_pop_ops(vs, os, in_op) = hsd_unp4(until(hsd_po_step(vs, os, in_op, 0), hsd_po_done)) -- choice hsd_pop_ops: Shunting-Yard precedence reduction loop
+
+hsd_top_nonsent(os) = (hsa_len(os) > 0) * (1 - hsd_is_sent(hsa_top(os) at [0]))
+hsd_ps_app(vs, os, res) = [res at [0], hsa_pop(os), res at [1]]
+hsd_ps_step(vs, os, er) = hsd_ps_app(vs, os, hsd_app_op(vs, hsa_top(os)))
+hsd_ps_done(vs, os, er) = ((er > 0) + (1 - hsd_top_nonsent(os))) > 0
+-- choice hsd_pop_to_sent: Shunting-Yard delimiter reduction loop
+hsd_pop_to_sent(vs, os) = hsd_unp3(until(hsd_ps_step(vs, os, 0), hsd_ps_done)) -- choice hsd_pop_to_sent: Shunting-Yard delimiter reduction loop
+
+-- Shunting-Yard state: `[rm, vs, os, ev, ld, er]`
+hsd_ev_int(rm, vs, os, ld, tk) = [hsa_pop(rm), hsa_push(vs, [HSD_ND_INT, hsd_tk_t(tk)]), os, 0, ld, 0]
+hsd_ev_str(rm, vs, os, ld, tk) = [hsa_pop(rm), hsa_push(vs, [HSD_ND_STR, hsd_tk_t(tk)]), os, 0, ld, 0]
+hsd_ev_id_call(rm2, vs, os, ld, nm) = [rm2, vs, hsa_push(os, [HSD_OP_CALL_LP, hsd_norm_call(nm), [1, 0] at [(hsa_len(rm2) > 0) * (hsd_tk_k(hsa_top(rm2)) == HSD_TK_RP)]]), 1, ld, 0]
+hsd_ev_id(rm, vs, os, ld, tk) = [[hsa_pop(rm), hsa_push(vs, [HSD_ND_VAR, hsd_norm_var(hsd_tk_t(tk))]), os, 0, ld, 0], hsd_ev_id_call(hsa_pop(hsa_pop(rm)), vs, os, ld, hsd_tk_t(tk))] at [(hsa_len(hsa_pop(rm)) > 0) * (hsd_tk_k(hsa_top(hsa_pop(rm))) == HSD_TK_LP)]
+hsd_ev_until(rm, vs, os, ld) = [[rm, vs, os, 1, ld, 1], hsd_ev_id_call(hsa_pop(hsa_pop(rm)), vs, os, ld, "until")] at [(hsa_len(hsa_pop(rm)) > 0) * (hsd_tk_k(hsa_top(hsa_pop(rm))) == HSD_TK_LP)]
+hsd_ev_lp(rm, vs, os, ld) = [hsa_pop(rm), vs, hsa_push(os, [HSD_OP_LP, "", 0]), 1, ld, 0]
+hsd_ev_lb(rm, vs, os, ld) = [hsa_pop(rm), vs, hsa_push(os, [HSD_OP_LB, "", [1, 0] at [(hsa_len(hsa_pop(rm)) > 0) * (hsd_tk_k(hsa_top(hsa_pop(rm))) == HSD_TK_RB)]]), 1, ld, 0]
+hsd_ev_uneg(rm, vs, os, ld) = [hsa_pop(rm), vs, hsa_push(os, [HSD_OP_UNEG, "", 0]), 1, ld, 0]
+hsd_ev_bin_r(rm, ld, r, op) = [hsa_pop(rm), r at [0], hsa_push(r at [1], [op, "", 0]), 1, ld, r at [3]]
+hsd_ev_bin(rm, vs, os, ld, op) = hsd_ev_bin_r(rm, ld, hsd_pop_ops(vs, os, op), op)
+
+hsd_ev_comma_ok(rm, vs, os, ld, top) = [hsa_pop(rm), vs, hsa_push(hsa_pop(os), [top at [0], top at [1], (top at [2]) + 1]), 1, ld, 0]
+hsd_ev_comma_r(rm, ld, r) = [[rm, r at [0], r at [1], 1, ld, 1], hsd_ev_comma_ok(rm, r at [0], r at [1], ld, hsa_top(r at [1]))] at [((r at [2]) == 0) * (hsa_len(r at [1]) > 0) * (((hsa_top(r at [1]) at [0]) == HSD_OP_CALL_LP) + ((hsa_top(r at [1]) at [0]) == HSD_OP_LB) > 0)]
+hsd_ev_comma(rm, vs, os, ld) = hsd_ev_comma_r(rm, ld, hsd_pop_to_sent(vs, os))
+
+hsd_ev_rp_call_fin(rm, os2, ld, nm, pn) = [hsa_pop(rm), hsa_push(pn at [0], [HSD_ND_CALL, nm, pn at [2]]), os2, 0, ld, pn at [3]]
+hsd_ev_rp_call(rm, vs, os2, ld, nm, ac, ev) = [[rm, vs, os2, 0, ld, 1], hsd_ev_rp_call_fin(rm, os2, ld, nm, hsa_pop_n(vs, ac))] at [((ac == 0) * (ev == 1)) + ((ac > 0) * (ev == 0)) > 0]
+hsd_ev_rp_lp(rm, vs, os2, ld, ev) = [[rm, vs, os2, 0, ld, 1], [hsa_pop(rm), vs, os2, 0, ld, 0]] at [(ev == 0)]
+hsd_ev_rp_match(rm, vs, os, ld, ev, top) = [[[rm, vs, os, 0, ld, 1], hsd_ev_rp_lp(rm, vs, hsa_pop(os), ld, ev)] at [((top at [0]) == HSD_OP_LP)], hsd_ev_rp_call(rm, vs, hsa_pop(os), ld, top at [1], top at [2], ev)] at [((top at [0]) == HSD_OP_CALL_LP)]
+hsd_ev_rp_r(rm, ld, ev, r) = [[rm, r at [0], r at [1], 0, ld, 1], hsd_ev_rp_match(rm, r at [0], r at [1], ld, ev, hsa_top(r at [1]))] at [((r at [2]) == 0) * (hsa_len(r at [1]) > 0)]
+hsd_ev_rp(rm, vs, os, ld, ev) = hsd_ev_rp_r(rm, ld, ev, hsd_pop_to_sent(vs, os))
+
+hsd_ev_dd_ok(rm, vs, os, ld) = [hsa_pop(rm), vs, hsa_push(hsa_pop(os), [HSD_OP_RANGE_LB, "", 2]), 1, ld, 0]
+hsd_ev_dd_r(rm, ld, r) = [[rm, r at [0], r at [1], 1, ld, 1], hsd_ev_dd_ok(rm, r at [0], r at [1], ld)] at [((r at [2]) == 0) * (hsa_len(r at [1]) > 0) * ((hsa_top(r at [1]) at [0]) == HSD_OP_LB) * ((hsa_top(r at [1]) at [2]) == 1)]
+hsd_ev_dotdot(rm, vs, os, ld) = hsd_ev_dd_r(rm, ld, hsd_pop_to_sent(vs, os))
+
+hsd_ev_rb_fin(rm, os2, ld, pn) = [hsa_pop(rm), hsa_push(pn at [0], [HSD_ND_LIST, pn at [2]]), os2, 0, ld, pn at [3]]
+hsd_ev_rb_match(rm, vs, os2, ld, ac, ev) = [[rm, vs, os2, 0, ld, 1], hsd_ev_rb_fin(rm, os2, ld, hsa_pop_n(vs, ac))] at [((ac == 0) * (ev == 1)) + ((ac > 0) * (ev == 0)) > 0]
+hsd_ev_rb_rng_fin(rm, os2, ld, pn) = [hsa_pop(rm), hsa_push(pn at [0], [HSD_ND_RANGE, hsa_top(pn at [2]), hsa_top(hsa_pop(pn at [2]))]), os2, 0, ld, pn at [3]]
+hsd_ev_rb_rng(rm, vs, os2, ld, ev) = [[rm, vs, os2, 0, ld, 1], hsd_ev_rb_rng_fin(rm, os2, ld, hsa_pop_n(vs, 2))] at [(ev == 0)]
+hsd_ev_rb_disp(rm, vs, os, ld, ev, top) = [[[rm, vs, os, 0, ld, 1], hsd_ev_rb_match(rm, vs, hsa_pop(os), ld, top at [2], ev)] at [((top at [0]) == HSD_OP_LB)], hsd_ev_rb_rng(rm, vs, hsa_pop(os), ld, ev)] at [((top at [0]) == HSD_OP_RANGE_LB)]
+hsd_ev_rb_r(rm, ld, ev, r) = [[rm, r at [0], r at [1], 0, ld, 1], hsd_ev_rb_disp(rm, r at [0], r at [1], ld, ev, hsa_top(r at [1]))] at [((r at [2]) == 0) * (hsa_len(r at [1]) > 0)]
+hsd_ev_rb(rm, vs, os, ld, ev) = hsd_ev_rb_r(rm, ld, ev, hsd_pop_to_sent(vs, os))
+
+-- Bilingual `यदि`/`yadi` ... `तर्हि`/`tarhi` ... `अन्यथा`/`anyathā`
+hsd_ev_if(rm, vs, os, ld) = [hsa_pop(rm), vs, hsa_push(os, [HSD_OP_IF, "", 0]), 1, ld, 0]
+hsd_ev_then_ok(rm, vs, os, ld) = [hsa_pop(rm), vs, hsa_push(hsa_pop(os), [HSD_OP_THEN, "", 0]), 1, ld, 0]
+hsd_ev_then_r(rm, ld, r) = [[rm, r at [0], r at [1], 1, ld, 1], hsd_ev_then_ok(rm, r at [0], r at [1], ld)] at [((r at [2]) == 0) * (hsa_len(r at [1]) > 0) * ((hsa_top(r at [1]) at [0]) == HSD_OP_IF)]
+hsd_ev_then(rm, vs, os, ld) = hsd_ev_then_r(rm, ld, hsd_pop_to_sent(vs, os))
+hsd_ev_else_ok(rm, vs, os, ld) = [hsa_pop(rm), vs, hsa_push(hsa_pop(os), [HSD_OP_ELSE, "", 0]), 1, ld, 0]
+hsd_ev_else_r(rm, ld, r) = [[rm, r at [0], r at [1], 1, ld, 1], hsd_ev_else_ok(rm, r at [0], r at [1], ld)] at [((r at [2]) == 0) * (hsa_len(r at [1]) > 0) * ((hsa_top(r at [1]) at [0]) == HSD_OP_THEN)]
+hsd_ev_else(rm, vs, os, ld) = hsd_ev_else_r(rm, ld, hsd_pop_to_sent(vs, os))
+
+-- Bilingual `स्थापय`/`sthāpaya`/`let <var> = <e1> अन्तः/antaḥ/in <e2>`
+hsd_ev_let_ok(rm1, rm2, vs, os, ld) = [[rm1, vs, os, 1, ld, 1], [hsa_pop(rm2), vs, hsa_push(os, [HSD_OP_LET_EQ, hsd_tk_t(hsa_top(rm1)), 0]), 1, ld + 1, 0]] at [(hsa_len(rm2) > 0) * (hsd_tk_k(hsa_top(rm1)) == HSD_TK_ID) * (hsd_tk_k(hsa_top(rm2)) == HSD_TK_ASSIGN)]
+hsd_ev_let(rm, vs, os, ld) = [[rm, vs, os, 1, ld, 1], hsd_ev_let_ok(hsa_pop(rm), hsa_pop(hsa_pop(rm)), vs, os, ld)] at [(hsa_len(rm) >= 3)]
+hsd_ev_in_ok(rm, vs, os, ld, top) = [hsa_pop(rm), vs, hsa_push(hsa_pop(os), [HSD_OP_LET_IN, top at [1], 0]), 1, ld - (ld > 0), 0]
+hsd_ev_in_r(rm, ld, r) = [[rm, r at [0], r at [1], 1, ld, 1], hsd_ev_in_ok(rm, r at [0], r at [1], ld, hsa_top(r at [1]))] at [((r at [2]) == 0) * (hsa_len(r at [1]) > 0) * ((hsa_top(r at [1]) at [0]) == HSD_OP_LET_EQ)]
+hsd_ev_in(rm, vs, os, ld) = hsd_ev_in_r(rm, ld, hsd_pop_to_sent(vs, os))
+
+-- Action dispatch (1..17; 0 = syntax error)
+hsd_ex_act(k, ev, ld) = [[[[[[[[[[[[[[[[[0, 1] at [(ev == 1) * (k == HSD_TK_INT)], 2] at [(ev == 1) * (k == HSD_TK_STR)], 3] at [(ev == 1) * ((k == HSD_TK_ID) + ((k == HSD_TK_IN_EN) * (ld == 0)) > 0)], 4] at [(ev == 1) * (k == HSD_TK_LP)], 5] at [(ev == 1) * (k == HSD_TK_LB)], 6] at [(ev == 1) * (k == HSD_TK_MINUS)], 7] at [(ev == 0) * (hsd_tk_binop(k) > 0)], 8] at [(ev == 0) * (k == HSD_TK_COMMA)], 9] at [(k == HSD_TK_RP)], 10] at [(k == HSD_TK_RB)], 11] at [(ev == 1) * (k == HSD_TK_UNTIL)], 12] at [(ev == 0) * (k == HSD_TK_DOTDOT)], 13] at [(ev == 1) * (k == HSD_TK_IF)], 14] at [(ev == 0) * (k == HSD_TK_THEN)], 15] at [(ev == 0) * (k == HSD_TK_ELSE)], 16] at [(ev == 1) * (k == HSD_TK_LET)], 17] at [(ev == 0) * ((k == HSD_TK_IN) + ((k == HSD_TK_IN_EN) * (ld > 0)) > 0)]
+
+hsd_ex_step_k(rm, vs, os, ev, ld, tk, act) = [[rm, vs, os, ev, ld, 1], hsd_ev_int(rm, vs, os, ld, tk), hsd_ev_str(rm, vs, os, ld, tk), hsd_ev_id(rm, vs, os, ld, tk), hsd_ev_lp(rm, vs, os, ld), hsd_ev_lb(rm, vs, os, ld), hsd_ev_uneg(rm, vs, os, ld), hsd_ev_bin(rm, [HSA_EMPTY, vs] at [(act == 7)], [HSA_EMPTY, os] at [(act == 7)], ld, hsd_tk_binop(hsd_tk_k(tk))), hsd_ev_comma(rm, [HSA_EMPTY, vs] at [(act == 8)], [HSA_EMPTY, os] at [(act == 8)], ld), hsd_ev_rp(rm, [HSA_EMPTY, vs] at [(act == 9)], [HSA_EMPTY, os] at [(act == 9)], ld, ev), hsd_ev_rb(rm, [HSA_EMPTY, vs] at [(act == 10)], [HSA_EMPTY, os] at [(act == 10)], ld, ev), hsd_ev_until(rm, vs, os, ld), hsd_ev_dotdot(rm, [HSA_EMPTY, vs] at [(act == 12)], [HSA_EMPTY, os] at [(act == 12)], ld), hsd_ev_if(rm, vs, os, ld), hsd_ev_then(rm, [HSA_EMPTY, vs] at [(act == 14)], [HSA_EMPTY, os] at [(act == 14)], ld), hsd_ev_else(rm, [HSA_EMPTY, vs] at [(act == 15)], [HSA_EMPTY, os] at [(act == 15)], ld), hsd_ev_let(rm, vs, os, ld), hsd_ev_in(rm, [HSA_EMPTY, vs] at [(act == 17)], [HSA_EMPTY, os] at [(act == 17)], ld)] at [act]
+
+hsd_ex_step(rm, vs, os, ev, ld, er) = hsd_ex_step_k(rm, vs, os, ev, ld, hsa_top(rm), hsd_ex_act(hsd_tk_k(hsa_top(rm)), ev, ld))
+hsd_ex_done(rm, vs, os, ev, ld, er) = ((er > 0) + (hsa_len(rm) == 0)) > 0
+-- choice hsd_parse_expr_toks: Shunting-Yard parser with bilingual `यदि` and `स्थापय`/`let`
+hsd_ex_run(toks) = hsd_unp6(until(hsd_ex_step(toks, HSA_EMPTY, HSA_EMPTY, 1, 0, 0), hsd_ex_done)) -- choice hsd_parse_expr_toks: Shunting-Yard parser with bilingual `यदि` and `स्थापय`/`let`
+
+hsd_ex_fin_ok(vs, os, er) = (er == 0) * (hsa_len(os) == 0) * (hsa_len(vs) == 1)
+hsd_ex_fin_r(fl) = [[0, [0, 0]], [1, hsa_top(fl at [0])]] at [hsd_ex_fin_ok(fl at [0], fl at [1], fl at [2])]
+hsd_ex_fin(st)   = [[0, [0, 0]], [[0, [0, 0]], hsd_ex_fin_r(hsd_pop_to_sent(st at [1], st at [2]))] at [((st at [3]) == 0)]] at [((st at [5]) == 0)]
+hsd_parse_expr_toks(toks) = hsd_ex_fin(hsd_ex_run(toks))
+
+-- =============================================================================
+-- SECTION 6: HYGIENIC `let` SUBSTITUTION & CANONICAL HONEY V1 EMITTER (EXPLICIT STACKS)
+-- =============================================================================
+-- Environment lookup: `env` = cons-list of `[var_name, resolved_ast]` -> `[found, ast]`
+hsd_env_step(rem, nm, hit, val) = [hsa_pop(rem), nm, [hit, 1] at [(1 - hit) * (((hsa_top(rem)) at [0]) == nm)], [val, (hsa_top(rem)) at [1]] at [(1 - hit) * (((hsa_top(rem)) at [0]) == nm)]]
+hsd_env_done(rem, nm, hit, val) = (hit + (hsa_len(rem) == 0)) > 0
+-- choice hsd_env_get: lexical environment lookup for hygienic `let` substitution
+hsd_env_get_r(env, nm) = hsd_unp4(until(hsd_env_step(env, nm, 0, [0, 0]), hsd_env_done)) -- choice hsd_env_get: lexical environment lookup for hygienic `let` substitution
+hsd_env_get_u(r)     = [r at [2], r at [3]]
+hsd_env_get(env, nm) = hsd_env_get_u(hsd_env_get_r(env, nm))
+
+-- Push `[HSD_SW_EVAL, item, env]` for each item in forward cons-list `items` (reversed so item 0 evaluates first!)
+HSD_SW_EVAL = 1
+HSD_SW_MK1  = 2
+HSD_SW_MK2  = 3
+HSD_SW_MK3  = 4
+HSD_SW_MKN  = 5
+HSD_SW_BIND = 6
+
+hsd_sw_pargs_s(rrem, env, wk) = [hsa_pop(rrem), env, hsa_push(wk, [HSD_SW_EVAL, hsa_top(rrem), env])]
+hsd_sw_pargs_d(rrem, env, wk) = hsa_len(rrem) == 0
+-- choice hsd_sw_push_args: schedule child AST nodes onto substitution worklist
+hsd_sw_push_args(items, env, wk) = until(hsd_sw_pargs_s(hsa_rev(items), env, wk), hsd_sw_pargs_d) at 2 -- choice hsd_sw_push_args: schedule child AST nodes onto substitution worklist
+
+hsd_sw_var(wk, vs, nd, env, hit) = [wk, hsa_push(vs, [nd, hit at [1]] at [(hit at [0])])]
+hsd_sw_eval_nd(wk, vs, nd, env) = [[wk, vs], [wk, hsa_push(vs, nd)], [wk, hsa_push(vs, nd)], hsd_sw_var(wk, vs, nd, env, hsd_env_get([HSA_EMPTY, env] at [((nd at [0]) == HSD_ND_VAR)], (hsd_nd_g(nd, HSD_ND_VAR, [HSD_ND_VAR, ""])) at [1])), [hsa_push(hsa_push(wk, [HSD_SW_MK1, HSD_ND_NEG, 0]), [HSD_SW_EVAL, (hsd_nd_g(nd, HSD_ND_NEG, [HSD_ND_NEG, 0])) at [1], env]), vs], [hsa_push(hsa_push(hsa_push(wk, [HSD_SW_MK2, HSD_ND_BIN, (hsd_nd_g(nd, HSD_ND_BIN, [HSD_ND_BIN, 0, 0, 0])) at [1]]), [HSD_SW_EVAL, (hsd_nd_g(nd, HSD_ND_BIN, [HSD_ND_BIN, 0, 0, 0])) at [3], env]), [HSD_SW_EVAL, (hsd_nd_g(nd, HSD_ND_BIN, [HSD_ND_BIN, 0, 0, 0])) at [2], env]), vs], [hsa_push(hsa_push(hsa_push(hsa_push(wk, [HSD_SW_MK3, HSD_ND_IF, 0]), [HSD_SW_EVAL, (hsd_nd_g(nd, HSD_ND_IF, [HSD_ND_IF, 0, 0, 0])) at [3], env]), [HSD_SW_EVAL, (hsd_nd_g(nd, HSD_ND_IF, [HSD_ND_IF, 0, 0, 0])) at [2], env]), [HSD_SW_EVAL, (hsd_nd_g(nd, HSD_ND_IF, [HSD_ND_IF, 0, 0, 0])) at [1], env]), vs], [hsd_sw_push_args((hsd_nd_g(nd, HSD_ND_CALL, [HSD_ND_CALL, "", HSA_EMPTY])) at [2], env, hsa_push(wk, [HSD_SW_MKN, HSD_ND_CALL, [(hsd_nd_g(nd, HSD_ND_CALL, [HSD_ND_CALL, "", HSA_EMPTY])) at [1], hsa_len((hsd_nd_g(nd, HSD_ND_CALL, [HSD_ND_CALL, "", HSA_EMPTY])) at [2])]])), vs], [hsd_sw_push_args((hsd_nd_g(nd, HSD_ND_LIST, [HSD_ND_LIST, HSA_EMPTY])) at [1], env, hsa_push(wk, [HSD_SW_MKN, HSD_ND_LIST, ["", hsa_len((hsd_nd_g(nd, HSD_ND_LIST, [HSD_ND_LIST, HSA_EMPTY])) at [1])]])), vs], [hsa_push(hsa_push(hsa_push(wk, [HSD_SW_MK2, HSD_ND_RANGE, 0]), [HSD_SW_EVAL, (hsd_nd_g(nd, HSD_ND_RANGE, [HSD_ND_RANGE, 0, 0])) at [2], env]), [HSD_SW_EVAL, (hsd_nd_g(nd, HSD_ND_RANGE, [HSD_ND_RANGE, 0, 0])) at [1], env]), vs], [hsa_push(hsa_push(wk, [HSD_SW_BIND, [(hsd_nd_g(nd, HSD_ND_LET, [HSD_ND_LET, "", 0, 0])) at [1], (hsd_nd_g(nd, HSD_ND_LET, [HSD_ND_LET, "", 0, 0])) at [3]], env]), [HSD_SW_EVAL, (hsd_nd_g(nd, HSD_ND_LET, [HSD_ND_LET, "", 0, 0])) at [2], env]), vs]] at [hsi_cl(nd at [0], 10) * ((nd at [0]) >= 1) * ((nd at [0]) <= 10)]
+
+hsd_sw_mk2_nd(tag, aux, a, b) = [[HSD_ND_RANGE, a, b], [HSD_ND_BIN, aux, a, b]] at [(tag == HSD_ND_BIN)]
+hsd_sw_mk2(wk, vs, tag, aux)  = [wk, hsa_push(hsa_pop(hsa_pop(vs)), hsd_sw_mk2_nd(tag, aux, hsa_top(hsa_pop(vs)), hsa_top(vs)))]
+hsd_sw_mk3(wk, vs)            = [wk, hsa_push(hsa_pop(hsa_pop(hsa_pop(vs))), [HSD_ND_IF, hsa_top(hsa_pop(hsa_pop(vs))), hsa_top(hsa_pop(vs)), hsa_top(vs)])]
+hsd_sw_mkn_fin(wk, tag, nm, pn) = [wk, hsa_push(pn at [0], [[HSD_ND_LIST, pn at [2]], [HSD_ND_CALL, nm, pn at [2]]] at [(tag == HSD_ND_CALL)])]
+hsd_sw_mkn(wk, vs, tag, meta) = hsd_sw_mkn_fin(wk, tag, meta at [0], hsa_pop_n(vs, meta at [1]))
+hsd_sw_bind(wk, vs, meta, env) = [hsa_push(wk, [HSD_SW_EVAL, meta at [1], hsa_push(env, [meta at [0], hsa_top(vs)])]), hsa_pop(vs)]
+
+hsd_sw_step_i(wk2, vs, it) = [[wk2, vs], hsd_sw_eval_nd(wk2, vs, [0, it at [1]] at [((it at [0]) == HSD_SW_EVAL)], [HSA_EMPTY, it at [2]] at [((it at [0]) == HSD_SW_EVAL)]), [wk2, hsa_push(hsa_pop(vs), [HSD_ND_NEG, hsa_top(vs)])], hsd_sw_mk2(wk2, vs, it at [1], it at [2]), hsd_sw_mk3(wk2, vs), hsd_sw_mkn(wk2, vs, it at [1], [["", 0], it at [2]] at [((it at [0]) == HSD_SW_MKN)]), hsd_sw_bind(wk2, vs, [["", 0], it at [1]] at [((it at [0]) == HSD_SW_BIND)], [HSA_EMPTY, it at [2]] at [((it at [0]) == HSD_SW_BIND)])] at [hsi_cl(it at [0], 6) * ((it at [0]) >= 1) * ((it at [0]) <= 6)]
+hsd_sw_step(wk, vs) = hsd_sw_step_i(hsa_pop(wk), vs, hsa_top(wk))
+hsd_sw_done(wk, vs) = hsa_len(wk) == 0
+-- choice hsd_subst_ast: explicit-stack hygienic `let` substitution (capture-free, zero recursion)
+hsd_subst_ast(ast) = hsa_top(until(hsd_sw_step(hsa_push(HSA_EMPTY, [HSD_SW_EVAL, ast, HSA_EMPTY]), HSA_EMPTY), hsd_sw_done) at 1) -- choice hsd_subst_ast: explicit-stack hygienic `let` substitution (capture-free, zero recursion)
+
+-- Canonical Honey V1 Expression Emitter (explicit worklist, returns `[str, uses_min, uses_max]`)
+HSD_EW_TXT  = 1
+HSD_EW_NODE = 2
+
+hsd_op_str(op) = ["", " + ", " - ", " * ", " div ", " mod ", " ^ ", " == ", " != ", " < ", " <= ", " > ", " >= ", " at ", "", " after "] at [hsi_cl(op, 15) * (op >= 1) * (op <= 15)]
+
+-- Push comma-separated AST nodes in reverse onto `wk` so item 0 emits first
+hsd_ew_sep_s(rrem, wk, first) = [hsa_pop(rrem), hsa_push([hsa_push(wk, [HSD_EW_TXT, ", "]), wk] at [first], [HSD_EW_NODE, hsa_top(rrem)]), 0]
+hsd_ew_sep_d(rrem, wk, first) = hsa_len(rrem) == 0
+-- choice hsd_ew_push_sep: schedule comma-separated AST children onto emitter worklist
+hsd_ew_push_sep(items, wk) = until(hsd_ew_sep_s(hsa_rev(items), wk, 1), hsd_ew_sep_d) at 1 -- choice hsd_ew_push_sep: schedule comma-separated AST children onto emitter worklist
+
+hsd_ew_call(wk, out, umn, umx, nm, args) = [hsa_push(hsd_ew_push_sep(args, hsa_push(wk, [HSD_EW_TXT, ")"])), [HSD_EW_TXT, text([nm, "("])]), out, (umn + ((nm == "min") * (hsa_len(args) == 2))) > 0, (umx + ((nm == "max") * (hsa_len(args) == 2))) > 0]
+hsd_ew_bin(wk, out, umn, umx, op, l, r) = [hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(wk, [HSD_EW_TXT, ")"]), [HSD_EW_NODE, r]), [HSD_EW_TXT, hsd_op_str(op)]), [HSD_EW_NODE, l]), [HSD_EW_TXT, "("]), out, umn, umx]
+hsd_ew_if(wk, out, umn, umx, c, t, e) = [hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(wk, [HSD_EW_TXT, ") != 0]"]), [HSD_EW_NODE, c]), [HSD_EW_TXT, "] at [("]), [HSD_EW_NODE, t]), [HSD_EW_TXT, ", "]), [HSD_EW_NODE, e]), [HSD_EW_TXT, "["]), out, umn, umx]
+hsd_ew_list(wk, out, umn, umx, items) = [hsa_push(hsd_ew_push_sep(items, hsa_push(wk, [HSD_EW_TXT, "]"])), [HSD_EW_TXT, "["]), out, umn, umx]
+hsd_ew_rng(wk, out, umn, umx, lo, hi) = [hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(wk, [HSD_EW_TXT, "]"]), [HSD_EW_NODE, hi]), [HSD_EW_TXT, ".."]), [HSD_EW_NODE, lo]), [HSD_EW_TXT, "["]), out, umn, umx]
+
+hsd_ew_nd(wk, out, umn, umx, nd) = [[wk, out, umn, umx], [wk, hsa_push(out, (hsd_nd_g(nd, HSD_ND_INT, [HSD_ND_INT, "0"])) at [1]), umn, umx], [wk, hsa_push(out, text([HSI_DQ, (hsd_nd_g(nd, HSD_ND_STR, [HSD_ND_STR, ""])) at [1], HSI_DQ])), umn, umx], [wk, hsa_push(out, (hsd_nd_g(nd, HSD_ND_VAR, [HSD_ND_VAR, ""])) at [1]), umn, umx], [hsa_push(hsa_push(hsa_push(wk, [HSD_EW_TXT, ")"]), [HSD_EW_NODE, (hsd_nd_g(nd, HSD_ND_NEG, [HSD_ND_NEG, 0])) at [1]]), [HSD_EW_TXT, "(0 - "]), out, umn, umx], hsd_ew_bin(wk, out, umn, umx, (hsd_nd_g(nd, HSD_ND_BIN, [HSD_ND_BIN, 0, 0, 0])) at [1], (hsd_nd_g(nd, HSD_ND_BIN, [HSD_ND_BIN, 0, 0, 0])) at [2], (hsd_nd_g(nd, HSD_ND_BIN, [HSD_ND_BIN, 0, 0, 0])) at [3]), hsd_ew_if(wk, out, umn, umx, (hsd_nd_g(nd, HSD_ND_IF, [HSD_ND_IF, 0, 0, 0])) at [1], (hsd_nd_g(nd, HSD_ND_IF, [HSD_ND_IF, 0, 0, 0])) at [2], (hsd_nd_g(nd, HSD_ND_IF, [HSD_ND_IF, 0, 0, 0])) at [3]), hsd_ew_call(wk, out, umn, umx, (hsd_nd_g(nd, HSD_ND_CALL, [HSD_ND_CALL, "", HSA_EMPTY])) at [1], (hsd_nd_g(nd, HSD_ND_CALL, [HSD_ND_CALL, "", HSA_EMPTY])) at [2]), hsd_ew_list(wk, out, umn, umx, (hsd_nd_g(nd, HSD_ND_LIST, [HSD_ND_LIST, HSA_EMPTY])) at [1]), hsd_ew_rng(wk, out, umn, umx, (hsd_nd_g(nd, HSD_ND_RANGE, [HSD_ND_RANGE, 0, 0])) at [1], (hsd_nd_g(nd, HSD_ND_RANGE, [HSD_ND_RANGE, 0, 0])) at [2])] at [hsi_cl(nd at [0], 9) * ((nd at [0]) >= 1) * ((nd at [0]) <= 9)]
+
+hsd_ew_step_i(wk2, out, umn, umx, it) = [[wk2, out, umn, umx], [wk2, hsa_push(out, it at [1]), umn, umx], hsd_ew_nd(wk2, out, umn, umx, [0, it at [1]] at [((it at [0]) == HSD_EW_NODE)])] at [hsi_cl(it at [0], 2) * ((it at [0]) >= 1) * ((it at [0]) <= 2)]
+hsd_ew_step(wk, out, umn, umx) = hsd_ew_step_i(hsa_pop(wk), out, umn, umx, hsa_top(wk))
+hsd_ew_done(wk, out, umn, umx) = hsa_len(wk) == 0
+-- choice hsd_emit_expr: explicit-stack AST-to-canonical-Honey-V1 printer
+hsd_ew_run(ast) = hsd_unp4(until(hsd_ew_step(hsa_push(HSA_EMPTY, [HSD_EW_NODE, ast]), HSA_EMPTY, 0, 0), hsd_ew_done)) -- choice hsd_emit_expr: explicit-stack AST-to-canonical-Honey-V1 printer
+hsd_ew_fin(r)      = [hsd_join_rev(r at [1]), r at [2], r at [3]]
+hsd_emit_expr(ast) = hsd_ew_fin(hsd_ew_run(ast))
+
+-- =============================================================================
+-- SECTION 7: STATEMENT LOWERING, IMPORTS & TOP-LEVEL `hsd_desugar` / `hsd_extract_imports`
+-- =============================================================================
+-- Parse `(p0, p1, ...)` parameter list from location tokens -> `[ok, params_str, rem_after_rp]`
+hsd_pm_id(rm, acc) = [hsa_pop(rm), hsa_push([hsa_push(acc, ", "), acc] at [(hsa_len(acc) == 0)], hsd_tk_t(hsa_top(rm))), 1, 0, 0]
+hsd_pm_step_k(rm, acc, sep, dn, er, k) = [[rm, acc, sep, 1, 1], [hsa_pop(rm), acc, 0, 1, 0], hsd_pm_id(rm, acc), [hsa_pop(rm), acc, 0, 0, 0]] at [(1 * (k == HSD_TK_RP) * ((sep == 1) + (hsa_len(acc) == 0) > 0)) + (2 * (sep == 0) * ((k == HSD_TK_ID) + (k == HSD_TK_IN_EN) > 0)) + (3 * (sep == 1) * (k == HSD_TK_COMMA))]
+hsd_pm_step(rm, acc, sep, dn, er) = hsd_pm_step_k(rm, acc, sep, dn, er, hsd_tk_k(hsa_top(rm)))
+hsd_pm_done(rm, acc, sep, dn, er) = (dn + er + (hsa_len(rm) == 0)) > 0
+-- choice hsd_parse_params: bounded parameter-list parser for top-level defs
+hsd_pm_run(toks) = hsd_unp5(until(hsd_pm_step(toks, HSA_EMPTY, 0, 0, 0), hsd_pm_done)) -- choice hsd_parse_params: bounded parameter-list parser for top-level defs
+hsd_pm_fin(r, toks) = [[0, "", toks], [1, hsd_join_rev(r at [1]), r at [0]]] at [(r at [3]) * (1 - (r at [4]))]
+hsd_parse_params(toks) = hsd_pm_fin(hsd_pm_run(toks), toks)
+
+-- Helper to attach optional `-- choice ...` tag comment (preceding + inline for strict C14 & audit_stepping parity)
+hsd_with_tag(code, tag) = [code, text([tag, HSI_NL, code, " ", tag])] at [(length(tag) > 0)]
+
+-- Format raw token list verbatim (for `supply ...` passthrough)
+hsd_raw_tok_txt(tk) = [hsd_tk_t(tk), text([HSI_DQ, hsd_tk_t(tk), HSI_DQ])] at [(hsd_tk_k(tk) == HSD_TK_STR)]
+hsd_rt_step(rem, acc) = [hsa_pop(rem), hsa_push([hsa_push(acc, " "), acc] at [(hsa_len(acc) == 0)], hsd_raw_tok_txt(hsa_top(rem)))]
+hsd_rt_done(rem, acc) = hsa_len(rem) == 0
+-- choice hsd_toks_raw_str: format passthrough token list into space-separated text
+hsd_toks_raw_str(toks) = hsd_join_rev(until(hsd_rt_step(toks, HSA_EMPTY), hsd_rt_done) at 1) -- choice hsd_toks_raw_str: format passthrough token list into space-separated text
+
+-- Lower one logical statement `[start_lno, end_lno, toks_fwd, tag_cmt]`
+-- Returns `[ok, emitted_line_str, import_mod_or_empty, uses_min, uses_max, def_name_or_empty]`
+hsd_ds_expr_emit(pfx, tag, nm, pe) = [[0, "", "", 0, 0, ""], hsd_ds_expr_em2(pfx, tag, nm, hsd_emit_expr(hsd_subst_ast(pe at [1])))] at [(pe at [0])]
+hsd_ds_expr_em2(pfx, tag, nm, em)  = [1, hsd_with_tag(text([pfx, em at [0]]), tag), "", em at [1], em at [2], nm]
+
+hsd_ds_ask(rm, tag) = hsd_ds_expr_emit("ask ", tag, "", hsd_parse_expr_toks(hsa_pop(rm)))
+hsd_ds_use_ok(mod_nm) = [1, text(["-- use ", HSI_DQ, mod_nm, HSI_DQ]), mod_nm, 0, 0, ""]
+hsd_ds_use(rm) = [[0, "", "", 0, 0, ""], hsd_ds_use_ok(hsd_tk_t(hsa_top(hsa_pop(rm))))] at [(hsa_len(rm) == 2) * (hsd_tk_k(hsa_top(hsa_pop(rm))) == HSD_TK_STR)]
+hsd_ds_supply(rm, tag) = [1, hsd_with_tag(hsd_toks_raw_str(rm), tag), "", 0, 0, ""]
+
+hsd_ds_def_eq(rm, pfx, nm, tag) = [[0, "", "", 0, 0, ""], hsd_ds_expr_emit(pfx, tag, nm, hsd_parse_expr_toks(hsa_pop(rm)))] at [(hsa_len(rm) >= 2) * (hsd_tk_k(hsa_top(rm)) == HSD_TK_ASSIGN)]
+hsd_ds_def_pr(nm, tag, pr) = [[0, "", "", 0, 0, ""], hsd_ds_def_eq([HSA_EMPTY, pr at [2]] at [(pr at [0])], text([nm, "(", pr at [1], ") = "]), nm, tag)] at [(pr at [0])]
+hsd_ds_def_after(rm1, nm, tag, is_lp) = [hsd_ds_def_eq([HSA_EMPTY, rm1] at [(1 - is_lp)], text([nm, " = "]), nm, tag), hsd_ds_def_pr(nm, tag, hsd_parse_params([HSA_EMPTY, hsa_pop(rm1)] at [is_lp]))] at [is_lp]
+hsd_ds_def_id(rm, tag) = [[0, "", "", 0, 0, ""], hsd_ds_def_after(hsa_pop(rm), hsd_tk_t(hsa_top(rm)), tag, (hsa_len(hsa_pop(rm)) > 0) * (hsd_tk_k(hsa_top(hsa_pop(rm))) == HSD_TK_LP))] at [(hsa_len(rm) >= 3) * (hsd_tk_k(hsa_top(rm)) == HSD_TK_ID)]
+
+-- Statement kind: 0=err, 1=standalone tag comment, 2=ask, 3=kw_fn def, 4=def, 5=use, 6=supply
+hsd_st_act(toks, tag) = [[[[[[0, 2] at [(hsa_len(toks) > 0) * (hsd_tk_k(hsa_top(toks)) == HSD_TK_ASK)], 3] at [(hsa_len(toks) > 0) * (hsd_tk_k(hsa_top(toks)) == HSD_TK_KW_FN)], 4] at [(hsa_len(toks) > 0) * (hsd_tk_k(hsa_top(toks)) == HSD_TK_ID)], 5] at [(hsa_len(toks) > 0) * (hsd_tk_k(hsa_top(toks)) == HSD_TK_USE)], 6] at [(hsa_len(toks) > 0) * (hsd_tk_k(hsa_top(toks)) == HSD_TK_SUPPLY)], 1] at [(hsa_len(toks) == 0) * (length(tag) > 0)]
+
+hsd_ds_stmt_k(st, act) = [[0, "", "", 0, 0, ""], [1, st at [3], "", 0, 0, ""], hsd_ds_ask([HSA_EMPTY, st at [2]] at [(act == 2)], st at [3]), hsd_ds_def_id([HSA_EMPTY, hsa_pop(st at [2])] at [(act == 3)], st at [3]), hsd_ds_def_id([HSA_EMPTY, st at [2]] at [(act == 4)], st at [3]), hsd_ds_use([HSA_EMPTY, st at [2]] at [(act == 5)]), hsd_ds_supply([HSA_EMPTY, st at [2]] at [(act == 6)], st at [3])] at [act]
+hsd_desugar_stmt(st) = hsd_ds_stmt_k(st, hsd_st_act(st at [2], st at [3]))
+
+-- Loop over all folded logical statements -> `[ok, canonical_hny, err_cnt, imports_cons]`
+hsd_dp_acc(rem, lines, imps, errs, umn, umx, dmn, dmx, r) = [hsa_pop(rem), [lines, hsa_push(lines, text([r at [1], HSI_NL]))] at [(r at [0]) * (length(r at [1]) > 0)], [imps, hsa_push(imps, r at [2])] at [(r at [0]) * (length(r at [2]) > 0)], errs + (1 - (r at [0])), (umn + (r at [3])) > 0, (umx + (r at [4])) > 0, (dmn + ((r at [5]) == "min")) > 0, (dmx + ((r at [5]) == "max")) > 0]
+hsd_dp_step(rem, lines, imps, errs, umn, umx, dmn, dmx) = hsd_dp_acc(rem, lines, imps, errs, umn, umx, dmn, dmx, hsd_desugar_stmt(hsa_top(rem)))
+hsd_dp_done(rem, lines, imps, errs, umn, umx, dmn, dmx) = hsa_len(rem) == 0
+-- choice hsd_desugar_stmts: lower all folded statements to canonical Honey V1
+hsd_dp_run(stmts) = hsd_unp8(until(hsd_dp_step(stmts, HSA_EMPTY, HSA_EMPTY, 0, 0, 0, 0, 0), hsd_dp_done)) -- choice hsd_desugar_stmts: lower all folded statements to canonical Honey V1
+
+HSD_POLY_MIN = text(["min(hsd_a, hsd_b) = [hsd_a, hsd_b] at [(hsd_b < hsd_a)]", HSI_NL])
+HSD_POLY_MAX = text(["max(hsd_a, hsd_b) = [hsd_a, hsd_b] at [(hsd_b > hsd_a)]", HSI_NL])
+hsd_dp_pfx(umn, umx, dmn, dmx) = text([["", HSD_POLY_MIN] at [umn * (1 - dmn)], ["", HSD_POLY_MAX] at [umx * (1 - dmx)]])
+hsd_dp_fin(r, lex_errs) = [((r at [3]) == 0) * (lex_errs == 0), ["", text([hsd_dp_pfx(r at [4], r at [5], r at [6], r at [7]), hsd_join_rev(r at [1])])] at [((r at [3]) == 0) * (lex_errs == 0)], (r at [3]) + lex_errs, hsa_rev(r at [2])]
+hsd_desugar_sc(sc) = hsd_dp_fin(hsd_dp_run(sc at [0]), hsa_len(sc at [1]))
+
+-- Public lowering & import-extraction entrypoints
+hsd_desugar_ex(src)      = hsd_desugar_sc(hsd_scan_file(src))
+hsd_desugar(src)         = hsd_desugar_ex(src) at [1]
+hsd_desugar_ok(res)      = res at [0]
+hsd_desugar_out(res)     = res at [1]
+hsd_desugar_errs(res)    = res at [2]
+hsd_desugar_imports(res) = res at [3]
+
+-- Direct import extractor (works even if rest of file has syntax errors)
+hsd_ei_one(st, imps) = [imps, hsa_push(imps, hsd_tk_t(hsa_top(hsa_pop(st at [2]))))] at [(hsa_len(st at [2]) == 2) * (hsd_tk_k(hsa_top(st at [2])) == HSD_TK_USE) * (hsd_tk_k(hsa_top(hsa_pop(st at [2]))) == HSD_TK_STR)]
+hsd_ei_step(rem, imps) = [hsa_pop(rem), hsd_ei_one(hsa_top(rem), imps)]
+hsd_ei_done(rem, imps) = hsa_len(rem) == 0
+-- choice hsd_extract_imports: extract all bilingual `उपयोगः`/`upayogaḥ`/`use` module names
+hsd_extract_imports(src) = hsa_rev(until(hsd_ei_step(hsd_fold_lines(src), HSA_EMPTY), hsd_ei_done) at 1) -- choice hsd_extract_imports: extract all bilingual `उपयोगः`/`upayogaḥ`/`use` module names
+hsd_import_count(src) = hsa_len(hsd_extract_imports(src))
+
+hsd_it_step(rem, acc) = [hsa_pop(rem), hsa_push(acc, text([hsa_top(rem), HSI_NL]))]
+hsd_it_done(rem, acc) = hsa_len(rem) == 0
+-- choice hsd_extract_imports_text: join extracted imports into newline-separated text
+hsd_extract_imports_text(src) = hsd_join_rev(until(hsd_it_step(hsd_extract_imports(src), HSA_EMPTY), hsd_it_done) at 1) -- choice hsd_extract_imports_text: join extracted imports into newline-separated text
+
+-- Folded logical source view (shows how multi-line expressions folded onto single logical lines)
+hsd_fs_out_s(rem, acc) = [hsa_pop(rem), hsa_push(acc, text([hsd_with_tag(hsd_toks_raw_str((hsa_top(rem)) at [2]), (hsa_top(rem)) at [3]), HSI_NL]))]
+hsd_fs_out_d(rem, acc) = hsa_len(rem) == 0
+-- choice hsd_fold_source: render folded logical lines as single-line source text
+hsd_fold_source(src) = hsd_join_rev(until(hsd_fs_out_s(hsd_fold_lines(src), HSA_EMPTY), hsd_fs_out_d) at 1) -- choice hsd_fold_source: render folded logical lines as single-line source text
+
+-- =============================================================================
+-- SECTION 8: HUMAN-GRADE BILINGUAL `file:line:col` DIAGNOSTIC ENGINE (`hsd_diagnose`)
+-- =============================================================================
+-- 8A. Whole-file delimiter matcher (`(`, `)`, `[`, `]`) over all physical lines
+hsd_dl_open_ch(k)  = ["[", "("] at [(k == HSD_TK_LP)]
+hsd_dl_close_ch(k) = ["]", ")"] at [(k == HSD_TK_RP)]
+hsd_dl_match(ok, ck) = ((ok == HSD_TK_LP) * (ck == HSD_TK_RP)) + ((ok == HSD_TK_LB) * (ck == HSD_TK_RB)) > 0
+
+hsd_dl_close_empty(tk, diags) = hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_UNMATCHED_CLOSE, hsd_tk_l(tk), hsd_tk_c(tk), text(["Unexpected '", hsd_dl_close_ch(hsd_tk_k(tk)), "' with no matching opener"]), text(["असङ्गतं कोष्ठकम् '", hsd_dl_close_ch(hsd_tk_k(tk)), "'"])))
+hsd_dl_close_mis(top, tk, diags) = hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_UNMATCHED_CLOSE, hsd_tk_l(tk), hsd_tk_c(tk), text(["Mismatched '", hsd_dl_close_ch(hsd_tk_k(tk)), "' (expected match for '", hsd_dl_open_ch(top at [0]), "' opened at ", hsd_u(top at [1]), ":", hsd_u(top at [2]), ")"]), text(["असङ्गतं कोष्ठकम् '", hsd_dl_close_ch(hsd_tk_k(tk)), "' (आरम्भः ", hsd_u(top at [1]), ":", hsd_u(top at [2]), ")"])))
+hsd_dl_close(stk, tk, diags) = [[stk, hsd_dl_close_empty(tk, diags)], [[hsa_pop(stk), hsd_dl_close_mis(hsa_top(stk), tk, diags)], [hsa_pop(stk), diags]] at [hsd_dl_match((hsa_top(stk)) at [0], hsd_tk_k(tk))]] at [(hsa_len(stk) > 0)]
+
+hsd_dl_tok(stk, tk, diags) = [[[stk, diags], hsd_dl_close(stk, tk, diags)] at [((hsd_tk_k(tk) == HSD_TK_RP) + (hsd_tk_k(tk) == HSD_TK_RB) > 0)], [hsa_push(stk, [hsd_tk_k(tk), hsd_tk_l(tk), hsd_tk_c(tk)]), diags]] at [((hsd_tk_k(tk) == HSD_TK_LP) + (hsd_tk_k(tk) == HSD_TK_LB) > 0)]
+hsd_dl_ts_app(rm, r) = [rm, r at [0], r at [1]]
+hsd_dl_ts_s(rem, stk, diags) = hsd_dl_ts_app(hsa_pop(rem), hsd_dl_tok(stk, hsa_top(rem), diags))
+hsd_dl_ts_d(rem, stk, diags) = hsa_len(rem) == 0
+-- choice hsd_diag_delims_line: match `(`/`)`/`[`/`]` on one line
+hsd_diag_delims_line(toks, stk, diags) = hsd_unp3(until(hsd_dl_ts_s(toks, stk, diags), hsd_dl_ts_d)) -- choice hsd_diag_delims_line: match `(`/`)`/`[`/`]` on one line
+
+hsd_dl_uncl_s(rem, diags) = [hsa_pop(rem), hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_UNMATCHED_OPEN, (hsa_top(rem)) at [1], (hsa_top(rem)) at [2], text(["Unclosed '", hsd_dl_open_ch((hsa_top(rem)) at [0]), "' opened at ", hsd_u((hsa_top(rem)) at [1]), ":", hsd_u((hsa_top(rem)) at [2])]), text(["असंवृतं कोष्ठकम् '", hsd_dl_open_ch((hsa_top(rem)) at [0]), "' (", hsd_u((hsa_top(rem)) at [1]), ":", hsd_u((hsa_top(rem)) at [2]), ")"])))]
+hsd_dl_uncl_d(rem, diags) = hsa_len(rem) == 0
+-- choice hsd_diag_unclosed_delims: report every unclosed `(` or `[` remaining at EOF
+hsd_diag_unclosed_delims(stk, diags) = until(hsd_dl_uncl_s(hsa_rev(stk), diags), hsd_dl_uncl_d) at 1 -- choice hsd_diag_unclosed_delims: report every unclosed `(` or `[` remaining at EOF
+
+-- 8B. Physical-line checks: duplicate top-level defs (`E006`, 64-bucket HT) + unlabelled `until(` (`E007`)
+hsd_ht_find_s(rem, nm, hit) = [hsa_pop(rem), nm, [hit, (hsa_top(rem)) at [1]] at [(hit == 0) * (((hsa_top(rem)) at [0]) == nm)]]
+hsd_ht_find_d(rem, nm, hit) = ((hit > 0) + (hsa_len(rem) == 0)) > 0
+-- choice hsd_ht_find_lno: lookup first definition line number in 64-bucket hash table
+hsd_ht_find_lno(ht, nm) = until(hsd_ht_find_s(hsa_ht64_get(ht, hsa_str_h64(nm)), nm, 0), hsd_ht_find_d) at 2 -- choice hsd_ht_find_lno: lookup first definition line number in 64-bucket hash table
+
+-- Extract `[is_def, name, col]` from physical line tokens (ignoring indented lines)
+hsd_pl_def_id(rm) = [[0, "", 1], [[0, "", 1], [1, hsd_tk_t(hsa_top(rm)), hsd_tk_c(hsa_top(rm))]] at [hsd_toks_is_def_after(hsa_pop(rm))]] at [(hsa_len(rm) >= 2) * (hsd_tk_k(hsa_top(rm)) == HSD_TK_ID)]
+hsd_pl_def(toks, has_ind) = [[0, "", 1], [hsd_pl_def_id(toks), hsd_pl_def_id(hsa_pop(toks))] at [(hsa_len(toks) > 0) * (hsd_tk_k(hsa_top(toks)) == HSD_TK_KW_FN)]] at [(1 - has_ind) * (hsa_len(toks) >= 2)]
+
+-- Find first `until(` token on a physical line -> `[found, col]`
+hsd_fu_step(rem, hit, col) = [hsa_pop(rem), [hit, 1] at [(1 - hit) * (hsd_tk_k(hsa_top(rem)) == HSD_TK_UNTIL) * (hsa_len(hsa_pop(rem)) > 0) * (hsd_tk_k(hsa_top(hsa_pop(rem))) == HSD_TK_LP)], [col, hsd_tk_c(hsa_top(rem))] at [(1 - hit) * (hsd_tk_k(hsa_top(rem)) == HSD_TK_UNTIL) * (hsa_len(hsa_pop(rem)) > 0) * (hsd_tk_k(hsa_top(hsa_pop(rem))) == HSD_TK_LP)]]
+hsd_fu_done(rem, hit, col) = (hit + (hsa_len(rem) == 0)) > 0
+hsd_fu_fin(r) = [r at 1, r at 2]
+-- choice hsd_find_until_tok: locate `until(` token column on a physical line
+hsd_find_until_tok(toks) = hsd_fu_fin(until(hsd_fu_step(toks, 0, 1), hsd_fu_done)) -- choice hsd_find_until_tok: locate `until(` token column on a physical line
+
+hsd_pl_dup_chk(ht, lno, nm, col, first_lno, diags) = [[hsa_ht64_put(ht, hsa_str_h64(nm), [nm, lno]), diags], [ht, hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_DUP_DEF, lno, col, text(["Duplicate top-level definition '", nm, "' (first defined at line ", hsd_u(first_lno), ", redefined at line ", hsd_u(lno), ")"]), text(["पुनरुक्तं कार्यम् '", nm, "' (प्रथमं पङ्क्तौ ", hsd_u(first_lno), ", पुनः ", hsd_u(lno), ")"])))]] at [(first_lno > 0)]
+hsd_pl_dup(ht, lno, df, diags) = [[ht, diags], hsd_pl_dup_chk(ht, lno, df at [1], df at [2], hsd_ht_find_lno([HSA_HT64_EMPTY, ht] at [(df at [0])], df at [1]), diags)] at [(df at [0])]
+hsd_pl_unt_chk(lno, tag, ptag, fu, diags) = [diags, hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_UNLAB_UNTIL, lno, fu at [1], "Unlabelled until(...) stepping violation (add '-- choice <RULE>: <why>')", "अचिह्नितं until-चक्रम् ('-- choice <RULE>: <why>' आवश्यकम्)"))] at [(fu at [0]) * (1 - ((ptag + (length(tag) > 0)) > 0))]
+
+-- Single pass over all physical lines for delims + duplicate defs + unlabelled `until(`
+hsd_pl_code(rem, pl, ht, ptag, dlr, dpr) = [hsa_pop(rem), dlr at [1], dpr at [0], hsd_pl_unt_chk(pl at [0], pl at [3], ptag, hsd_find_until_tok(pl at [2]), dpr at [1]), 0]
+hsd_pl_dl(rem, pl, ht, ptag, dlr) = hsd_pl_code(rem, pl, ht, ptag, dlr, hsd_pl_dup(ht, pl at [0], hsd_pl_def(pl at [2], pl at [4]), dlr at [2]))
+hsd_pl_reset_stk(pl, stk, diags) = [[stk, diags], [HSA_EMPTY, hsd_diag_unclosed_delims(stk, diags)]] at [(hsa_len(stk) > 0) * (1 - (pl at [4])) * hsd_toks_is_fresh(pl at [2])]
+hsd_pl_one_rs(rem, pl, rs, ht, ptag) = hsd_pl_dl(rem, pl, ht, ptag, hsd_diag_delims_line(pl at [2], rs at [0], rs at [1]))
+hsd_pl_one(rem, pl, stk, ht, diags, ptag) = [[hsa_pop(rem), stk, ht, diags, (ptag + (length(pl at [3]) > 0)) > 0], hsd_pl_one_rs(rem, pl, hsd_pl_reset_stk(pl, stk, diags), ht, ptag)] at [(hsa_len(pl at [2]) > 0)]
+hsd_pl_step(rem, stk, ht, diags, ptag) = hsd_pl_one(rem, hsa_top(rem), stk, ht, diags, ptag)
+hsd_pl_done(rem, stk, ht, diags, ptag) = hsa_len(rem) == 0
+-- choice hsd_diag_phys: scan all physical lines for delimiter, duplicate-def & stepping errors
+hsd_diag_phys_r(plines, diags0) = hsd_unp5(until(hsd_pl_step(plines, HSA_EMPTY, HSA_HT64_EMPTY, diags0, 0), hsd_pl_done)) -- choice hsd_diag_phys: scan all physical lines for delimiter, duplicate-def & stepping errors
+hsd_diag_phys_fin(r) = hsd_diag_unclosed_delims(r at [1], r at [3])
+hsd_diag_phys(plines, diags0) = hsd_diag_phys_fin(hsd_diag_phys_r(plines, diags0))
+
+-- 8C. Folded-statement checks: malformed `यदि...तर्हि...अन्यथा` (`E004`), malformed `स्थापय`/`let...in` (`E005`),
+--     `a - b div 2` precedence hazard (`W008`), and leading unary `-N` hazard (`W009`)!
+-- Control-flow stack entries: `[tag, lno, col]` where tag: 1=IF_NEED_THEN, 2=IF_NEED_ELSE, 3=LET_NEED_IN
+hsd_cf_is_expr_end(rem) = (hsa_len(rem) == 0) + ((hsa_len(rem) > 0) * (((hsd_tk_k(hsa_top(rem)) == HSD_TK_RP) + (hsd_tk_k(hsa_top(rem)) == HSD_TK_RB) + (hsd_tk_k(hsa_top(rem)) == HSD_TK_COMMA) + (hsd_tk_k(hsa_top(rem)) == HSD_TK_THEN) + (hsd_tk_k(hsa_top(rem)) == HSD_TK_ELSE) + (hsd_tk_k(hsa_top(rem)) == HSD_TK_IN)) > 0)) > 0
+
+hsd_cf_if(cf, tk, diags) = [hsa_push(cf, [1, hsd_tk_l(tk), hsd_tk_c(tk)]), diags]
+hsd_cf_then_bad(tk, diags) = hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_BAD_IF, hsd_tk_l(tk), hsd_tk_c(tk), "Unexpected 'तर्हि'/'tarhi' without matching 'यदि'/'yadi'", "असङ्गतं 'तर्हि' (यदि विना)"))
+hsd_cf_then(cf, tk, diags) = [[cf, hsd_cf_then_bad(tk, diags)], [hsa_push(hsa_pop(cf), [2, (hsa_top(cf)) at [1], (hsa_top(cf)) at [2]]), diags]] at [(hsa_len(cf) > 0) * (((hsa_top(cf)) at [0]) == 1)]
+hsd_cf_else_bad(tk, diags) = hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_BAD_IF, hsd_tk_l(tk), hsd_tk_c(tk), "Unexpected 'अन्यथा'/'anyathā' without matching 'यदि...तर्हि'", "असङ्गतं 'अन्यथा' (यदि-तर्हि विना)"))
+hsd_cf_else_emp(tk, diags) = hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_BAD_IF, hsd_tk_l(tk), hsd_tk_c(tk), "Missing expression after 'अन्यथा'/'anyathā'", "अन्यथा अनन्तरं व्यञ्जनं नास्ति"))
+hsd_cf_else(cf, tk, rem1, diags) = [[cf, hsd_cf_else_bad(tk, diags)], [hsa_pop(cf), [diags, hsd_cf_else_emp(tk, diags)] at [hsd_cf_is_expr_end(rem1)]]] at [(hsa_len(cf) > 0) * (((hsa_top(cf)) at [0]) == 2)]
+
+hsd_cf_let_hdr_ok(rem1) = (hsa_len(rem1) >= 2) * (hsd_tk_k(hsa_top(rem1)) == HSD_TK_ID) * (hsd_tk_k(hsa_top(hsa_pop(rem1))) == HSD_TK_ASSIGN)
+hsd_cf_let_bad(tk, diags) = hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_BAD_LET, hsd_tk_l(tk), hsd_tk_c(tk), "Malformed 'स्थापय'/'let' binding (expected '<name> = <expr> अन्तः/in <body>')", "अपूर्णं स्थापय-वाक्यम् ('नाम = मूल्यम् अन्तः व्यञ्जनम्' आवश्यकम्)"))
+hsd_cf_let(cf, tk, rem1, diags) = [[hsa_push(cf, [3, hsd_tk_l(tk), hsd_tk_c(tk)]), hsd_cf_let_bad(tk, diags)], [hsa_push(cf, [3, hsd_tk_l(tk), hsd_tk_c(tk)]), diags]] at [hsd_cf_let_hdr_ok(rem1)]
+
+hsd_cf_in_bad(tk, diags) = hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_BAD_LET, hsd_tk_l(tk), hsd_tk_c(tk), "Unexpected 'अन्तः'/'antaḥ' without matching 'स्थापय'/'let'", "असङ्गतं 'अन्तः' (स्थापय विना)"))
+hsd_cf_in_emp(tk, diags) = hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_BAD_LET, hsd_tk_l(tk), hsd_tk_c(tk), "Missing body expression after 'अन्तः'/'antaḥ'/'in'", "अन्तः अनन्तरं व्यञ्जनं नास्ति"))
+hsd_cf_in(cf, tk, rem1, diags) = [[cf, hsd_cf_in_bad(tk, diags)], [hsa_pop(cf), [diags, hsd_cf_in_emp(tk, diags)] at [hsd_cf_is_expr_end(rem1)]]] at [(hsa_len(cf) > 0) * (((hsa_top(cf)) at [0]) == 3)]
+hsd_cf_in_en(cf, tk, rem1, diags) = [[cf, diags], [hsa_pop(cf), [diags, hsd_cf_in_emp(tk, diags)] at [hsd_cf_is_expr_end(rem1)]]] at [(hsa_len(cf) > 0) * (((hsa_top(cf)) at [0]) == 3)]
+
+-- Flush unclosed `यदि` / `स्थापय` at end of folded statement
+hsd_cf_uncl_one(ent, diags) = [diags, hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_BAD_IF, ent at [1], ent at [2], text(["Incomplete 'यदि'/'yadi' at ", hsd_u(ent at [1]), ":", hsd_u(ent at [2]), " (missing 'तर्हि' and 'अन्यथा')"]), text(["अपूर्णं यदि-वाक्यम् (", hsd_u(ent at [1]), ":", hsd_u(ent at [2]), ", तर्हि-अन्यथा नास्ति)"]))), hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_BAD_IF, ent at [1], ent at [2], text(["Incomplete 'यदि...तर्हि' at ", hsd_u(ent at [1]), ":", hsd_u(ent at [2]), " (missing 'अन्यथा'/'anyathā')"]), text(["अपूर्णं यदि-तर्हि वाक्यम् (", hsd_u(ent at [1]), ":", hsd_u(ent at [2]), ", अन्यथा नास्ति)"]))), hsa_push(diags, hsd_mk_diag(HSD_SEV_ERR, HSD_DIAG_BAD_LET, ent at [1], ent at [2], text(["Incomplete 'स्थापय'/'let' at ", hsd_u(ent at [1]), ":", hsd_u(ent at [2]), " (missing 'अन्तः'/'antaḥ'/'in')"]), text(["अपूर्णं स्थापय-वाक्यम् (", hsd_u(ent at [1]), ":", hsd_u(ent at [2]), ", अन्तः नास्ति)"])))] at [hsi_cl(ent at [0], 3)]
+hsd_cf_uncl_s(rem, diags) = [hsa_pop(rem), hsd_cf_uncl_one(hsa_top(rem), diags)]
+hsd_cf_uncl_d(rem, diags) = hsa_len(rem) == 0
+-- choice hsd_cf_flush: emit diagnostics for unclosed `यदि`/`स्थापय` in statement
+hsd_cf_flush(cf, diags) = until(hsd_cf_uncl_s(hsa_rev(cf), diags), hsd_cf_uncl_d) at 1 -- choice hsd_cf_flush: emit diagnostics for unclosed `यदि`/`स्थापय` in statement
+
+-- Precedence hazard (`W008`) & unary `-` (`W009`) + control-flow scan over one folded statement's expression tokens
+hsd_is_val_tok(k) = ((k == HSD_TK_INT) + (k == HSD_TK_STR) + (k == HSD_TK_ID) + (k == HSD_TK_RP) + (k == HSD_TK_RB)) > 0
+hsd_is_reset_prec(k) = ((k == HSD_TK_COMMA) + (k == HSD_TK_ASSIGN) + (k == HSD_TK_EQEQ) + (k == HSD_TK_NEQ) + (k == HSD_TK_LT) + (k == HSD_TK_LE) + (k == HSD_TK_GT) + (k == HSD_TK_GE) + (k == HSD_TK_IF) + (k == HSD_TK_THEN) + (k == HSD_TK_ELSE) + (k == HSD_TK_LET) + (k == HSD_TK_IN) + (k == HSD_TK_IN_EN) + (k == HSD_TK_ASK)) > 0
+
+hsd_as_set(astk, v) = [hsa_push(HSA_EMPTY, v), hsa_push(hsa_pop(astk), v)] at [(hsa_len(astk) > 0)]
+hsd_as_top(astk)    = [0, hsa_top(astk)] at [(hsa_len(astk) > 0)]
+hsd_as_next(astk, k, ev) = [[[[astk, hsd_as_set(astk, 0)] at [hsd_is_reset_prec(k)], hsd_as_set(astk, 1)] at [((ev == 0) * ((k == HSD_TK_PLUS) + (k == HSD_TK_MINUS) > 0))], [hsa_push(HSA_EMPTY, 0), hsa_pop(astk)] at [(hsa_len(astk) > 1)]] at [((k == HSD_TK_RP) + (k == HSD_TK_RB) > 0)], hsa_push(astk, 0)] at [((k == HSD_TK_LP) + (k == HSD_TK_LB) > 0)]
+
+hsd_w_prec(tk, astk, diags) = [diags, hsa_push(diags, hsd_mk_diag(HSD_SEV_WARN, HSD_DIAG_DIVMOD_PREC, hsd_tk_l(tk), hsd_tk_c(tk), text(["Precedence hazard: unparenthesized '+'/'-' before '", hsd_tk_t(tk), "' — write 'a - (b div 2)' in Honey V1"]), text(["पूर्वता-सङ्कटः '", hsd_tk_t(tk), "' — कोष्ठकं योजयतु 'a - (b div 2)'"])))] at [((hsd_tk_k(tk) == HSD_TK_DIV) + (hsd_tk_k(tk) == HSD_TK_MOD) > 0) * hsd_as_top(astk)]
+hsd_w_uneg(tk, ev, diags)   = [diags, hsa_push(diags, hsd_mk_diag(HSD_SEV_WARN, HSD_DIAG_UNARY_NEG, hsd_tk_l(tk), hsd_tk_c(tk), "Leading unary '-' after operator/delimiter — write '0 - N' in Honey V1", "ऋणचिह्न-सङ्कटः — '0 - N' इति लिखतु"))] at [(hsd_tk_k(tk) == HSD_TK_MINUS) * (ev == 1)]
+
+hsd_cf_disp(cf, tk, rem1, diags) = [[[[[[cf, diags], hsd_cf_if(cf, tk, diags)] at [(hsd_tk_k(tk) == HSD_TK_IF)], hsd_cf_then(cf, tk, diags)] at [(hsd_tk_k(tk) == HSD_TK_THEN)], hsd_cf_else(cf, tk, rem1, diags)] at [(hsd_tk_k(tk) == HSD_TK_ELSE)], hsd_cf_let(cf, tk, rem1, diags)] at [(hsd_tk_k(tk) == HSD_TK_LET)], hsd_cf_in(cf, tk, rem1, diags)] at [(hsd_tk_k(tk) == HSD_TK_IN)]
+hsd_cf_disp2(cf, tk, rem1, diags) = [hsd_cf_disp(cf, tk, rem1, diags), hsd_cf_in_en(cf, tk, rem1, diags)] at [(hsd_tk_k(tk) == HSD_TK_IN_EN)]
+
+hsd_ev_next(k, ev, cf) = [1, 0] at [(hsd_is_val_tok(k) + ((k == HSD_TK_IN_EN) * (1 - ((hsa_len(cf) > 0) * (((hsa_top(cf)) at [0]) == 3))))) > 0]
+hsd_ds_t_go(rem1, tk, cf, astk, ev, cfr) = [rem1, cfr at [0], hsd_as_next(astk, hsd_tk_k(tk), ev), hsd_ev_next(hsd_tk_k(tk), ev, cf), hsd_w_uneg(tk, ev, hsd_w_prec(tk, astk, cfr at [1]))]
+hsd_ds_t_step(rem, cf, astk, ev, diags) = hsd_ds_t_go(hsa_pop(rem), hsa_top(rem), cf, astk, ev, hsd_cf_disp2(cf, hsa_top(rem), hsa_pop(rem), diags))
+hsd_ds_t_done(rem, cf, astk, ev, diags) = hsa_len(rem) == 0
+-- choice hsd_diag_expr_toks: scan folded statement tokens for `यदि`/`let`, precedence & unary `-` diagnostics
+hsd_diag_et_r(toks, diags) = hsd_unp5(until(hsd_ds_t_step(toks, HSA_EMPTY, hsa_push(HSA_EMPTY, 0), 1, diags), hsd_ds_t_done)) -- choice hsd_diag_expr_toks: scan folded statement tokens for `यदि`/`let`, precedence & unary `-` diagnostics
+
+-- Advance past `[कार्यम्] name[(params)] =` header to the RHS expression tokens of a statement
+hsd_skip_hdr_rp_s(rem, dn) = [hsa_pop(rem), (hsd_tk_k(hsa_top(rem)) == HSD_TK_RP)]
+hsd_skip_hdr_rp_d(rem, dn) = (dn + (hsa_len(rem) == 0)) > 0
+-- choice hsd_skip_hdr_rp: advance past `(...)` parameter list of top-level def
+hsd_skip_hdr_rp(rem) = until(hsd_skip_hdr_rp_s(rem, 0), hsd_skip_hdr_rp_d) at 0 -- choice hsd_skip_hdr_rp: advance past `(...)` parameter list of top-level def
+
+hsd_stmt_rhs_def2(rm1) = [[rm1, hsa_pop(rm1)] at [(hsa_len(rm1) > 0) * (hsd_tk_k(hsa_top(rm1)) == HSD_TK_ASSIGN)], hsd_stmt_rhs_eq(hsd_skip_hdr_rp(hsa_pop(rm1)))] at [(hsa_len(rm1) > 0) * (hsd_tk_k(hsa_top(rm1)) == HSD_TK_LP)]
+hsd_stmt_rhs_eq(rm)    = [rm, hsa_pop(rm)] at [(hsa_len(rm) > 0) * (hsd_tk_k(hsa_top(rm)) == HSD_TK_ASSIGN)]
+hsd_stmt_rhs_def(rm)   = [rm, hsd_stmt_rhs_def2(hsa_pop(rm))] at [(hsa_len(rm) >= 2) * (hsd_tk_k(hsa_top(rm)) == HSD_TK_ID)]
+hsd_stmt_rhs(toks)     = [toks, [hsd_stmt_rhs_def(toks), [[hsa_pop(toks), hsd_stmt_rhs_def(hsa_pop(toks))] at [(hsd_tk_k(hsa_top(toks)) == HSD_TK_KW_FN)], HSA_EMPTY] at [((hsd_tk_k(hsa_top(toks)) == HSD_TK_USE) + (hsd_tk_k(hsa_top(toks)) == HSD_TK_SUPPLY) > 0)]] at [((hsd_tk_k(hsa_top(toks)) == HSD_TK_ASK) + (hsd_tk_k(hsa_top(toks)) == HSD_TK_KW_FN) + (hsd_tk_k(hsa_top(toks)) == HSD_TK_USE) + (hsd_tk_k(hsa_top(toks)) == HSD_TK_SUPPLY) > 0)]] at [(hsa_len(toks) > 0)]
+
+hsd_diag_stmt_r(r) = hsd_cf_flush(r at [1], r at [4])
+hsd_diag_stmt_one(st, diags) = [diags, hsd_diag_stmt_r(hsd_diag_et_r(hsd_stmt_rhs(st at [2]), diags))] at [(hsa_len(st at [2]) > 0)]
+hsd_dst_step(rem, diags) = [hsa_pop(rem), hsd_diag_stmt_one(hsa_top(rem), diags)]
+hsd_dst_done(rem, diags) = hsa_len(rem) == 0
+-- choice hsd_diag_stmts: run structural & hazard diagnostics on all folded statements
+hsd_diag_stmts(stmts, diags0) = until(hsd_dst_step(stmts, diags0), hsd_dst_done) at 1 -- choice hsd_diag_stmts: run structural & hazard diagnostics on all folded statements
+
+-- 8D. Diagnostic Line Lookup, Bilingual Formatter & Public `hsd_diagnose(fname, src)`
+hsd_gl_step(rem, target, hit) = [hsa_pop(rem), target, [hit, (hsa_top(rem)) at [1]] at [(((hsa_top(rem)) at [0]) == target)]]
+hsd_gl_done(rem, target, hit) = ((hsa_len(rem) == 0) + (length(hit) > 0)) > 0
+-- choice hsd_get_phys_line: retrieve raw physical line text for diagnostic excerpt
+hsd_get_phys_line(plines, lno) = until(hsd_gl_step(plines, lno, ""), hsd_gl_done) at 2 -- choice hsd_get_phys_line: retrieve raw physical line text for diagnostic excerpt
+
+hsd_code_tag(sev, code) = text([["W", "E"] at [(sev == HSD_SEV_ERR)], ["00", "0"] at [(code >= 10)], hsd_u(code)])
+hsd_sev_lbl(sev) = ["सावधानता/WARN", "दोषः/ERROR"] at [(sev == HSD_SEV_ERR)]
+hsd_fmt_diag(fname, plines, d) = text([hsd_sev_lbl(d at [0]), " [", fname, ":", hsd_u(d at [2]), ":", hsd_u(d at [3]), "] (", hsd_code_tag(d at [0], d at [1]), "): ", d at [4], " / ", d at [5], HSI_NL, "  ", hsd_u(d at [2]), " | ", hsd_get_phys_line(plines, d at [2]), HSI_NL, "  ", hsd_spaces(length(hsd_u(d at [2]))), " | ", hsd_spaces((d at [3]) - 1), "^", HSI_NL])
+
+hsd_fd_step(rem, fname, plines, acc, ec, wc) = [hsa_pop(rem), fname, plines, hsa_push(acc, hsd_fmt_diag(fname, plines, hsa_top(rem))), ec + (((hsa_top(rem)) at [0]) == HSD_SEV_ERR), wc + (((hsa_top(rem)) at [0]) == HSD_SEV_WARN)]
+hsd_fd_done(rem, fname, plines, acc, ec, wc) = hsa_len(rem) == 0
+-- choice hsd_fmt_diags: format all diagnostics with bilingual labels, source line & caret
+hsd_fd_run(diags_fwd, fname, plines) = hsd_unp6(until(hsd_fd_step(diags_fwd, fname, plines, HSA_EMPTY, 0, 0), hsd_fd_done)) -- choice hsd_fmt_diags: format all diagnostics with bilingual labels, source line & caret
+
+hsd_diag_fin(fname, diags_fwd, fdr) = [fdr at [4], fdr at [5], diags_fwd, [hsd_join_rev(fdr at [3]), text(["शुद्धम्/OK [", fname, "]: 0 errors, 0 warnings", HSI_NL])] at [((fdr at [4]) == 0) * ((fdr at [5]) == 0)]]
+hsd_diag_sc(fname, sc, all_d) = hsd_diag_fin(fname, all_d, hsd_fd_run(all_d, fname, sc at [2]))
+hsd_diag_from_sc(fname, sc) = hsd_diag_sc(fname, sc, hsa_rev(hsd_diag_stmts(sc at [0], hsd_diag_phys(sc at [2], hsa_rev(sc at [1])))))
+
+-- Public diagnostic entrypoints: `[err_count, warn_count, diags_cons, formatted_report]`
+hsd_diagnose(fname, src) = hsd_diag_from_sc(fname, hsd_scan_file(src))
+hsd_diag_errs(d)  = d at [0]
+hsd_diag_warns(d) = d at [1]
+hsd_diag_list(d)  = d at [2]
+hsd_diag_text(d)  = d at [3]
+hsd_diag_clean(d) = ((d at [0]) == 0) * ((d at [1]) == 0)
+
+hsd_dhc_step(rem, code, hit) = [hsa_pop(rem), code, (hit + (((hsa_top(rem)) at [1]) == code)) > 0]
+hsd_dhc_done(rem, code, hit) = (hit + (hsa_len(rem) == 0)) > 0
+-- choice hsd_diag_has_code: check if diagnostic report contains a specific error/warning code
+hsd_diag_has_code(d, code) = until(hsd_dhc_step(d at [2], code, 0), hsd_dhc_done) at 2 -- choice hsd_diag_has_code: check if diagnostic report contains a specific error/warning code
+
+-- Combined syntax checker (`hsd_check_syntax`): runs both diagnostics & full desugaring -> `[ok, report]`
+hsd_cs_comb(fname, diag, ds) = [[0, [hsd_diag_text(diag), text(["दोषः/ERROR [", fname, ":1:1] (E000): Syntax/lowering failed / वाक्यदोषः", HSI_NL])] at [(hsd_diag_errs(diag) == 0)]], [1, text(["SYNTAX_OK [", fname, "] (errors=0, warnings=", hsd_u(hsd_diag_warns(diag)), ")", HSI_NL, ["", hsd_diag_text(diag)] at [(hsd_diag_warns(diag) > 0)]])]] at [(hsd_diag_errs(diag) == 0) * hsd_desugar_ok(ds)]
+hsd_check_syntax(fname, src) = hsd_cs_comb(fname, hsd_diagnose(fname, src), hsd_desugar_ex(src))

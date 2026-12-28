@@ -1,0 +1,133 @@
+-- TEST 30: HONEYSPEAKC LAYER C18 (`वार्ताकोशः` / `vārtākośaḥ`) — TURN-SCOPED ARENA ALLOCATOR & SYS_munmap RECLAMATION, BARE-METAL `--talk` ELF & C14 AST OPTIMIZER
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t30_c18_runtime_talk_arena.hny
+-- Prediction Sheet: tests/34_c18_runtime_talk_arena.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t30_c18_runtime_talk_arena.hny --libs 0 --extra src/hsc_ir.hny --extra src/hsc_silicon.hny --extra src/hsc_ast_parser.hny --extra src/hsc_runtime_talk.hny --orders 12 --assert-pass
+-- Strict t30_ prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+-- =============================================================================
+-- 1. LAYER C18 METADATA, r13 ARENA ABI CONSTANTS & DROP-IN x86-64 RUNTIME ROUTINES
+-- =============================================================================
+t30_ver_ok  = (HSR_VERSION == "v1.4.0") * (hsr_version == "v1.4.0") * hsr_is_cmd("वार्ताकोशः") * hsr_is_cmd("vārtākośaḥ") * (hsr_is_cmd("other") == 0)
+t30_r13_ok  = (HSR_R13_OFF_HEAP_END == 0) * (HSR_R13_OFF_PLACE_CTX == 8) * (HSR_R13_OFF_CACHE_SZ == 16) * (HSR_R13_OFF_MT_POOL == 24) * (HSR_R13_OFF_SLAB_HEAD == 32) * (HSR_R13_OFF_MARK_PTR == 40) * (HSR_R13_OFF_MARK_END == 48) * (HSR_R13_OFF_MARK_SLAB == 56) * (HSR_R13_OFF_SPILL_BYTES == 64) * (HSR_R13_OFF_RESETS == 72) * (HSR_R13_OFF_PEAK_BYTES == 80) * (HSR_R13_OFF_CUM_BYTES == 88) * (HSR_R13_OFF_SPILLS == 96) * (HSR_R13_OFF_MUNMAPS == 104) * (HSR_R13_MEMO_BASE == 112)
+t30_lb_ok   = (HSR_LB_ARENA_MARK == 82) * (HSR_LB_ARENA_RESET == 83) * (HSR_LB_ARENA_USED == 84) * (HSR_LB_TALK_FRAME == 85) * (HSR_LB_RT14_MAX == 85)
+t30_rt_ok   = hsr_verify_arena_rt * (hsi_len(hsr_emit_arena_reset_raw) + 4 == hsi_len(hsr_emit_arena_reset)) * (hsi_len(hsr_emit_arena_used_raw) + 8 == hsi_len(hsr_emit_arena_used))
+t30_meta_ok = t30_ver_ok * t30_r13_ok * t30_lb_ok * t30_rt_ok
+
+ask ["T30_META_RT_PASS", t30_meta_ok]
+
+-- =============================================================================
+-- 2. PURE-HONEYSPEAK ABSTRACT ARENA STATE MACHINE (`hsr_sim_arena_*`) PROOFS
+-- =============================================================================
+-- 2A. Steady-state fast path inside 1 MiB primary slab (0 spills, 0 munmaps)
+t30_s0 = hsr_sim_arena_mark(hsr_sim_arena_init(1048576))
+t30_s1 = hsr_sim_arena_alloc(hsr_sim_arena_alloc(hsr_sim_arena_alloc(t30_s0, 24, 65536), 96, 65536), 1024, 65536)
+t30_s2 = hsr_sim_arena_reset(t30_s1)
+t30_fast_ok = (hsr_sim_arena_used(t30_s1) == 1144) * (hsr_sim_arena_live_slabs(t30_s1) == 0) * (hsr_sim_arena_spills(t30_s1) == 0) * (hsr_sim_arena_used(t30_s2) == 0) * (hsr_sim_arena_heap_ptr(t30_s2) == hsr_sim_arena_mark_ptr(t30_s0)) * (hsr_sim_arena_resets(t30_s2) == 1) * (hsr_sim_arena_peak(t30_s2) == 1144) * (hsr_sim_arena_cum(t30_s2) == 1144)
+
+-- 2B. Multi-slab overflow spill (400K + 1024K + 2048K + 512K = 3984K = 4079616B across primary + 3 overflow slabs)
+t30_m0 = hsr_sim_arena_mark(hsr_sim_arena_init(1048576))
+t30_m1 = hsr_sim_arena_alloc(t30_m0, 409600, 65536)
+t30_m2 = hsr_sim_arena_alloc(t30_m1, 1048576, 65536)
+t30_m3 = hsr_sim_arena_alloc(t30_m2, 2097152, 65536)
+t30_m4 = hsr_sim_arena_alloc(t30_m3, 524288, 65536)
+t30_m5 = hsr_sim_arena_reset(t30_m4)
+t30_spill_ok = (hsr_sim_arena_used(t30_m4) == 4079616) * (hsr_sim_arena_spills(t30_m4) == 3) * (hsr_sim_arena_live_slabs(t30_m4) == 3) * (hsr_sim_arena_used(t30_m5) == 0) * (hsr_sim_arena_live_slabs(t30_m5) == 0) * (hsr_sim_arena_munmaps(t30_m5) == 3) * (hsr_sim_arena_spills(t30_m5) == hsr_sim_arena_munmaps(t30_m5)) * (hsr_sim_arena_unmapped(t30_m5) >= 3670016) * (hsr_sim_arena_heap_ptr(t30_m5) == hsr_sim_arena_mark_ptr(t30_m0)) * (hsr_sim_arena_heap_end(t30_m5) == hsr_sim_arena_mark_end(t30_m0)) * (hsr_sim_arena_peak(t30_m5) == 4079616)
+
+-- 2C. Persistent pre-mark preservation: 4096B allocated BEFORE mark survives turn overflow + reset!
+t30_p0 = hsr_sim_arena_init(1048576)
+t30_p1 = hsr_sim_arena_alloc(t30_p0, 4096, 65536)
+t30_p2 = hsr_sim_arena_mark(t30_p1)
+t30_p3 = hsr_sim_arena_reset(hsr_sim_arena_alloc(t30_p2, 2097152, 65536))
+t30_pers_ok = (hsr_sim_arena_heap_ptr(t30_p3) == (hsr_sim_arena_heap_ptr(t30_p0) + 4096)) * (hsr_sim_arena_used(t30_p3) == 0) * (hsr_sim_arena_live_slabs(t30_p3) == 0) * (hsr_sim_arena_spills(t30_p3) == 1) * (hsr_sim_arena_munmaps(t30_p3) == 1)
+
+-- 2D. 4-turn mixed conservation law (small + spill + small + spill)
+t30_t0 = hsr_sim_arena_init(1048576)
+t30_t1 = hsr_sim_arena_reset(hsr_sim_arena_alloc(hsr_sim_arena_mark(t30_t0), 65536, 65536))
+t30_t2 = hsr_sim_arena_reset(hsr_sim_arena_alloc(hsr_sim_arena_mark(t30_t1), 2097152, 65536))
+t30_t3 = hsr_sim_arena_reset(hsr_sim_arena_alloc(hsr_sim_arena_mark(t30_t2), 524288, 65536))
+t30_t4 = hsr_sim_arena_reset(hsr_sim_arena_alloc(hsr_sim_arena_mark(t30_t3), 1048576, 65536))
+t30_turn4_ok = (hsr_sim_arena_resets(t30_t4) == 4) * (hsr_sim_arena_used(t30_t4) == 0) * (hsr_sim_arena_live_slabs(t30_t4) == 0) * (hsr_sim_arena_spills(t30_t4) == 2) * (hsr_sim_arena_munmaps(t30_t4) == 2) * (hsr_sim_arena_peak(t30_t4) == 2097152) * (hsr_sim_arena_cum(t30_t4) == (65536 + 2097152 + 524288 + 1048576))
+
+t30_sim_ok = t30_fast_ok * t30_spill_ok * t30_pers_ok * t30_turn4_ok
+ask ["T30_SIM_ARENA_PASS", t30_sim_ok]
+
+-- =============================================================================
+-- 3. BARE-METAL x86-64 `--talk` COPROCESS ELF-64 & CHECKSUM ORACLE
+-- =============================================================================
+t30_elf_srv  = hsr_emit_talk_elf(1024, 64)
+t30_elf_leak = hsr_emit_talk_elf_ex(1024, 64, 0)
+t30_ck_ok    = (hsr_alloc_cksum(1) == 23200) * (hsr_alloc_cksum(512) == 454304726) * (hsr_alloc_cksum(1024) == 818677073) * (hsr_alloc_cksum(2048) == 277624623)
+t30_talk_ok  = hsr_verify_talk_elf(t30_elf_srv) * hsr_verify_talk_elf(t30_elf_leak) * (hsi_len(t30_elf_srv) > 2500) * (hsi_len(t30_elf_srv) == (hsi_len(t30_elf_leak) + 10)) * t30_ck_ok
+
+ask ["T30_TALK_ELF_PASS", t30_talk_ok]
+
+-- =============================================================================
+-- 4. C14 AST OPTIMIZER (`hsr_opt_prog`, `hsr_opt_expr`, `hsr_inline_leaves`, `hsr_ast_cost`)
+-- =============================================================================
+t30_pe(s) = hsr_opt_expr((hsa_parse_expr(s)) at [1])
+
+-- 4A. Constant folding (+, -, *, div, mod, ==, !=, <, <=, >, >=, unary neg, Euclidean negative div/mod)
+t30_cf1  = t30_pe("3 * 4 + 5")
+t30_cf2  = t30_pe("(100 div 7) + (100 mod 7)")
+t30_cf3  = t30_pe("(0 - 7) div 3")
+t30_cf4  = t30_pe("(0 - 7) mod 3")
+t30_cf5  = t30_pe("0 - (0 - 9)")
+t30_cf6  = t30_pe("(5 == 5) + (5 != 3) + (3 < 7) + (7 <= 7) + (9 > 2) + (9 >= 9)")
+t30_cf7  = t30_pe("(5 == 6) + (5 != 5) + (7 < 3) + (8 <= 7) + (2 > 9) + (2 >= 9)")
+t30_cf_ok = ((t30_cf1 at [0]) == HSA_ND_INT) * ((t30_cf1 at [1]) == 17) * ((t30_cf2 at [0]) == HSA_ND_INT) * ((t30_cf2 at [1]) == 16) * ((t30_cf3 at [0]) == HSA_ND_INT) * ((t30_cf3 at [1]) == (0 - 3)) * ((t30_cf4 at [0]) == HSA_ND_INT) * ((t30_cf4 at [1]) == 2) * ((t30_cf5 at [0]) == HSA_ND_INT) * ((t30_cf5 at [1]) == 9) * ((t30_cf6 at [0]) == HSA_ND_INT) * ((t30_cf6 at [1]) == 6) * ((t30_cf7 at [0]) == HSA_ND_INT) * ((t30_cf7 at [1]) == 0)
+
+-- 4B. Algebraic identities & strength reduction (x+0, 0+x, x-0, x*1, 1*x, x*0, 0*x, x div 1, --x)
+t30_is_vx(nd) = ((nd at [0]) == HSA_ND_VAR) * ((nd at [1]) == "x")
+t30_is_i0(nd) = ((nd at [0]) == HSA_ND_INT) * ((nd at [1]) == 0)
+t30_id_ok = t30_is_vx(t30_pe("x + 0")) * t30_is_vx(t30_pe("0 + x")) * t30_is_vx(t30_pe("x - 0")) * t30_is_vx(t30_pe("x * 1")) * t30_is_vx(t30_pe("1 * x")) * t30_is_i0(t30_pe("x * 0")) * t30_is_i0(t30_pe("0 * x")) * t30_is_vx(t30_pe("x div 1")) * t30_is_vx(t30_pe("0 - (0 - x)"))
+
+-- 4C. Constant-condition dead-branch elimination (Devanagari, IAST, and `[b, a] at [1]`)
+t30_db1 = t30_pe("यदि 1 तर्हि a अन्यथा b")
+t30_db2 = t30_pe("यदि 0 तर्हि a अन्यथा b")
+t30_db3 = t30_pe("yadi 1 tarhi a anyathā b")
+t30_db4 = t30_pe("yadi 0 tarhi a anyathā b")
+t30_db5 = t30_pe("[b, a] at [2 == 2]")
+t30_db_ok = ((t30_db1 at [0]) == HSA_ND_VAR) * ((t30_db1 at [1]) == "a") * ((t30_db2 at [0]) == HSA_ND_VAR) * ((t30_db2 at [1]) == "b") * ((t30_db3 at [0]) == HSA_ND_VAR) * ((t30_db3 at [1]) == "a") * ((t30_db4 at [0]) == HSA_ND_VAR) * ((t30_db4 at [1]) == "b") * ((t30_db5 at [0]) == HSA_ND_VAR) * ((t30_db5 at [1]) == "a")
+
+-- 4D. Safe leaf function inlining + post-inline constant folding & >= 50% AST cost shrinkage
+t30_psrc = text(["sq(x) = x * x", HSI_NL, "inc(x) = x + 1", HSI_NL, "k0 = (20 + 22) * 1 + 0", HSI_NL, "f(n) = यदि 1 तर्हि ((n + 0) * 1 + (0 * n) + (n div 1) + (0 - (0 - n)) + (3 * 4 + 5)) अन्यथा (999 * n)", HSI_NL, "ask inc(sq(7)) + k0", HSI_NL])
+t30_pg0  = hsa_parse_program(t30_psrc)
+t30_pg1  = hsr_opt_prog(t30_pg0)
+t30_a1   = hsa_top(hsa_prog_asks(t30_pg1))
+t30_c0   = hsr_prog_cost(t30_pg0)
+t30_c1   = hsr_prog_cost(t30_pg1)
+t30_inl_ok = hsa_prog_ok(t30_pg0) * hsa_prog_ok(t30_pg1) * ((t30_a1 at [0]) == HSA_ND_INT) * ((t30_a1 at [1]) == 92) * (hsr_prog_ask_cost(t30_pg0) == 5) * (hsr_prog_ask_cost(t30_pg1) == 1) * ((t30_c1 * 2) <= t30_c0)
+
+t30_opt_ok = t30_cf_ok * t30_id_ok * t30_db_ok * t30_inl_ok
+ask ["T30_AST_OPT_PASS", t30_opt_ok]
+
+-- =============================================================================
+-- 5. PLANTED FAULTS & SOUNDNESS GUARDS
+-- =============================================================================
+-- 5A. Division/modulo by <= 0 MUST NOT be folded away (walls strictly preserved!)
+t30_w1 = t30_pe("1 div 0")
+t30_w2 = t30_pe("5 mod 0")
+t30_w3 = t30_pe("7 div (0 - 3)")
+t30_w4 = t30_pe("7 mod (0 - 3)")
+t30_w5 = t30_pe("(1 div 0) * 0")
+t30_w_ok = ((t30_w1 at [0]) == HSA_ND_BIN) * ((t30_w1 at [1]) == HSA_OP_DIV) * ((t30_w2 at [0]) == HSA_ND_BIN) * ((t30_w2 at [1]) == HSA_OP_MOD) * ((t30_w3 at [0]) == HSA_ND_BIN) * ((t30_w3 at [1]) == HSA_OP_DIV) * ((t30_w4 at [0]) == HSA_ND_BIN) * ((t30_w4 at [1]) == HSA_OP_MOD) * ((t30_w5 at [0]) == HSA_ND_BIN) * ((t30_w5 at [1]) == HSA_OP_MUL)
+
+-- 5B. Unsafe leaf inlining rejection (recursive fn, `here`-using fn, 2-arg fn MUST NOT be collected!)
+t30_usrc = text(["rec(n) = यदि n <= 0 तर्हि 1 अन्यथा rec(n - 1)", HSI_NL, "loc(u) = u + (here at [0])", HSI_NL, "add2(a, b) = a + b", HSI_NL, "ask rec(3)", HSI_NL])
+t30_upg  = hsa_parse_program(t30_usrc)
+t30_ult  = hsr_collect_leaves(hsa_prog_funcs(t30_upg))
+t30_ui_ok = hsa_prog_ok(t30_upg) * (hsa_len(t30_ult) == 0)
+
+-- 5C. Corrupted / truncated talk ELF rejection
+t30_ef1 = hss_corrupt_byte(t30_elf_srv, 0, 0)
+t30_ef2 = hss_corrupt_byte(t30_elf_srv, 18, 99)
+t30_ef3 = hss_trunc(t30_elf_srv, 100)
+t30_ef_ok = (hsr_verify_talk_elf(t30_ef1) == 0) * (hsr_verify_talk_elf(t30_ef2) == 0) * (hsr_verify_talk_elf(t30_ef3) == 0)
+
+-- 5D. Negative arena allocation guard & unlabelled `until()` rejection
+t30_neg_a = hsr_sim_arena_alloc(t30_s0, 0 - 16, 65536)
+t30_bad_u = hsa_parse_program("walk(x) = until(step(x), done)" )
+t30_ng_ok = (hsr_sim_arena_used(t30_neg_a) == 0) * (hsr_sim_arena_live_slabs(t30_neg_a) == 0) * (hsa_prog_ok(t30_bad_u) == 0) * (hsa_prog_err(t30_bad_u) == HSA_ERR_STEPPING)
+
+t30_faults_ok = t30_w_ok * t30_ui_ok * t30_ef_ok * t30_ng_ok
+ask ["T30_PLANTED_FAULTS_PASS", t30_faults_ok]

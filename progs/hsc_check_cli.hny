@@ -1,0 +1,102 @@
+-- HONEYSPEAKC LAYER C19 BARE-METAL EPISTEMIC CHECKER CLI (`प्रमाणपरीक्षकः` / `pramāṇaparīkṣakaḥ`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/progs/hsc_check_cli.hny
+-- Prefix: hsqcli_ | Depends ONLY on C1 + C14 + C19 (compiled bare-metal via `out/hsc_compile.elf`).
+-- 100% Pure HoneySpeak (ZERO Rust, ZERO C, ZERO C++, ZERO Python, ZERO JavaScript!)
+--
+-- Usage:
+--   hsc_check.elf --orders <N> [--assert-pass] [--allow-until] <file.hny>
+--   hsc_check.elf <file.hny> --orders <N> [--assert-pass] [--allow-until]
+--   hsc_check.elf --check-know <file.hny>
+--   hsc_check.elf --check-know <m1> <r1> <m2> <r2> <q>
+--   hsc_check.elf --check-crystal <file.hny>
+--   hsc_check.elf --check-crystal <block> <c> <size> <stage> <x1> <y1> <v1> <s1> [x2 y2 v2 s2]
+--   hsc_check.elf --quasicrystal <name_or_n> <c>
+--   hsc_check.elf --primes <is|upto|factors|turn> ... | --primes <n>
+--   hsc_check.elf --standing <code> | --standing promote <src> <dst>
+
+-- =============================================================================
+-- SECTION 1: SAFE CLI ARGUMENT ACCESSORS & FORMATTING HELPERS
+-- =============================================================================
+hsqcli_s(k)    = ["", arg_str(k)] at [(k >= 1) * (k <= argc())]
+hsqcli_i(k)    = hsq_parse_int(hsqcli_s(k)) at [1]
+hsqcli_i_ok(k) = hsq_parse_int(hsqcli_s(k)) at [0]
+hsqcli_yn(b)   = ["no", "yes"] at [(b != 0)]
+
+hsqcli_wit5_str(w) = text(["[", hsq_i2s(w at [0]), ", ", hsq_i2s(w at [1]), ", ", hsq_i2s(w at [2]), ", ", hsq_i2s(w at [3]), ", ", hsq_i2s(w at [4]), "]"])
+
+-- =============================================================================
+-- SECTION 2: `--orders N` SHUFFLED VERIFIER MODE
+-- =============================================================================
+-- Parse CLI args `[i, n_args, path, orders, assert_pass, allow_until]`
+hsqcli_oa_step_a(i, na, p, ord, ap, au, a) = [[[[[i + 1, na, [p, a] at [(length(p) == 0)], ord, ap, au], [i + 2, na, p, hsq_pos1(hsqcli_i(i + 1)), ap, au]] at [(a == "--orders")], [i + 1, na, p, ord, 1, au]] at [(a == "--assert-pass")], [i + 1, na, p, ord, ap, 1]] at [(a == "--allow-until")], [i + 1, na, p, ord, ap, au]] at [(a == "--check")]
+hsqcli_oa_step(i, na, p, ord, ap, au) = hsqcli_oa_step_a(i, na, p, ord, ap, au, hsqcli_s(i))
+hsqcli_oa_done(i, na, p, ord, ap, au) = i > na
+-- choice hsqcli_parse_order_args: bounded scan over CLI arguments for --orders mode
+hsqcli_parse_order_args() = hsq_unp6(until(hsqcli_oa_step(1, argc(), "", 12, 0, 0), hsqcli_oa_done))
+
+hsqcli_ord_fmt_ok(path, r) = text(["ADMITTED: ", path, " (orders=", hsq_i2s(r at [2]), ", defs=", hsq_i2s(r at [3]), ", asks=", hsq_i2s(r at [4]), ", walls=", hsq_i2s(r at [5]), ", choices=", hsq_i2s(r at [6]), ", standing=", hsq_standing_name(r at [1]), ", fp=", hsq_i2s(r at [8]), ":", hsq_i2s(r at [9]), ")", HSI_NL])
+hsqcli_ord_fmt_bad(path, r) = text(["REFUSED: ", path, " (orders=", hsq_i2s(r at [2]), ", defs=", hsq_i2s(r at [3]), ", asks=", hsq_i2s(r at [4]), ", walls=", hsq_i2s(r at [5]), ", choices=", hsq_i2s(r at [6]), ", standing=", hsq_standing_name(r at [1]), ", err=", hsq_i2s(r at [7]), ", witness=", hsqcli_wit5_str(r at [10]), ")", HSI_NL])
+hsqcli_ord_pack(path, r) = [r at [0], [hsqcli_ord_fmt_bad(path, r), hsqcli_ord_fmt_ok(path, r)] at [(r at [0])]]
+hsqcli_ord_run_p(path, ord, ap, au) = [[0, text(["REFUSED: missing file path", HSI_NL])], hsqcli_ord_pack(path, hsq_verify_orders(read_file(path), ord, au, ap))] at [(length(path) > 0)]
+hsqcli_cmd_orders_a(oa) = hsqcli_ord_run_p(oa at [2], oa at [3], oa at [4], oa at [5])
+hsqcli_cmd_orders()     = hsqcli_cmd_orders_a(hsqcli_parse_order_args())
+
+-- =============================================================================
+-- SECTION 3: `--check-know` DECLARATIVE CRT & WALL WITNESS MODE
+-- =============================================================================
+hsqcli_ka_fmt_dec(a) = text(["standing=decided value=", hsq_i2s(a at [1]), " options=1", HSI_NL])
+hsqcli_ka_fmt_chc(a) = [text(["standing=a choice known=", hsq_i2s(a at [1]), " mod ", hsq_i2s(a at [2]), HSI_NL]), text(["standing=a choice options=", hsq_i2s(a at [2]), " values=", hsq_cons_to_text(a at [4]), " next_reading=", hsq_i2s(a at [3]), HSI_NL])] at [((a at [3]) > 0)]
+hsqcli_ka_fmt_wal(a) = text(["standing=a wall witness=", hsqcli_wit5_str(a at [5]), HSI_NL])
+hsqcli_ka_fmt_sil(a) = text(["standing=silent", HSI_NL])
+hsqcli_ka_fmt(a)     = [[[hsqcli_ka_fmt_sil(a), hsqcli_ka_fmt_wal(a)] at [((a at [0]) == HSQ_ST_WALL)], hsqcli_ka_fmt_chc(a)] at [((a at [0]) == HSQ_ST_CHOICE)], hsqcli_ka_fmt_dec(a)] at [((a at [0]) == HSQ_ST_DECIDED)]
+
+hsqcli_kr_step(rem, acc) = [hsa_pop(rem), text([acc, hsqcli_ka_fmt(hsa_top(rem))])]
+hsqcli_kr_done(rem, acc) = hsa_len(rem) == 0
+-- choice hsqcli_fmt_know_res: format every declarative know answer line
+hsqcli_fmt_know_res(rs) = until(hsqcli_kr_step(rs, ""), hsqcli_kr_done) at 1
+
+hsqcli_know_file_r(kr) = [(kr at [0]) * ((kr at [2]) == 0), text(["KNOW_SUMMARY ok=", hsq_i2s(kr at [0]), " decided=", hsq_i2s(kr at [4]), " choices=", hsq_i2s(kr at [3]), " walls=", hsq_i2s(kr at [2]), HSI_NL, hsqcli_fmt_know_res(kr at [1])])]
+hsqcli_know_file(path) = hsqcli_know_file_r(hsq_eval_know_src(read_file(path)))
+hsqcli_know_2p_q(ans)  = [(ans at [0]) != HSQ_ST_WALL, hsqcli_ka_fmt(ans)]
+hsqcli_know_2p()       = hsqcli_know_2p_q(hsq_know_ask_mod(hsq_solve_know(hsa_rev(hsq_prem_add(hsq_prem_add(HSA_EMPTY, hsqcli_i(2), hsqcli_i(3)), hsqcli_i(4), hsqcli_i(5)))), hsqcli_i(6)))
+hsqcli_cmd_know()      = [hsqcli_know_file(hsqcli_s(2)), hsqcli_know_2p()] at [(argc() >= 6)]
+
+-- =============================================================================
+-- SECTION 4: `--check-crystal` CRYSTAL PLANTING & WALL DETECTOR MODE
+-- =============================================================================
+hsqcli_cry_fmt(res) = [((res at [0]) != HSQ_ST_WALL), text(["standing=", hsq_standing_name(res at [0]), " wholes=", hsq_i2s(res at [1]), " wall_pairs=", hsq_i2s(res at [2]), " bridges=", hsq_i2s(res at [4]), " wall_cells=", hsq_i2s(res at [5]), " witness=", hsqcli_wit5_str(res at [3]), HSI_NL])]
+hsqcli_cry_ps1()    = hsq_plant_add(HSA_EMPTY, hsqcli_i(6), hsqcli_i(7), hsqcli_i(8), hsqcli_i(9))
+hsqcli_cry_ps2()    = hsa_rev(hsq_plant_add(hsqcli_cry_ps1(), hsqcli_i(10), hsqcli_i(11), hsqcli_i(12), hsqcli_i(13)))
+hsqcli_cry_direct() = hsqcli_cry_fmt(hsq_solve_crystal(hsq_block_by_name(hsqcli_s(2), hsqcli_i(3)), hsqcli_i(4), hsqcli_i(5), [hsqcli_cry_ps1(), hsqcli_cry_ps2()] at [(argc() >= 13)]))
+hsqcli_cmd_crystal() = [hsqcli_cry_fmt(hsq_eval_crystal_src(read_file(hsqcli_s(2)))), hsqcli_cry_direct()] at [(argc() >= 9)]
+
+-- =============================================================================
+-- SECTION 5: `--quasicrystal`, `--primes`, AND `--standing` MODES
+-- =============================================================================
+hsqcli_qc_blk(nm, c) = [hsq_block_by_name(nm, c), hsq_block(hsq_parse_int(nm) at [1], c)] at [(hsq_parse_int(nm) at [0])]
+hsqcli_qc_fmt(b) = [hsq_block_ok(b), text(["standing=", hsq_standing_name(hsq_block_standing(b)), " n=", hsq_i2s(hsq_block_n(b)), " c=", hsq_i2s(hsq_block_c(b)), " rank=", hsq_i2s(hsq_block_rank(b)), " seed_index=", hsq_i2s(hsq_block_index(b)), " rotations=", hsq_list_to_text(hsq_rotations(b)), " count=", hsq_i2s(hsq_rotations_count(b)), " choice=", hsq_i2s(hsq_block_has_choice(b)), HSI_NL])]
+hsqcli_cmd_qc() = hsqcli_qc_fmt(hsqcli_qc_blk(hsqcli_s(2), hsqcli_i(3)))
+
+hsqcli_pr_turn(t) = [t at [0], text(["turn ", hsq_i2s(t at [1]), "/", hsq_i2s(t at [2]), " order=", hsq_i2s(hsq_turn_order(hsqcli_i(3), hsqcli_i(4))), " whole_trace=", hsqcli_yn(hsq_whole_trace(hsqcli_i(3), hsqcli_i(4))), HSI_NL])]
+hsqcli_pr_is(n)   = [1, text(["prime(", hsq_i2s(n), ") = ", hsq_i2s(hsq_is_prime(n)), HSI_NL])]
+hsqcli_pr_up(n)   = [1, text(["primes_upto(", hsq_i2s(n), ") count=", hsq_i2s(hsq_prime_count_upto(n)), " list=", hsq_cons_to_text(hsq_primes_upto(n)), HSI_NL])]
+hsqcli_pr_fac(n)  = [1, text(["prime_factors(", hsq_i2s(n), ") = ", hsq_cons_to_text(hsq_prime_factors(n)), HSI_NL])]
+hsqcli_pr_all(n)  = [1, text(["n=", hsq_i2s(n), " is_prime=", hsq_i2s(hsq_is_prime(n)), " factors=", hsq_cons_to_text(hsq_prime_factors(n)), " primes_upto_count=", hsq_i2s(hsq_prime_count_upto(n)), HSI_NL])]
+hsqcli_cmd_primes_s(sub) = [[[[hsqcli_pr_all(hsqcli_i(2)), hsqcli_pr_is(hsqcli_i(3))] at [(sub == "is")], hsqcli_pr_up(hsqcli_i(3))] at [(sub == "upto")], hsqcli_pr_fac(hsqcli_i(3))] at [(sub == "factors")], hsqcli_pr_turn(hsq_turn(hsqcli_i(3), hsqcli_i(4)))] at [(sub == "turn")]
+hsqcli_cmd_primes() = hsqcli_cmd_primes_s(hsqcli_s(2))
+
+hsqcli_st_one(c)  = [hsq_standing_ok(c), text(["code=", hsq_i2s(c), " ok=", hsq_i2s(hsq_standing_ok(c)), " name=", hsq_standing_name(c), " deduced=", hsq_i2s(hsq_standing_is_deduced(c)), HSI_NL])]
+hsqcli_st_prom()  = [1, text(["promote(", hsq_standing_name(hsqcli_i(3)), " -> ", hsq_standing_name(hsqcli_i(4)), ") = ", hsq_i2s(hsq_standing_can_promote(hsqcli_i(3), hsqcli_i(4))), HSI_NL])]
+hsqcli_cmd_standing() = [hsqcli_st_one(hsqcli_i(2)), hsqcli_st_prom()] at [(hsqcli_s(2) == "promote")]
+
+-- =============================================================================
+-- SECTION 6: MASTER CLI DISPATCH & EXIT CODE ENFORCEMENT
+-- =============================================================================
+hsqcli_usage() = [0, text(["Usage: hsc_check.elf --orders N [--assert-pass] [--allow-until] <file.hny> | --check-know ... | --check-crystal ... | --quasicrystal ... | --primes ... | --standing ...", HSI_NL])]
+
+hsqcli_disp(c) = [[[[[[hsqcli_cmd_orders(), hsqcli_cmd_know()] at [(c == "--check-know")], hsqcli_cmd_crystal()] at [(c == "--check-crystal")], hsqcli_cmd_qc()] at [(c == "--quasicrystal")], hsqcli_cmd_primes()] at [(c == "--primes")], hsqcli_cmd_standing()] at [(c == "--standing")], hsqcli_usage()] at [((argc() == 0) + (c == "--help") + (c == "-h")) > 0]
+
+hsqcli_main = hsqcli_disp(hsqcli_s(1))
+
+ask bytes(hsqcli_main at [1])
+ask bytes([1 div 0, ""] at [(hsqcli_main at [0])])

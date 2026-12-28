@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v1.3.0 — Sovereign Single-Source Self-Hosted Compiler CLI
-# Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny` Law-L1 referee) + 6 self-hosted native ELFs ONLY.
+# HoneySpeakC (`मधुवाक्संकलकः`) v1.4.0 — Sovereign Single-Source Self-Hosted Compiler CLI
+# Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny` Law-L1 referee) + 10 self-hosted native ELFs ONLY.
 # ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JavaScript.
 
 set -euo pipefail
@@ -27,10 +27,17 @@ make_tmpd() {
 
 usage() {
   cat <<EOF
-HoneySpeakC (\`मधुवाक्संकलकः\`) ${HSC_VER} — 15-Layer Pure HoneySpeak Self-Hosted Compiler CLI
+HoneySpeakC (\`मधुवाक्संकलकः\`) ${HSC_VER} — 19-Layer Pure HoneySpeak Self-Hosted Compiler CLI
 Usage:
   honeyspeakc.sh version
-  honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--allow-until] [--verify] [--run] [-- arg1 ...]
+  honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--allow-until] [--no-desugar] [--verify] [--run] [-- arg1 ...]
+  honeyspeakc.sh desugar <in.hny> [-o <out.hny>]
+  honeyspeakc.sh diag <in.hny> [display_name]
+  honeyspeakc.sh check-syntax <in.hny> [display_name]
+  honeyspeakc.sh imports <in.hny>
+  honeyspeakc.sh silicon-ast <in.hny | --src '...'> --target <ir|spirv|spirv-full|avx2|verilog|eval|all> [-o <out>]
+  honeyspeakc.sh talk-build <out_server.elf> [--leak]
+  honeyspeakc.sh check <file.hny | --orders N | --check-know | --check-crystal | --quasicrystal | --primes | --standing> ...
   honeyspeakc.sh compile-sanskrit --target <sandhi|meter|rupa|word|digest|wav|export|esfr> -o <out.elf> [--verify]
   honeyspeakc.sh build-compiler [--stage0] [--verify]
   honeyspeakc.sh build-silicon [-o <out/hsc_silicon.elf>] [--verify]
@@ -38,6 +45,10 @@ Usage:
   honeyspeakc.sh build-auditor [-o <out/hsc_audit_stepping.elf>] [--verify]
   honeyspeakc.sh build-witness [-o <out/hsc_witness.elf>] [--verify]
   honeyspeakc.sh build-graphify [-o <out/hsc_graphify.elf>] [--verify]
+  honeyspeakc.sh build-desugar [-o <out/hsc_desugar.elf>] [--verify]
+  honeyspeakc.sh build-unified-silicon [-o <out/hsc_unified_silicon.elf>] [--verify]
+  honeyspeakc.sh build-talk [-o <out/hsc_talk_builder.elf>] [--verify]
+  honeyspeakc.sh build-checker [-o <out/hsc_check.elf>] [--verify]
   honeyspeakc.sh build-all [--verify]
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
   honeyspeakc.sh parse "<source_or_sanskrit_directive>" [--emit ir|classify|jump|spirv|verilog] [-o out]
@@ -338,6 +349,187 @@ cmd_build_silicon() {
   fi
 }
 
+cmd_build_desugar() {
+  local out_bin="$ROOT/out/hsc_desugar.elf" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_bin="${2:?missing path after $1}"; shift 2 ;;
+      --verify) verify=1; shift ;;
+      *) die "build-desugar: unknown option $1" ;;
+    esac
+  done
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_ast_parser.hny"
+  require_lib "$ROOT/src/hsc_desugar.hny"
+  local drv="$ROOT/progs/hsc_desugar_cli.hny"
+  [[ -f "$drv" ]] || die "missing pure-HoneySpeak C16 desugar CLI: $drv"
+  local tmpd
+  tmpd="$(make_tmpd hsc_bdesug)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_desugar.hny" "$drv" > "$tmpd/c16_b.hny"
+  cmd_compile "$tmpd/c16_b.hny" --no-desugar -o "$out_bin"
+  if (( verify == 1 )); then
+    printf 'कार्यम् f(x) = स्थापय t = x + 1 अन्तः यदि t > 5 तर्हि t * 2 अन्यथा t\nपृच्छ f(7)\n' > "$tmpd/d.hny"
+    printf 'kāryam f(x) = sthāpaya t = x + 1 antaḥ yadi t > 5 tarhi t * 2 anyathā t\npṛccha f(7)\n' > "$tmpd/i.hny"
+    "$out_bin" --desugar "$tmpd/d.hny" "$tmpd/d_out.hny" >/dev/null
+    "$out_bin" --desugar "$tmpd/i.hny" "$tmpd/i_out.hny" >/dev/null
+    cmp -s "$tmpd/d_out.hny" "$tmpd/i_out.hny" || die "build-desugar: Deva != IAST lowered output!"
+    local hv
+    hv="$("$HNY" run "$tmpd/d_out.hny" --values | tr -d '[:space:]')"
+    [[ "$hv" == "16" ]] || die "build-desugar: lowered hny result=$hv (expected 16)"
+    printf 'DESUGAR_SELF_HOST_OK: bin=%s bytes=%s deva_eq_iast=1 hny_val=%s\n' "$out_bin" "$(stat -c '%s' "$out_bin")" "$hv"
+  fi
+}
+
+cmd_build_unified_silicon() {
+  local out_bin="$ROOT/out/hsc_unified_silicon.elf" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_bin="${2:?missing path after $1}"; shift 2 ;;
+      --verify) verify=1; shift ;;
+      *) die "build-unified-silicon: unknown option $1" ;;
+    esac
+  done
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_spirv.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_netlist.hny"
+  require_lib "$ROOT/src/hsc_ast_parser.hny"
+  require_lib "$ROOT/src/hsc_unified_silicon.hny"
+  local drv="$ROOT/progs/hsc_unified_silicon_cli.hny"
+  [[ -f "$drv" ]] || die "missing pure-HoneySpeak C17 unified silicon CLI: $drv"
+  local tmpd
+  tmpd="$(make_tmpd hsc_busil)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_unified_silicon.hny" "$drv" > "$tmpd/c17_b.hny"
+  cmd_compile "$tmpd/c17_b.hny" --no-desugar -o "$out_bin"
+  if (( verify == 1 )); then
+    "$out_bin" --src 'कार्यम् f(u) = यदि u > 10 तर्हि u * 2 अन्यथा u + अनुदिशम्(u, 1) + 5' --target avx2 -o "$tmpd/k3.elf" >/dev/null
+    chmod +x "$tmpd/k3.elf"
+    local k3_out
+    k3_out="$("$tmpd/k3.elf")"
+    [[ "$k3_out" == "[7, 9, 11, 13, 15, 17, 19, 21]" ]] || die "build-unified-silicon: AVX2 output mismatch: $k3_out"
+    "$out_bin" --src 'कार्यम् f(u) = यदि u > 10 तर्हि u * 2 अन्यथा u + अनुदिशम्(u, 1) + 5' --target spirv -o "$tmpd/k3.spv" >/dev/null
+    [[ -s "$tmpd/k3.spv" ]] || die "build-unified-silicon: empty SPIR-V output"
+    printf 'UNIFIED_SILICON_SELF_HOST_OK: bin=%s bytes=%s avx2_lanes=%s spv_bytes=%s\n' \
+      "$out_bin" "$(stat -c '%s' "$out_bin")" "$k3_out" "$(stat -c '%s' "$tmpd/k3.spv")"
+  fi
+}
+
+cmd_build_talk() {
+  local out_bin="$ROOT/out/hsc_talk_builder.elf" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_bin="${2:?missing path after $1}"; shift 2 ;;
+      --verify) verify=1; shift ;;
+      *) die "build-talk: unknown option $1" ;;
+    esac
+  done
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_ast_parser.hny"
+  require_lib "$ROOT/src/hsc_runtime_talk.hny"
+  local drv="$ROOT/progs/hsc_talk_demo.hny"
+  [[ -f "$drv" ]] || die "missing pure-HoneySpeak C18 talk demo builder: $drv"
+  local tmpd
+  tmpd="$(make_tmpd hsc_btalk)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$drv" > "$tmpd/c18_b.hny"
+  cmd_compile "$tmpd/c18_b.hny" --no-desugar -o "$out_bin"
+  if (( verify == 1 )); then
+    "$out_bin" "$tmpd/talk_srv.elf" >/dev/null
+    chmod +x "$tmpd/talk_srv.elf"
+    local tout
+    tout="$(printf 'PING\nADD 19 23\nALLOC 1024\nSTATS\nQUIT\n' | "$tmpd/talk_srv.elf")"
+    grep -q 'PONG0 end' <<< "$tout" && grep -q '420 end' <<< "$tout" && grep -q '3,0,3,1048576' <<< "$tout" || die "build-talk: server verify failed: $tout"
+    printf 'TALK_SELF_HOST_OK: builder=%s server_bytes=%s arena_reclaimed=1\n' "$out_bin" "$(stat -c '%s' "$tmpd/talk_srv.elf")"
+  fi
+}
+
+cmd_build_checker() {
+  local out_bin="$ROOT/out/hsc_check.elf" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_bin="${2:?missing path after $1}"; shift 2 ;;
+      --verify) verify=1; shift ;;
+      *) die "build-checker: unknown option $1" ;;
+    esac
+  done
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_ast_parser.hny"
+  require_lib "$ROOT/src/hsc_epistemic_engine.hny"
+  local drv="$ROOT/progs/hsc_check_cli.hny"
+  [[ -f "$drv" ]] || die "missing pure-HoneySpeak C19 epistemic checker CLI: $drv"
+  local tmpd
+  tmpd="$(make_tmpd hsc_bchk)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_epistemic_engine.hny" "$drv" > "$tmpd/c19_b.hny"
+  cmd_compile "$tmpd/c19_b.hny" --no-desugar -o "$out_bin"
+  if (( verify == 1 )); then
+    local qout cout
+    qout="$("$out_bin" --quasicrystal twelve 2)"
+    grep -q 'rotations=\[1, 2, 3, 4, 6, 12\]' <<< "$qout" || die "build-checker: quasicrystal verify failed: $qout"
+    cout="$("$out_bin" --orders 12 --assert-pass "$ROOT/src/hsc_ir.hny")"
+    grep -q 'ADMITTED' <<< "$cout" || die "build-checker: --orders 12 verify failed: $cout"
+    printf 'CHECKER_SELF_HOST_OK: bin=%s bytes=%s quasicrystal=ok orders12=ADMITTED\n' "$out_bin" "$(stat -c '%s' "$out_bin")"
+  fi
+}
+
+cmd_desugar() {
+  local dbin="${HSC_DESUGAR_BIN:-$ROOT/out/hsc_desugar.elf}"
+  [[ -x "$dbin" ]] || cmd_build_desugar >/dev/null
+  local in_f="" out_f=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_f="${2:?missing path after $1}"; shift 2 ;;
+      *) if [[ -z "$in_f" ]]; then in_f="$1"; elif [[ -z "$out_f" ]]; then out_f="$1"; else die "desugar: unexpected arg $1"; fi; shift ;;
+    esac
+  done
+  [[ -n "$in_f" ]] || die "usage: honeyspeakc.sh desugar <in.hny> [-o <out.hny>]"
+  if [[ -n "$out_f" ]]; then
+    "$dbin" --desugar "$in_f" "$out_f"
+  else
+    "$dbin" --desugar "$in_f"
+  fi
+}
+
+cmd_diag() {
+  local dbin="${HSC_DESUGAR_BIN:-$ROOT/out/hsc_desugar.elf}"
+  [[ -x "$dbin" ]] || cmd_build_desugar >/dev/null
+  [[ $# -ge 1 ]] || die "usage: honeyspeakc.sh diag <in.hny> [display_name]"
+  "$dbin" --diag "$@"
+}
+
+cmd_check_syntax() {
+  local dbin="${HSC_DESUGAR_BIN:-$ROOT/out/hsc_desugar.elf}"
+  [[ -x "$dbin" ]] || cmd_build_desugar >/dev/null
+  [[ $# -ge 1 ]] || die "usage: honeyspeakc.sh check-syntax <in.hny> [display_name]"
+  "$dbin" --check-syntax "$@"
+}
+
+cmd_imports() {
+  local dbin="${HSC_DESUGAR_BIN:-$ROOT/out/hsc_desugar.elf}"
+  [[ -x "$dbin" ]] || cmd_build_desugar >/dev/null
+  [[ $# -ge 1 ]] || die "usage: honeyspeakc.sh imports <in.hny>"
+  "$dbin" --imports "$@"
+}
+
+cmd_silicon_ast() {
+  local ubin="${HSC_UNIFIED_SILICON_BIN:-$ROOT/out/hsc_unified_silicon.elf}"
+  [[ -x "$ubin" ]] || cmd_build_unified_silicon >/dev/null
+  "$ubin" "$@"
+}
+
+cmd_talk_build() {
+  local tbin="${HSC_TALK_BIN:-$ROOT/out/hsc_talk_builder.elf}"
+  [[ -x "$tbin" ]] || cmd_build_talk >/dev/null
+  [[ $# -ge 1 ]] || die "usage: honeyspeakc.sh talk-build <out_server.elf> [--leak]"
+  "$tbin" "$@"
+  chmod +x "$1" 2>/dev/null || true
+}
+
+cmd_check() {
+  local cbin="${HSC_CHECK_BIN:-$ROOT/out/hsc_check.elf}"
+  [[ -x "$cbin" ]] || cmd_build_checker >/dev/null
+  "$cbin" "$@"
+}
+
 cmd_build_all() {
   local verify_flag=()
   [[ "${1:-}" == "--verify" ]] && verify_flag=(--verify)
@@ -347,7 +539,11 @@ cmd_build_all() {
   cmd_build_witness "${verify_flag[@]}"
   cmd_build_graphify "${verify_flag[@]}"
   cmd_build_silicon "${verify_flag[@]}"
-  printf 'BUILD_ALL_OK: elfs=6/6 dir=%s\n' "$ROOT/out"
+  cmd_build_desugar "${verify_flag[@]}"
+  cmd_build_unified_silicon "${verify_flag[@]}"
+  cmd_build_talk "${verify_flag[@]}"
+  cmd_build_checker "${verify_flag[@]}"
+  printf 'BUILD_ALL_OK: elfs=10/10 dir=%s\n' "$ROOT/out"
 }
 
 cmd_build_witness() {
@@ -442,13 +638,15 @@ cmd_build_compiler() {
   require_lib "$ROOT/src/hsc_ir.hny"
   require_lib "$ROOT/src/hsc_silicon.hny"
   require_lib "$ROOT/src/hsc_ast_parser.hny"
+  require_lib "$ROOT/src/hsc_runtime_talk.hny"
+  require_lib "$ROOT/src/hsc_runtime_talk.hny"
   require_lib "$ROOT/src/hsc_native_x86.hny"
   local cli="$ROOT/progs/hsc_compile_cli.hny"
   [[ -f "$cli" ]] || die "missing pure-HoneySpeak single-source compiler driver: $cli"
 
   local tmpd
   tmpd="$(make_tmpd hsc_bcmp)"
-  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" "$cli" > "$tmpd/ss_raw.hny"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_native_x86.hny" "$cli" > "$tmpd/ss_raw.hny"
   run_treeshake_fast "$tmpd/ss_raw.hny" 'hcc_main' "$tmpd/ss_prog.hny" "$tmpd/ss.st"
   sed -i '/^ask /d' "$tmpd/ss_prog.hny"
   grep -E '^ask ' "$cli" >> "$tmpd/ss_prog.hny"
@@ -718,9 +916,11 @@ cmd_compile() {
   require_lib "$ROOT/src/hsc_ir.hny"
   require_lib "$ROOT/src/hsc_silicon.hny"
   require_lib "$ROOT/src/hsc_ast_parser.hny"
+  require_lib "$ROOT/src/hsc_runtime_talk.hny"
+  require_lib "$ROOT/src/hsc_runtime_talk.hny"
   require_lib "$ROOT/src/hsc_native_x86.hny"
 
-  local src_arg="" out_elf="" verify=0 do_run=0 allow_until=0
+  local src_arg="" out_elf="" verify=0 do_run=0 allow_until=0 no_desugar=0
   local -a run_args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -728,6 +928,7 @@ cmd_compile() {
       --verify)      verify=1; shift ;;
       --run)         do_run=1; shift ;;
       --allow-until) allow_until=1; shift ;;
+      --no-desugar)  no_desugar=1; shift ;;
       --)            shift; run_args=("$@"); break ;;
       -*)            die "compile: unknown option $1" ;;
       *)
@@ -736,18 +937,34 @@ cmd_compile() {
         ;;
     esac
   done
-  [[ -n "$src_arg" ]] || die "usage: honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--allow-until] [--verify] [--run] [-- args...]"
+  [[ -n "$src_arg" ]] || die "usage: honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--allow-until] [--no-desugar] [--verify] [--run] [-- args...]"
 
   local tmpd
   tmpd="$(make_tmpd hsc_compile)"
   local src_file="$tmpd/input.hny"
+  local disp_name="$src_arg"
   if [[ -f "$src_arg" ]]; then
     cp -- "$src_arg" "$src_file"
   else
     printf '%s\n' "$src_arg" > "$src_file"
+    disp_name="<inline>"
   fi
   if [[ -z "$out_elf" ]]; then
     out_elf="$tmpd/a.out"
+  fi
+
+  # Auto-desugar C16 bilingual/let/multi-line/import surface syntax when out/hsc_desugar.elf is available
+  local desug_bin="${HSC_DESUGAR_BIN:-$ROOT/out/hsc_desugar.elf}"
+  local compile_src="$src_file"
+  if (( no_desugar == 0 )) && [[ -x "$desug_bin" ]]; then
+    if grep -qE '(स्थापय|sthāpaya|\blet[[:space:]]+|उपयोगः|upayogaḥ|^[[:space:]]*use[[:space:]]+")' "$src_file"; then
+      if "$desug_bin" --desugar "$src_file" "$tmpd/desugared.hny" >/dev/null 2>"$tmpd/desug.err"; then
+        compile_src="$tmpd/desugared.hny"
+      else
+        "$desug_bin" --diag "$src_file" "$disp_name" >&2 || true
+        die "compile: C16 desugar refused program ($disp_name)"
+      fi
+    fi
   fi
 
   local engine="${HSC_COMPILE_ENGINE:-auto}"
@@ -766,8 +983,11 @@ cmd_compile() {
   local sz_v=0
   if (( use_native == 1 )); then
     used_engine="native"
-    if ! "$nat_bin" "$src_file" "$out_elf" "$allow_until" >"$tmpd/nat_c.out" 2>"$tmpd/nat_c.err"; then
+    if ! "$nat_bin" "$compile_src" "$out_elf" "$allow_until" >"$tmpd/nat_c.out" 2>"$tmpd/nat_c.err"; then
       rm -f "$out_elf"
+      if [[ -x "$desug_bin" ]]; then
+        "$desug_bin" --diag "$src_file" "$disp_name" >&2 || true
+      fi
       local emsg
       emsg="$(tr -d '\r\n' < "$tmpd/nat_c.err")"
       [[ -n "$emsg" ]] || emsg="$(tr -d '\r\n' < "$tmpd/nat_c.out")"
@@ -777,9 +997,9 @@ cmd_compile() {
     (( sz_v > 0 )) || { rm -f "$out_elf"; die "compile: native compiler emitted empty ELF"; }
   else
     local encoded_expr
-    encoded_expr="$(encode_file_as_hny_text "$src_file")"
+    encoded_expr="$(encode_file_as_hny_text "$compile_src")"
 
-    cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/emit.hny"
+    cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/emit.hny"
     {
       printf '\nhsc_c_src = %s\n' "$encoded_expr"
       printf 'hsc_c_res = hsb_compile_src_ex(hsc_c_src, %s)\n' "$allow_until"
@@ -799,7 +1019,7 @@ cmd_compile() {
     sz_v="$(wc -c < "$out_elf" | tr -d ' ')"
     if (( sz_v == 0 )); then
       rm -f "$out_elf"
-      cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/chk.hny"
+      cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/chk.hny"
       printf '\nhsc_c_src = %s\nhsc_c_res = hsb_compile_src_ex(hsc_c_src, %s)\nask [hsb_compile_ok(hsc_c_res), hsb_compile_err(hsc_c_res), hsi_len(hsb_compile_elf(hsc_c_res))]\n' "$encoded_expr" "$allow_until" >> "$tmpd/chk.hny"
       local status_line ok_v err_v
       status_line="$("$HNY" run "$tmpd/chk.hny" --values 2>"$tmpd/chk.err")" || {
@@ -1322,6 +1542,7 @@ cmd_dispatch() {
   require_lib "$ROOT/src/hsc_ir.hny"
   require_lib "$ROOT/src/hsc_silicon.hny"
   require_lib "$ROOT/src/hsc_ast_parser.hny"
+  require_lib "$ROOT/src/hsc_runtime_talk.hny"
   require_lib "$ROOT/src/hsc_native_x86.hny"
 
   [[ $# -ge 1 ]] || die "usage: honeyspeakc.sh dispatch \"<sanskrit_term>\" [--w W ...]"
@@ -1349,7 +1570,7 @@ cmd_dispatch() {
   local tmpd
   tmpd="$(make_tmpd hsc_disp)"
 
-  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/prog.hny"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/prog.hny"
   printf '\nask bytes(hsb_dispatch_v6("%s"))\n' "$term" >> "$tmpd/prog.hny"
 
   "$HNY" run "$tmpd/prog.hny" --bytes
@@ -2139,6 +2360,13 @@ main() {
   case "$cmd" in
     version|--version|-V) cmd_version "$@" ;;
     compile)              cmd_compile "$@" ;;
+    desugar)              cmd_desugar "$@" ;;
+    diag)                 cmd_diag "$@" ;;
+    check-syntax)         cmd_check_syntax "$@" ;;
+    imports)              cmd_imports "$@" ;;
+    silicon-ast)          cmd_silicon_ast "$@" ;;
+    talk-build)           cmd_talk_build "$@" ;;
+    check)                cmd_check "$@" ;;
     compile-sanskrit)     cmd_compile_sanskrit "$@" ;;
     build-compiler)       cmd_build_compiler "$@" ;;
     build-silicon)        cmd_build_silicon "$@" ;;
@@ -2146,6 +2374,10 @@ main() {
     build-auditor)        cmd_build_auditor "$@" ;;
     build-witness)        cmd_build_witness "$@" ;;
     build-graphify)       cmd_build_graphify "$@" ;;
+    build-desugar)        cmd_build_desugar "$@" ;;
+    build-unified-silicon) cmd_build_unified_silicon "$@" ;;
+    build-talk)           cmd_build_talk "$@" ;;
+    build-checker)        cmd_build_checker "$@" ;;
     build-all)            cmd_build_all "$@" ;;
     treeshake)            cmd_treeshake "$@" ;;
     parse)                cmd_parse "$@" ;;

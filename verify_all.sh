@@ -15,7 +15,7 @@ ORDERS="${1:-12}"
 HSC_VER="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '1.0.0')"
 
 echo "========================================================================"
-echo " HoneySpeakC v${HSC_VER} Master Verification (orders=$ORDERS, 15 pure layers)"
+echo " HoneySpeakC v${HSC_VER} Master Verification (orders=$ORDERS, 19 pure layers)"
 echo "========================================================================"
 
 # 1. Zero foreign compiler/runtime source files anywhere in honeyspeakc
@@ -39,7 +39,7 @@ while IFS= read -r ln; do
   [[ -z "$ln" || "$ln" == \#* ]] && continue
   HSC_LIBS+=("$ROOT/$ln")
 done < "$ROOT/libs.list"
-(( ${#HSC_LIBS[@]} == 15 )) || { echo "FAIL: expected 15 libs in libs.list, found ${#HSC_LIBS[@]}"; exit 1; }
+(( ${#HSC_LIBS[@]} == 19 )) || { echo "FAIL: expected 19 libs in libs.list, found ${#HSC_LIBS[@]}"; exit 1; }
 
 for lib in "${HSC_LIBS[@]}"; do
   if grep -nE '^[[:space:]]*(ask|flow[[:space:]]+on|state|crystal|number|know|plant|file)[[:space:]]' "$lib"; then
@@ -60,7 +60,7 @@ if (( HSC_TOT != HSC_UNIQ )); then
   printf '%s\n' "$HSC_SYMS" | sort | uniq -d
   exit 1
 fi
-echo "[OK] 0 symbol collisions across all 15 HoneySpeakC libraries ($HSC_UNIQ unique symbols)"
+echo "[OK] 0 symbol collisions across all 19 HoneySpeakC libraries ($HSC_UNIQ unique symbols)"
 
 HS_LIBS=()
 if [[ -f "$HS_ROOT/libs.list" ]]; then
@@ -98,14 +98,14 @@ if [[ -f "$SWARM_BUNDLE" ]]; then
     printf '%s\n' "$ECO_SYMS" | sort | uniq -d
     exit 1
   fi
-  echo "[OK] 0 symbol collisions across Unified Ecosystem ($(basename "$SWARM_BUNDLE") + 15 HoneySpeakC = $E_UNIQ unique symbols)"
+  echo "[OK] 0 symbol collisions across Unified Ecosystem ($(basename "$SWARM_BUNDLE") + 19 HoneySpeakC = $E_UNIQ unique symbols)"
 fi
 
-# 4. Pre-run prediction SHA-256 integrity check (all 31 sheets!)
+# 4. Pre-run prediction SHA-256 integrity check (all 35 sheets!)
 PRED_CNT=$(ls -1 "$ROOT"/tests/*.pred.sha256 | wc -l)
-(( PRED_CNT == 31 )) || { echo "FAIL: expected 31 prediction sheets, found $PRED_CNT"; exit 1; }
+(( PRED_CNT == 35 )) || { echo "FAIL: expected 35 prediction sheets, found $PRED_CNT"; exit 1; }
 ( cd "$ROOT" && sha256sum -c tests/*.pred.sha256 )
-echo "[OK] All 31/31 pre-run prediction SHA-256 sheets verified"
+echo "[OK] All 35/35 pre-run prediction SHA-256 sheets verified"
 
 # 5. Pure-library Law L1 gates (C1..C13 at --orders 12, including C13 standalone C1+C7+C13!)
 "$ROOT/hsc_gate.sh" "$ROOT/src/hsc_ir.hny"               --standalone --pure-lib --orders "$ORDERS"
@@ -124,50 +124,61 @@ echo "[OK] All 31/31 pre-run prediction SHA-256 sheets verified"
 "$ROOT/hsc_gate.sh" "$ROOT/src/hsc_witness_compiler.hny" --libs 12 --pure-lib --orders "$ORDERS"
 "$ROOT/hsc_gate.sh" "$ROOT/src/hsc_ast_parser.hny"       --libs 1 --pure-lib --orders "$ORDERS"
 "$ROOT/hsc_gate.sh" "$ROOT/src/hsc_ast_parser.hny"       --libs 13 --pure-lib --orders "$ORDERS"
-"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_native_x86.hny"       --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --pure-lib --orders "$ORDERS"
-"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_native_x86.hny"       --libs 14 --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_runtime_talk.hny"     --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_native_x86.hny"       --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_runtime_talk.hny" --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_desugar.hny"          --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_unified_silicon.hny"  --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_spirv.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_netlist.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --pure-lib --orders "$ORDERS"
+"$ROOT/hsc_gate.sh" "$ROOT/src/hsc_epistemic_engine.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --pure-lib --orders "$ORDERS"
 
-# 6. Full 15-layer merged functional test suites (t01..t19, --libs 15 --orders 12 --assert-pass)
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t01_ir_binary.hny"        --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t02_treeshake.hny"        --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t03_jump_lower.hny"       --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t04_spirv_gpu.hny"        --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t05_silicon_elf.hny"      --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t06_netlist_dispatch.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t07_parser_linearity.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t08_crt_clocks.hny"       --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t09_geometry_silicon.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t10_epistemic_unify.hny"  --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t11_stepping_audit.hny"   --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t12_model_physics.hny"    --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t13_scout_silicon.hny"    --libs 15 --orders "$ORDERS" --assert-pass
+# 6. Full 19-layer merged functional test suites (t01..t31, --libs 19 --orders 12 --assert-pass)
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t01_ir_binary.hny"        --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t02_treeshake.hny"        --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t03_jump_lower.hny"       --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t04_spirv_gpu.hny"        --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t05_silicon_elf.hny"      --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t06_netlist_dispatch.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t07_parser_linearity.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t08_crt_clocks.hny"       --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t09_geometry_silicon.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t10_epistemic_unify.hny"  --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t11_stepping_audit.hny"   --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t12_model_physics.hny"    --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t13_scout_silicon.hny"    --libs 19 --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t14_witness_compiler.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_parser.hny" --extra "$ROOT/src/hsc_witness_compiler.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t14_witness_compiler.hny" --libs 15 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t14_witness_compiler.hny" --libs 19 --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t15_witness_compiler_v041.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_parser.hny" --extra "$ROOT/src/hsc_witness_compiler.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t15_witness_compiler_v041.hny" --libs 15 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t15_witness_compiler_v041.hny" --libs 19 --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t16_witness_compiler_v042.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_parser.hny" --extra "$ROOT/src/hsc_witness_compiler.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t16_witness_compiler_v042.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t17_topo_silicon_scout.hny" --libs 15 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t16_witness_compiler_v042.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t17_topo_silicon_scout.hny" --libs 19 --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t18_ast_parser_c14.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t18_ast_parser_c14.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t19_native_x86_c15.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t19_native_x86_c15.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t20_runtime_heap_until.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t20_runtime_heap_until.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t21_higher_layers_hny64.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t21_higher_layers_hny64.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t22_v080_memo_cf.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t22_v080_memo_cf.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t23_v090_gcd_witness.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t23_v090_gcd_witness.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t24_v100_bigint_silicon.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t24_v100_bigint_silicon.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t25_v110_single_source_2d_holdings.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t25_v110_single_source_2d_holdings.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t26_v120_fast_bigint_ratio_whole_mt.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t26_v120_fast_bigint_ratio_whole_mt.hny" --libs 15 --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t27_v130_tco_pool_nt_bilingual.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
-"$ROOT/hsc_gate.sh" "$ROOT/tests/t27_v130_tco_pool_nt_bilingual.hny" --libs 15 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t18_ast_parser_c14.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t19_native_x86_c15.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_runtime_talk.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t19_native_x86_c15.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t20_runtime_heap_until.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_runtime_talk.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t20_runtime_heap_until.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t21_higher_layers_hny64.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_runtime_talk.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t21_higher_layers_hny64.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t22_v080_memo_cf.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_runtime_talk.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t22_v080_memo_cf.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t23_v090_gcd_witness.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_runtime_talk.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t23_v090_gcd_witness.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t24_v100_bigint_silicon.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_runtime_talk.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t24_v100_bigint_silicon.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t25_v110_single_source_2d_holdings.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_runtime_talk.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t25_v110_single_source_2d_holdings.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t26_v120_fast_bigint_ratio_whole_mt.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_runtime_talk.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t26_v120_fast_bigint_ratio_whole_mt.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t27_v130_tco_pool_nt_bilingual.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_runtime_talk.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t27_v130_tco_pool_nt_bilingual.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t28_c16_desugar_diag.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_desugar.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t28_c16_desugar_diag.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t29_c17_unified_silicon.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_spirv.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_netlist.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_unified_silicon.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t29_c17_unified_silicon.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t30_c18_runtime_talk_arena.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_runtime_talk.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t30_c18_runtime_talk_arena.hny" --libs 19 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t31_c19_epistemic_sovereignty.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_epistemic_engine.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t31_c19_epistemic_sovereignty.hny" --libs 19 --orders "$ORDERS" --assert-pass
 
 # 7. Real Silicon & End-to-End CLI Pipeline Verification
 _VT="$(mktemp -d "/tmp/hsc_verify_${$}_XXXXXX")"
@@ -591,11 +602,27 @@ grep -q 'module hsc_hex_systolic' "$_VT/systolic_hex2d.v" && grep -q 'n5_nd' "$_
 "$ROOT/honeyspeakc.sh" rtl-equiv --m 997 --c0 3 --cr 5 --cl 2 --seed 11 | grep -q 'equiv=1'
 echo "[OK] Direct Verilog-2001 RTL (1D + 2D Hexagonal) & C10 cycle-accurate Verilog(T)==Honey(after T) equivalence proof verified"
 
-# 7h. Self-Hosting Bootstrap Fixed Point across all 15 layers (Stage 0 -> Stage 1 == Stage 2 SHA-256!)
+# 7h. Self-Hosting Bootstrap Fixed Point across all 19 layers (Stage 0 -> Stage 1 == Stage 2 SHA-256!)
 SH_OUT=$("$ROOT/honeyspeakc.sh" self-host)
 echo "$SH_OUT"
-grep -q 'libs_loaded=15' <<< "$SH_OUT"
+grep -q 'libs_loaded=19' <<< "$SH_OUT"
 grep -q 'SELF_HOST_FIXED_POINT_OK:' <<< "$SH_OUT"
+
+# 7h2. v1.4.0 Live C16..C19 Sovereign ELF Verification (Desugar/Diag, Unified Silicon, Arena/--talk, Epistemic Checker)
+printf 'कार्यम् f(x) = स्थापय t = x + 1 अन्तः यदि t > 5 तर्हि t * 2 अन्यथा t\nपृच्छ f(7)\n' > "$_VT/c16_deva.hny"
+"$ROOT/honeyspeakc.sh" compile "$_VT/c16_deva.hny" -o "$_VT/c16_deva.elf" >/dev/null
+[[ "$("$_VT/c16_deva.elf")" == "16" ]] || { echo "FAIL: C16 auto-desugar compile != 16"; exit 1; }
+"$ROOT/honeyspeakc.sh" silicon-ast --src 'कार्यम् f(u) = यदि u > 10 तर्हि u * 2 अन्यथा u + अनुदिशम्(u, 1) + 5' --target avx2 -o "$_VT/c17_k3.elf" >/dev/null
+chmod +x "$_VT/c17_k3.elf"
+[[ "$("$_VT/c17_k3.elf")" == "[7, 9, 11, 13, 15, 17, 19, 21]" ]] || { echo "FAIL: C17 live AVX2 output mismatch"; exit 1; }
+printf 'mk(n) = [n, n + 1, n + 2, n + 3]\nask arena_mark()\nask length(mk(7)) + (arena_used() > 0)\nask arena_reset() > 0\nask arena_used()\n' > "$_VT/c18_arena.hny"
+"$ROOT/honeyspeakc.sh" compile "$_VT/c18_arena.hny" -o "$_VT/c18_arena.elf" >/dev/null
+[[ "$("$_VT/c18_arena.elf")" == $'0\n5\n1\n0' ]] || { echo "FAIL: C18 native arena_mark/used/reset mismatch: $("$_VT/c18_arena.elf")"; exit 1; }
+"$ROOT/honeyspeakc.sh" talk-build "$_VT/c18_talk.elf" >/dev/null
+printf 'PING\nADD 19 23\nALLOC 1024\nSTATS\nQUIT\n' | "$_VT/c18_talk.elf" | grep -q '3,0,3,1048576'
+"$ROOT/honeyspeakc.sh" check --orders "$ORDERS" --assert-pass "$ROOT/src/hsc_ir.hny" | grep -q 'ADMITTED'
+"$ROOT/honeyspeakc.sh" check --quasicrystal twelve 2 | grep -q 'rotations=\[1, 2, 3, 4, 6, 12\]'
+echo "[OK] C16..C19 live sovereign ELFs verified (C16 auto-desugar=16, C17 live AVX2=[7..21], C18 native arena_mark/reset + --talk server, C19 --orders 12 ADMITTED + twelve(2))"
 
 # 7i. Real HoneySwarm Bundle Tree-Shake & Three-Layer Ecosystem Nativity Unification Proof
 if [[ -f "$SWARM_BUNDLE" ]]; then
@@ -609,7 +636,7 @@ fi
 "$ROOT/honeyspeakc.sh" unify-summary --live | grep -q '"c13_families":32'
 US_OUT=$("$ROOT/honeyspeakc.sh" unify-shake '[todeva(jn(fromany("इति"), fromany("अपि"), 1)), hsx_cmd_id_v5("साक्ष्यसंकलकः"), hcr_term_id("वाहकः")]' -o "$_VT/unified_3layer.hny" --verify)
 echo "$US_OUT"
-grep -qE 'UNIFY_SHAKE_OK: ecosystem_libs=[0-9]+\+15=' <<< "$US_OUT"
+grep -qE 'UNIFY_SHAKE_OK: ecosystem_libs=[0-9]+\+19=' <<< "$US_OUT"
 grep -q 'bit_exact=1' <<< "$US_OUT"
 
 # 7j. Native Zero-Python/Zero-Rust/Zero-Node MCP Stdio Server (`mcp_server.sh` v0.5.0, 13 tools)

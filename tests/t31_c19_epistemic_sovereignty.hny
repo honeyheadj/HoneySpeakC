@@ -1,0 +1,188 @@
+-- TEST 31: HONEYSPEAKC LAYER C19 EPISTEMIC & SEMANTIC SOVEREIGNTY ENGINE (`प्रमाणयन्त्रम्`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t31_c19_epistemic_sovereignty.hny
+-- Prediction Sheet: tests/35_c19_epistemic_sovereignty.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t31_c19_epistemic_sovereignty.hny --standalone --extra src/hsc_ir.hny --extra src/hsc_ast_parser.hny --extra src/hsc_epistemic_engine.hny --orders 12 --assert-pass
+-- Strict t31_ prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+-- =============================================================================
+-- 1. 6-STANDING EPISTEMIC INTEGRITY ABI (NEVER MIX OR PROMOTE STANDINGS!)
+-- =============================================================================
+t31_st_names = (hsq_standing_name(HSQ_ST_DECIDED) == "decided") * (hsq_standing_name(HSQ_ST_CHOICE) == "a choice") * (hsq_standing_name(HSQ_ST_WALL) == "a wall") * (hsq_standing_name(HSQ_ST_LEARNED) == "learned") * (hsq_standing_name(HSQ_ST_NEW) == "new") * (hsq_standing_name(HSQ_ST_SILENT) == "silent") * (hsq_standing_name(0) == "") * (hsq_standing_name(7) == "")
+t31_st_ok    = (HSQ_VERSION == "v0.1.0") * hsq_standing_ok(1) * hsq_standing_ok(6) * (1 - hsq_standing_ok(0)) * (1 - hsq_standing_ok(7))
+t31_st_ded   = hsq_standing_is_deduced(1) * hsq_standing_is_deduced(2) * hsq_standing_is_deduced(3) * (1 - hsq_standing_is_deduced(4)) * (1 - hsq_standing_is_deduced(5)) * (1 - hsq_standing_is_deduced(6))
+t31_st_prom  = hsq_standing_can_promote(1, 1) * hsq_standing_can_promote(4, 4) * (1 - hsq_standing_can_promote(4, 1)) * (1 - hsq_standing_can_promote(2, 1)) * (1 - hsq_standing_can_promote(3, 1)) * (1 - hsq_standing_can_promote(5, 4)) * (1 - hsq_standing_can_promote(6, 1))
+
+ask ["T31_STANDING_ABI_PASS", t31_st_names * t31_st_ok * t31_st_ded * t31_st_prom]
+
+-- =============================================================================
+-- 2. QUASICRYSTAL BLOCKS & ROTATIONS (100% EXACT PARITY WITH ~/bin/hny)
+-- =============================================================================
+t31_b_sq  = hsq_square(2)
+t31_b_5   = hsq_five(2)
+t31_b_6   = hsq_hexagonal(2)
+t31_b_8   = hsq_eight(2)
+t31_b_10  = hsq_ten(2)
+t31_b_12  = hsq_twelve(2)
+
+t31_qc_sq = hsq_block_ok(t31_b_sq) * (hsq_block_n(t31_b_sq) == 4) * (hsq_block_rank(t31_b_sq) == 2) * (hsq_block_index(t31_b_sq) == 5) * (hsq_rotations_count(t31_b_sq) == 3) * hsq_list_eq(hsq_rotations(t31_b_sq), [1, 2, 4]) * (hsq_block_has_choice(t31_b_sq) == 0)
+t31_qc_5  = hsq_block_ok(t31_b_5) * (hsq_block_n(t31_b_5) == 5) * (hsq_block_rank(t31_b_5) == 4) * (hsq_block_index(t31_b_5) == 31) * (hsq_rotations_count(t31_b_5) == 4) * hsq_list_eq(hsq_rotations(t31_b_5), [1, 2, 5, 10])
+t31_qc_6  = hsq_block_ok(t31_b_6) * (hsq_block_n(t31_b_6) == 3) * (hsq_block_rank(t31_b_6) == 2) * (hsq_block_index(t31_b_6) == 7) * (hsq_rotations_count(t31_b_6) == 4) * hsq_list_eq(hsq_rotations(t31_b_6), [1, 2, 3, 6])
+t31_qc_8  = hsq_block_ok(t31_b_8) * (hsq_block_n(t31_b_8) == 8) * (hsq_block_rank(t31_b_8) == 4) * (hsq_block_index(t31_b_8) == 17) * (hsq_rotations_count(t31_b_8) == 4) * hsq_list_eq(hsq_rotations(t31_b_8), [1, 2, 4, 8])
+t31_qc_10 = hsq_block_ok(t31_b_10) * (hsq_block_n(t31_b_10) == 10) * (hsq_block_rank(t31_b_10) == 4) * (hsq_block_index(t31_b_10) == 11) * (hsq_rotations_count(t31_b_10) == 4) * hsq_list_eq(hsq_rotations(t31_b_10), [1, 2, 5, 10])
+t31_qc_12 = hsq_block_ok(t31_b_12) * (hsq_block_n(t31_b_12) == 12) * (hsq_block_rank(t31_b_12) == 4) * (hsq_block_index(t31_b_12) == 13) * (hsq_rotations_count(t31_b_12) == 6) * hsq_list_eq(hsq_rotations(t31_b_12), [1, 2, 3, 4, 6, 12]) * (hsq_block_has_choice(t31_b_12) == 1)
+
+-- General block(n, c) & ramified seed-index reductions verified against ~/bin/hny
+t31_b7  = hsq_block(7, 2)
+t31_b9  = hsq_block(9, 2)
+t31_b15 = hsq_block(15, 2)
+t31_qc_gen = (hsq_block_rank(t31_b7) == 6) * (hsq_block_index(t31_b7) == 127) * hsq_list_eq(hsq_rotations(t31_b7), [1, 2, 7, 14]) * (hsq_block_rank(t31_b9) == 6) * (hsq_block_index(t31_b9) == 73) * hsq_list_eq(hsq_rotations(t31_b9), [1, 2, 3, 6, 9, 18]) * (hsq_block_rank(t31_b15) == 8) * (hsq_block_index(t31_b15) == 151) * hsq_list_eq(hsq_rotations(t31_b15), [1, 2, 3, 5, 6, 10, 15, 30])
+t31_qc_ram = (hsq_block_index(hsq_square(3)) == 5) * (hsq_block_index(hsq_hexagonal(4)) == 7) * (hsq_block_index(hsq_eight(3)) == 41) * (hsq_block_index(hsq_ten(4)) == 41) * (hsq_block_index(hsq_block(18, 2)) == 19) * (hsq_block_index(hsq_block(10, 0 - 2)) == 31) * (hsq_block_index(hsq_block(6, 3)) == 7)
+
+-- Planted HE-TWO-01 walls (roots of unity / invalid n)
+t31_qc_walls = (hsq_block_standing(hsq_square(1)) == HSQ_ST_WALL) * (hsq_block_standing(hsq_square(0)) == HSQ_ST_WALL) * (hsq_block_standing(hsq_square(0 - 1)) == HSQ_ST_WALL) * (hsq_block_standing(hsq_hexagonal(0 - 2)) == HSQ_ST_WALL) * (hsq_block_standing(hsq_block(6, 2)) == HSQ_ST_WALL) * (hsq_block_standing(hsq_block(2, 2)) == HSQ_ST_WALL)
+
+-- Bilingual Deva == IAST == English block lookup
+t31_qc_bi = (hsq_block_index(hsq_block_by_name("चतुरस्र", 2)) == 5) * (hsq_block_index(hsq_block_by_name("caturasra", 2)) == 5) * (hsq_block_index(hsq_block_by_name("पञ्चकोण", 2)) == 31) * (hsq_block_index(hsq_block_by_name("षट्कोण", 2)) == 7) * (hsq_block_index(hsq_block_by_name("अष्टकोण", 2)) == 17) * (hsq_block_index(hsq_block_by_name("दशकोण", 2)) == 11) * (hsq_block_index(hsq_block_by_name("द्वादशकोण", 2)) == 13) * (hsq_block_index(hsq_block_by_name("dvādaśakoṇa", 2)) == 13)
+
+ask ["T31_QUASICRYSTAL_PARITY_PASS", t31_qc_sq * t31_qc_5 * t31_qc_6 * t31_qc_8 * t31_qc_10 * t31_qc_12 * t31_qc_gen * t31_qc_ram * t31_qc_walls * t31_qc_bi]
+
+-- =============================================================================
+-- 3. EXACT 64-BIT PRIMALITY, PRIMES, FACTORIZATION, TURN/ORDER & WHOLE_TRACE
+-- =============================================================================
+t31_pr_sm  = (1 - hsq_is_prime(0)) * (1 - hsq_is_prime(1)) * hsq_is_prime(2) * hsq_is_prime(3) * (1 - hsq_is_prime(4)) * hsq_is_prime(5) * (1 - hsq_is_prime(9)) * (1 - hsq_is_prime(15)) * hsq_is_prime(97) * hsq_is_prime(997)
+-- Planted Carmichael pseudoprimes must ALL return 0!
+t31_pr_car = (1 - hsq_is_prime(561)) * (1 - hsq_is_prime(1105)) * (1 - hsq_is_prime(1729)) * (1 - hsq_is_prime(2465)) * (1 - hsq_is_prime(2821)) * (1 - hsq_is_prime(6601))
+-- Large 32-bit / 64-bit primes & semiprimes
+t31_pr_big = hsq_is_prime(1000000007) * hsq_is_prime(1000000009) * hsq_is_prime(2147483647) * hsq_is_prime(1000000000039) * hsq_is_prime(9007199254740881) * (1 - hsq_is_prime(1000000007 * 1000000009))
+
+t31_pu30   = hsq_primes_upto(30)
+t31_pr_lst = (hsq_cons_len(t31_pu30) == 10) * (hsq_cons_sum(t31_pu30) == 129) * (hsq_cons_at(t31_pu30, 0) == 2) * (hsq_cons_at(t31_pu30, 9) == 29) * (hsq_prime_count_upto(100) == 25)
+
+t31_pf360  = hsq_prime_factors(360)
+t31_pf997  = hsq_prime_factors(997)
+t31_pr_fac = (hsq_cons_len(t31_pf360) == 6) * (hsq_cons_prod(t31_pf360) == 360) * (hsq_cons_at(t31_pf360, 0) == 2) * (hsq_cons_at(t31_pf360, 5) == 5) * (hsq_cons_len(t31_pf997) == 1) * (hsq_cons_at(t31_pf997, 0) == 997) * (hsq_cons_len(hsq_prime_factors(1)) == 0)
+
+-- Turn/order & whole_trace parity against ~/bin/hny
+t31_trn_ord = (hsq_turn_order(1, 4) == 4) * (hsq_turn_order(2, 6) == 3) * (hsq_turn_order(3, 12) == 4) * (hsq_turn_order(0, 5) == 1) * (hsq_turn_order(5, 7) == 7) * (hsq_turn_order(1, 1) == 1) * (hsq_turn_order(7, 4) == 4) * (hsq_turn_order(1, 12) == 12) * (hsq_turn(2, 6) at [1] == 1) * (hsq_turn(2, 6) at [2] == 3)
+t31_trn_wt  = hsq_whole_trace(0, 5) * hsq_whole_trace(1, 2) * hsq_whole_trace(2, 6) * hsq_whole_trace(1, 4) * hsq_whole_trace(1, 6) * (1 - hsq_whole_trace(2, 5)) * (1 - hsq_whole_trace(5, 7)) * (1 - hsq_whole_trace(1, 8)) * (1 - hsq_whole_trace(1, 12))
+
+ask ["T31_PRIMES_TURN_PARITY_PASS", t31_pr_sm * t31_pr_car * t31_pr_big * t31_pr_lst * t31_pr_fac * t31_trn_ord * t31_trn_wt]
+
+-- =============================================================================
+-- 4. DECLARATIVE `know` CRT SOLVER, CHOICES, NEXT READING & PLANTED WALLS
+-- =============================================================================
+-- System A: x = 2 mod 3, x = 3 mod 5, x = 2 mod 7 -> M = 105, R = 23
+t31_pA   = hsa_rev(hsq_prem_add(hsq_prem_add(hsq_prem_add(HSA_EMPTY, 3, 2), 5, 3), 7, 2))
+t31_sA   = hsq_solve_know(t31_pA)
+t31_qA15 = hsq_know_ask_mod(t31_sA, 15)
+t31_qA30 = hsq_know_ask_mod(t31_sA, 30)
+t31_qA105 = hsq_know_ask_mod(t31_sA, 105)
+t31_kn_A = (t31_sA at [0] == 1) * (t31_sA at [2] == 105) * (t31_sA at [3] == 23) * (t31_qA15 at [0] == HSQ_ST_DECIDED) * (t31_qA15 at [1] == 8) * (t31_qA105 at [0] == HSQ_ST_DECIDED) * (t31_qA105 at [1] == 23) * (t31_qA30 at [0] == HSQ_ST_CHOICE) * (t31_qA30 at [2] == 2) * (t31_qA30 at [3] == 2) * (hsq_cons_at(t31_qA30 at [4], 0) == 8) * (hsq_cons_at(t31_qA30 at [4], 1) == 23)
+
+-- System B (non-coprime compatible): z = 1 mod 4, z = 3 mod 6 -> M = 12, R = 9
+t31_pB   = hsa_rev(hsq_prem_add(hsq_prem_add(HSA_EMPTY, 4, 1), 6, 3))
+t31_sB   = hsq_solve_know(t31_pB)
+t31_qB12 = hsq_know_ask_mod(t31_sB, 12)
+t31_qB24 = hsq_know_ask_mod(t31_sB, 24)
+t31_qBv  = hsq_know_ask_var(t31_sB)
+t31_kn_B = (t31_sB at [0] == 1) * (t31_sB at [2] == 12) * (t31_sB at [3] == 9) * (t31_qB12 at [0] == HSQ_ST_DECIDED) * (t31_qB12 at [1] == 9) * (t31_qB24 at [0] == HSQ_ST_CHOICE) * (t31_qB24 at [2] == 2) * (t31_qB24 at [3] == 8) * (hsq_cons_at(t31_qB24 at [4], 0) == 9) * (hsq_cons_at(t31_qB24 at [4], 1) == 21) * (t31_qBv at [0] == HSQ_ST_CHOICE) * (t31_qBv at [1] == 9) * (t31_qBv at [2] == 12)
+
+-- System C (BigInt CRT > 60-bit reach across 3 primes)
+t31_big_target = 123456789012345678
+t31_pC   = hsa_rev(hsq_prem_add(hsq_prem_add(hsq_prem_add(HSA_EMPTY, 1000003, t31_big_target mod 1000003), 1000033, t31_big_target mod 1000033), 1000037, t31_big_target mod 1000037))
+t31_sC   = hsq_solve_know(t31_pC)
+t31_kn_C = (t31_sC at [0] == 1) * ((t31_sC at [3]) == t31_big_target)
+
+-- Planted Faults: conflicting `know` walls with exact pairwise conflict witness [m1, r1, m2, r2, g]
+t31_pW1  = hsa_rev(hsq_prem_add(hsq_prem_add(HSA_EMPTY, 4, 1), 6, 2))
+t31_sW1  = hsq_solve_know(t31_pW1)
+t31_qW1  = hsq_know_ask_mod(t31_sW1, 12)
+t31_pW2  = hsa_rev(hsq_prem_add(hsq_prem_add(hsq_prem_add(HSA_EMPTY, 3, 1), 4, 1), 6, 2))
+t31_sW2  = hsq_solve_know(t31_pW2)
+t31_kn_W = (t31_sW1 at [0] == 0) * (t31_sW1 at [1] == HSQ_ST_WALL) * hsq_list_eq(t31_sW1 at [5], [4, 1, 6, 2, 2]) * (t31_qW1 at [0] == HSQ_ST_WALL) * hsq_list_eq(t31_qW1 at [5], [4, 1, 6, 2, 2]) * (t31_sW2 at [1] == HSQ_ST_WALL) * hsq_list_eq(t31_sW2 at [5], [4, 1, 6, 2, 2])
+
+-- Declarative source parser + order invariance check
+t31_ksrc1 = text(["number x", HSI_NL, "know x = 2 mod 3", HSI_NL, "know x = 3 mod 5", HSI_NL, "ask x mod 15", HSI_NL, "ask x mod 30", HSI_NL])
+t31_ksrc2 = text(["know x = 3 mod 5", HSI_NL, "know x = 2 mod 3", HSI_NL, "number x", HSI_NL, "ask x mod 15", HSI_NL, "ask x mod 30", HSI_NL])
+t31_kr1   = hsq_eval_know_src(t31_ksrc1)
+t31_kr2   = hsq_eval_know_src(t31_ksrc2)
+t31_kn_src = (t31_kr1 at [0] == 1) * (t31_kr1 at [2] == 0) * (t31_kr1 at [3] == 1) * (t31_kr1 at [4] == 1) * (t31_kr2 at [0] == 1) * ((hsq_cons_at(t31_kr1 at [1], 0) at [1]) == 8) * ((hsq_cons_at(t31_kr2 at [1], 0) at [1]) == 8) * ((hsq_cons_at(t31_kr1 at [1], 1) at [3]) == 2) * ((hsq_cons_at(t31_kr2 at [1], 1) at [3]) == 2)
+
+ask ["T31_KNOW_CRT_SOLVER_PASS", t31_kn_A * t31_kn_B * t31_kn_C * t31_kn_W * t31_kn_src]
+
+-- =============================================================================
+-- 5. RING ORDER (`order(B, m, x)`), CRYSTAL SOLVER & PLANTED CRYSTAL WALLS
+-- =============================================================================
+t31_ord_sq = (hsq_order_at(t31_b_sq, 3, 0, 0) == 1) * (hsq_order_at(t31_b_sq, 3, 1, 0) == 4) * (hsq_order_at(t31_b_sq, 7, 1, 0) == 8) * (hsq_order_at(t31_b_sq, 8, 1, 0) == 2) * (hsq_order_at(t31_b_sq, 8, 4, 0) == 1) * (hsq_order_at(t31_b_sq, 6, 1, 0) == 4) * (hsq_order_at(t31_b_sq, 6, 2, 0) == 4) * (hsq_order_at(t31_b_sq, 6, 3, 0) == 1) * (hsq_order_at(t31_b_sq, 9, 1, 0) == 12) * (hsq_order_at(t31_b_sq, 11, 1, 0) == 3)
+t31_ord_hx = (hsq_order_at(t31_b_6, 2, 1, 0) == 3) * (hsq_order_at(t31_b_6, 3, 1, 0) == 3) * (hsq_order_at(t31_b_6, 4, 1, 0) == 6) * (hsq_order_at(t31_b_6, 4, 2, 0) == 3) * (hsq_order_at(t31_b_6, 5, 1, 0) == 2) * (hsq_order_at(t31_b_6, 6, 1, 0) == 3) * (hsq_order_at(t31_b_6, 11, 1, 0) == 4)
+
+-- Consistent crystal cases (100% parity with ~/bin/hny)
+t31_c_s3_0   = hsq_solve_crystal(t31_b_sq, 3, 3, HSA_EMPTY)
+t31_c_s3_o   = hsq_solve_crystal(t31_b_sq, 3, 3, hsq_plant_add(HSA_EMPTY, 0, 0, 1, 1))
+t31_c_s3_1   = hsq_solve_crystal(t31_b_sq, 3, 3, hsq_plant_add(HSA_EMPTY, 1, 0, 0, 1))
+t31_c_s3_dec = hsq_solve_crystal(t31_b_sq, 3, 3, hsq_plant_add(hsq_plant_add(HSA_EMPTY, 0, 0, 1, 1), 1, 0, 0, 1))
+t31_c_s8_0   = hsq_solve_crystal(t31_b_sq, 3, 8, HSA_EMPTY)
+t31_c_s8_o   = hsq_solve_crystal(t31_b_sq, 3, 8, hsq_plant_add(HSA_EMPTY, 0, 0, 1, 1))
+t31_c_s8_dec = hsq_solve_crystal(t31_b_sq, 3, 8, hsq_plant_add(HSA_EMPTY, 1, 0, 0, 1))
+t31_c_s6_dec = hsq_solve_crystal(t31_b_sq, 3, 6, hsq_plant_add(hsq_plant_add(HSA_EMPTY, 1, 0, 1, 1), 0, 1, 1, 1))
+
+t31_cry_ok = (hsq_crystal_standing(t31_c_s3_0) == HSQ_ST_CHOICE) * (hsq_crystal_wholes(t31_c_s3_0) == 8) * (hsq_crystal_standing(t31_c_s3_o) == HSQ_ST_CHOICE) * (hsq_crystal_wholes(t31_c_s3_o) == 4) * (hsq_crystal_standing(t31_c_s3_1) == HSQ_ST_CHOICE) * (hsq_crystal_wholes(t31_c_s3_1) == 2) * (hsq_crystal_standing(t31_c_s3_dec) == HSQ_ST_DECIDED) * (hsq_crystal_wholes(t31_c_s3_dec) == 1) * (hsq_crystal_standing(t31_c_s8_0) == HSQ_ST_CHOICE) * (hsq_crystal_wholes(t31_c_s8_0) == 4) * (hsq_crystal_standing(t31_c_s8_o) == HSQ_ST_CHOICE) * (hsq_crystal_wholes(t31_c_s8_o) == 2) * (hsq_crystal_standing(t31_c_s8_dec) == HSQ_ST_DECIDED) * (hsq_crystal_wholes(t31_c_s8_dec) == 1) * (hsq_crystal_standing(t31_c_s6_dec) == HSQ_ST_DECIDED) * (hsq_crystal_wholes(t31_c_s6_dec) == 1)
+
+-- Planted crystal walls (stage factor, out-of-bounds, opposite sign, turn conflicts)
+t31_cw_stg  = hsq_solve_crystal(t31_b_sq, 3, 5, hsq_plant_add(HSA_EMPTY, 0, 0, 1, 1))
+t31_cw_oob  = hsq_solve_crystal(t31_b_sq, 3, 3, hsq_plant_add(HSA_EMPTY, 2, 0, 1, 1))
+t31_cw_sgn  = hsq_solve_crystal(t31_b_sq, 3, 3, hsq_plant_add(hsq_plant_add(HSA_EMPTY, 0, 0, 1, 1), 0, 0, 1, 0 - 1))
+t31_cw_t3   = hsq_solve_crystal(t31_b_sq, 3, 3, hsq_plant_add(hsq_plant_add(HSA_EMPTY, 1, 0, 0, 1), 0, 1, 2, 1))
+t31_cw_t6   = hsq_solve_crystal(t31_b_sq, 3, 6, hsq_plant_add(hsq_plant_add(HSA_EMPTY, 1, 0, 1, 1), 0, 1, 2, 1))
+
+t31_cry_w = (hsq_crystal_standing(t31_cw_stg) == HSQ_ST_WALL) * (hsq_crystal_standing(t31_cw_oob) == HSQ_ST_WALL) * (hsq_crystal_standing(t31_cw_sgn) == HSQ_ST_WALL) * ((hsq_crystal_walls(t31_cw_sgn) at [2]) == 0) * (hsq_crystal_standing(t31_cw_t3) == HSQ_ST_WALL) * (((hsq_crystal_walls(t31_cw_t3) at [3]) at [0]) == 2) * (((hsq_crystal_walls(t31_cw_t3) at [3]) at [1]) == 4) * ((hsq_crystal_walls(t31_cw_t3) at [2]) == 1) * ((hsq_crystal_walls(t31_cw_t3) at [1]) > 0) * (hsq_crystal_standing(t31_cw_t6) == HSQ_ST_WALL) * (((hsq_crystal_walls(t31_cw_t6) at [3]) at [0]) == 1) * (((hsq_crystal_walls(t31_cw_t6) at [3]) at [1]) == 4) * ((hsq_crystal_walls(t31_cw_t6) at [2]) == 1) * ((hsq_crystal_walls(t31_cw_t6) at [1]) > 0)
+
+-- Declarative crystal source evaluator
+t31_csrc_ok = text(["crystal w on square(2) size 3 stage 8", HSI_NL, "plant w at [1, 0] = 0", HSI_NL, "ask w", HSI_NL])
+t31_csrc_wl = text(["crystal w on square(2) size 3 stage 6", HSI_NL, "plant w at [1, 0] = 1", HSI_NL, "plant w at [0, 1] = 2", HSI_NL, "ask w", HSI_NL])
+t31_cry_src = (hsq_crystal_standing(hsq_eval_crystal_src(t31_csrc_ok)) == HSQ_ST_DECIDED) * (hsq_crystal_wholes(hsq_eval_crystal_src(t31_csrc_ok)) == 1) * (hsq_crystal_standing(hsq_eval_crystal_src(t31_csrc_wl)) == HSQ_ST_WALL)
+
+ask ["T31_CRYSTAL_WALLS_PASS", t31_ord_sq * t31_ord_hx * t31_cry_ok * t31_cry_w * t31_cry_src]
+
+-- =============================================================================
+-- 6. NATIVE `--orders 12` SHUFFLED VERIFIER + PLANTED FAULT DETECTION
+-- =============================================================================
+-- Valid programs that MUST be ADMITTED across all 12 shuffles
+t31_src_fn  = text(["a(x) = x * x + 1", HSI_NL, "b(x) = a(x) * 2", HSI_NL, "c(x, y) = b(x) + a(y)", HSI_NL, "d(n) = c(n, n + 1)", HSI_NL, "ask d(5)", HSI_NL])
+t31_vo_fn   = hsq_verify_orders(t31_src_fn, 12, 0, 1)
+
+t31_src_kn  = text(["number x", HSI_NL, "know x = 2 mod 3", HSI_NL, "know x = 3 mod 5", HSI_NL, "know x = 2 mod 7", HSI_NL, "ask x mod 15", HSI_NL, "ask x mod 105", HSI_NL])
+t31_vo_kn   = hsq_verify_orders(t31_src_kn, 12, 0, 1)
+
+t31_src_ch  = text(["st(x) = [x - 1]", HSI_NL, "dn(x) = x <= 0", HSI_NL, "-- choice t31_demo: bounded countdown", HSI_NL, "go(x) = until(st(x), dn) at 0", HSI_NL, "ask go(3)", HSI_NL])
+t31_vo_ch   = hsq_verify_orders(t31_src_ch, 12, 0, 1)
+
+t31_vo_good = (t31_vo_fn at [0] == 1) * (t31_vo_fn at [1] == HSQ_ST_DECIDED) * (t31_vo_fn at [2] == 12) * (t31_vo_fn at [5] == 0) * (t31_vo_fn at [6] == 0) * (t31_vo_kn at [0] == 1) * (t31_vo_kn at [1] == HSQ_ST_DECIDED) * (t31_vo_kn at [2] == 12) * (t31_vo_kn at [5] == 0) * (t31_vo_kn at [6] == 0) * (t31_vo_ch at [0] == 1) * (t31_vo_ch at [2] == 12)
+
+-- Planted Fault 1: duplicate / shadowed definition (order-dependent fault!)
+t31_src_dup = text(["f(x) = x + 1", HSI_NL, "g(x) = x * 2", HSI_NL, "f(x) = x + 2", HSI_NL, "ask f(5)", HSI_NL])
+t31_vo_dup  = hsq_verify_orders(t31_src_dup, 12, 0, 1)
+
+-- Planted Fault 2: conflicting `know` premises (wall!)
+t31_src_kw  = text(["number y", HSI_NL, "know y = 1 mod 4", HSI_NL, "know y = 2 mod 6", HSI_NL, "ask y mod 12", HSI_NL])
+t31_vo_kw   = hsq_verify_orders(t31_src_kw, 12, 0, 1)
+
+-- Planted Fault 3: unlabelled `until()` slow stepping!
+t31_src_un  = text(["st(x) = [x - 1]", HSI_NL, "dn(x) = x <= 0", HSI_NL, "bad(x) = until(st(x), dn) at 0", HSI_NL, "ask bad(3)", HSI_NL])
+t31_vo_un   = hsq_verify_orders(t31_src_un, 12, 0, 1)
+
+-- Planted Fault 4: open choice refused under assert_pass=1, admitted under assert_pass=0!
+t31_src_op  = text(["number x", HSI_NL, "know x = 2 mod 3", HSI_NL, "ask x mod 6", HSI_NL])
+t31_vo_op1  = hsq_verify_orders(t31_src_op, 12, 0, 1)
+t31_vo_op0  = hsq_verify_orders(t31_src_op, 12, 0, 0)
+
+-- Planted Fault 5: syntax error!
+t31_src_sy  = text(["bad(x = 1 + )", HSI_NL, "ask 1", HSI_NL])
+t31_vo_sy   = hsq_verify_orders(t31_src_sy, 12, 0, 1)
+
+-- Planted Fault 6: crystal wall refused under `--orders 12`!
+t31_vo_cw   = hsq_verify_orders(t31_csrc_wl, 12, 0, 1)
+
+t31_vo_bad = (t31_vo_dup at [0] == 0) * (t31_vo_dup at [1] == HSQ_ST_WALL) * (t31_vo_dup at [7] == HSA_ERR_DUP_FN) * (t31_vo_kw at [0] == 0) * (t31_vo_kw at [1] == HSQ_ST_WALL) * (t31_vo_kw at [5] >= 1) * (t31_vo_un at [0] == 0) * (t31_vo_un at [1] == HSQ_ST_WALL) * (t31_vo_un at [7] == HSA_ERR_STEPPING) * (t31_vo_op1 at [0] == 0) * (t31_vo_op1 at [1] == HSQ_ST_CHOICE) * (t31_vo_op1 at [6] == 1) * (t31_vo_op0 at [0] == 1) * (t31_vo_sy at [0] == 0) * (t31_vo_sy at [7] == HSA_ERR_SYNTAX) * (t31_vo_cw at [0] == 0) * (t31_vo_cw at [1] == HSQ_ST_WALL)
+
+ask ["T31_ORDERS_VERIFIER_PASS", t31_vo_good * t31_vo_bad]

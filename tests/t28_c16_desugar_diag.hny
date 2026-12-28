@@ -1,0 +1,147 @@
+-- TEST 28: HONEYSPEAKC LAYER C16 BILINGUAL SANSKRIT FRONTEND, CANONICAL LOWERER & DIAGNOSTICS (`संस्कारकः`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t28_c16_desugar_diag.hny
+-- Prediction Sheet: tests/32_c16_desugar_diag.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t28_c16_desugar_diag.hny --standalone --extra src/hsc_ir.hny --extra src/hsc_ast_parser.hny --extra src/hsc_desugar.hny --orders 12 --assert-pass
+-- Strict t28_ prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+-- =============================================================================
+-- 1. METADATA, ZERO-STEPPING HELPERS & 13-BUILTIN BILINGUAL TABLE PARITY
+-- =============================================================================
+t28_meta_ok = (HSD_VERSION == "v0.1.0") * (hsd_version == "v0.1.0") * (HSD_BUILTIN_CNT == 13) * (length(HSD_BUILTIN_DEVA) == 13) * (length(HSD_BUILTIN_IAST) == 13) * (length(HSD_BUILTIN_EN) == 13) * hsd_bilingual_table_ok * (length(hsd_spaces(0)) == 0) * (length(hsd_spaces(7)) == 7) * (length(hsd_spaces(42)) == 42) * (hsd_builtin_norm("न्यूनतमम्") == "min") * (hsd_builtin_norm("nyūnatamam") == "min") * (hsd_builtin_norm("अधिकतमम्") == "max") * (hsd_builtin_norm("adhikatamam") == "max") * (hsd_builtin_norm("अत्र") == "here") * (hsd_builtin_norm("atra") == "here")
+
+ask ["T28_META_BILINGUAL_TABLE_PASS", t28_meta_ok]
+
+-- =============================================================================
+-- 2. MULTI-LINE EXPRESSION FOLDING & EXACT LINE-NUMBER MAP (`hsd_fold_lines`, `hsd_line_map`)
+-- =============================================================================
+t28_ml_src = text(["-- header comment", HSI_NL, "कार्यम् poly(x) =", HSI_NL, "  स्थापय a = (", HSI_NL, "    x * x", HSI_NL, "    + 2 * x", HSI_NL, "  )", HSI_NL, "  अन्तः", HSI_NL, "    यदि a > 10", HSI_NL, "      तर्हि a + 1", HSI_NL, "      अन्यथा a - 1", HSI_NL, "पृच्छ poly(4)", HSI_NL])
+t28_ml_map = hsd_line_map(t28_ml_src)
+t28_m0 = hsa_top(t28_ml_map)
+t28_m1 = hsa_top(hsa_pop(t28_ml_map))
+t28_ml_ds = hsd_desugar_ex(t28_ml_src)
+t28_ml_pg = hsa_parse_program(hsd_desugar_out(t28_ml_ds))
+
+-- Preserve `-- choice` stepping annotation across folding & lowering
+t28_ch_src = text(["-- choice t28_cnt: bounded scan", HSI_NL, "t28_s(i, n) = [i + 1, n]", HSI_NL, "t28_d(i, n) = i >= n", HSI_NL, "t28_cnt(n) = until(t28_s(0, n), t28_d) at 0 -- choice t28_cnt: bounded scan", HSI_NL, "ask t28_cnt(5)", HSI_NL])
+t28_ch_ds = hsd_desugar_ex(t28_ch_src)
+t28_ch_pg = hsa_parse_program(hsd_desugar_out(t28_ch_ds))
+t28_ch_dg = hsd_diagnose("choice.hny", t28_ch_src)
+
+t28_fold_ok = (hsa_len(t28_ml_map) == 2) * ((t28_m0 at [0]) == 1) * ((t28_m0 at [1]) == 2) * ((t28_m0 at [2]) == 10) * ((t28_m1 at [0]) == 2) * ((t28_m1 at [1]) == 11) * ((t28_m1 at [2]) == 11) * hsd_desugar_ok(t28_ml_ds) * hsa_prog_ok(t28_ml_pg) * (hsa_prog_nfuncs(t28_ml_pg) == 1) * (hsa_prog_nasks(t28_ml_pg) == 1) * hsd_desugar_ok(t28_ch_ds) * hsa_prog_ok(t28_ch_pg) * hsd_diag_clean(t28_ch_dg)
+
+ask ["T28_MULTILINE_FOLD_MAP_PASS", t28_fold_ok]
+
+-- =============================================================================
+-- 3. HYGIENIC LOCAL LEXICAL BINDINGS (`स्थापय` == `sthāpaya` == `let`, CAPTURE-FREE)
+-- =============================================================================
+t28_let_dv = text(["कार्यम् f(x) = स्थापय y = x + 1 अन्तः स्थापय z = y * 2 अन्तः y + z", HSI_NL, "पृच्छ f(5)"])
+t28_let_ia = text(["kāryam f(x) = sthāpaya y = x + 1 antaḥ sthāpaya z = y * 2 antaḥ y + z", HSI_NL, "pṛccha f(5)"])
+t28_let_en = text(["f(x) = let y = x + 1 in let z = y * 2 in y + z", HSI_NL, "ask f(5)"])
+t28_d_ldv  = hsd_desugar(t28_let_dv)
+t28_d_lia  = hsd_desugar(t28_let_ia)
+t28_d_len  = hsd_desugar(t28_let_en)
+
+-- Capture avoidance: `g(x) = let a = x + 1 in let x = 100 in a + x` MUST lower to `((x + 1) + 100)` (NOT `((100 + 1) + 100)`!)
+t28_cap_src = text(["g(x) = let a = x + 1 in let x = 100 in a + x", HSI_NL, "sh(x) = let x = x + 1 in x * 2", HSI_NL, "ch = let x = 10 in let y = x + 1 in let x = 20 in x + y", HSI_NL, "ask [g(5), sh(5), ch]"])
+t28_cap_out = hsd_desugar(t28_cap_src)
+t28_cap_exp = text(["g(x) = ((x + 1) + 100)", HSI_NL, "sh(x) = ((x + 1) * 2)", HSI_NL, "ch = (20 + (10 + 1))", HSI_NL, "ask [g(5), sh(5), ch]", HSI_NL])
+
+-- Nested `let` inside `expr1` and inside `यदि`
+t28_ln_src = text(["h(x) = let a = (let t = x + 1 in t * t) in यदि a > 10 तर्हि a + 1 अन्यथा a - 1", HSI_NL, "ask h(3)"])
+t28_ln_ds  = hsd_desugar_ex(t28_ln_src)
+t28_ln_pg  = hsa_parse_program(hsd_desugar_out(t28_ln_ds))
+
+t28_let_ok = (length(t28_d_ldv) > 20) * (t28_d_ldv == t28_d_lia) * (t28_d_ldv == t28_d_len) * (t28_cap_out == t28_cap_exp) * hsd_desugar_ok(t28_ln_ds) * hsa_prog_ok(t28_ln_pg)
+
+ask ["T28_HYGIENIC_LET_PASS", t28_let_ok]
+
+-- =============================================================================
+-- 4. BILINGUAL `Deva == IAST` PARITY (ALL 13 BUILTINS, OPERATORS, CONDITIONALS & IMPORTS)
+-- =============================================================================
+t28_bi_dv = text(["उपयोगः ", HSI_DQ, "core", HSI_DQ, HSI_NL, "उपयोगः ", HSI_DQ, "math", HSI_DQ, " ।", HSI_NL, "कार्यम् clamp(x) =", HSI_NL, "  स्थापय lo = न्यूनतमम्(x, 10)", HSI_NL, "  अन्तः", HSI_NL, "    स्थापय hi = अधिकतमम्(lo, 0)", HSI_NL, "    अन्तः", HSI_NL, "      यदि hi > 5", HSI_NL, "        तर्हि (hi विभज्य 2) + (hi शेषः 3)", HSI_NL, "        अन्यथा चिह्नम्(hi - 2)", HSI_NL, "कार्यम् step(g) = (g + अनुदिशम्(g, 0) + (अत्र at [0])) शेषः 997", HSI_NL, "पृच्छ [clamp(8), clamp(3), सम्पूर्णम्([[3, 2], [5, 3]]) at ", HSI_DQ, "number", HSI_DQ, ", अनुपातः(6, 4), दैर्घ्यम्(भाजकाः(12)), शून्यम्(0), सम्पूर्णम्(उन्नयनम्(read(1, 5, 1))) at ", HSI_DQ, "number", HSI_DQ, ", कुलम्(step(धारणम्(square(2), [4, 4], 3)) अनन्तरम् 2)]", HSI_NL])
+
+t28_bi_ia = text(["upayogaḥ ", HSI_DQ, "core", HSI_DQ, HSI_NL, "upayogaḥ ", HSI_DQ, "math", HSI_DQ, HSI_NL, "kāryam clamp(x) =", HSI_NL, "  sthāpaya lo = nyūnatamam(x, 10)", HSI_NL, "  antaḥ", HSI_NL, "    sthāpaya hi = adhikatamam(lo, 0)", HSI_NL, "    antaḥ", HSI_NL, "      yadi hi > 5", HSI_NL, "        tarhi (hi vibhajya 2) + (hi śeṣaḥ 3)", HSI_NL, "        anyathā cihnam(hi - 2)", HSI_NL, "kāryam step(g) = (g + anudiśam(g, 0) + (atra at [0])) śeṣaḥ 997", HSI_NL, "pṛccha [clamp(8), clamp(3), sampūrṇam([[3, 2], [5, 3]]) at ", HSI_DQ, "number", HSI_DQ, ", anupātaḥ(6, 4), dairghyam(bhājakāḥ(12)), śūnyam(0), sampūrṇam(unnayanam(read(1, 5, 1))) at ", HSI_DQ, "number", HSI_DQ, ", kulam(step(dhāraṇam(square(2), [4, 4], 3)) anantaram 2)]", HSI_NL])
+
+t28_bi_ds_dv = hsd_desugar_ex(t28_bi_dv)
+t28_bi_ds_ia = hsd_desugar_ex(t28_bi_ia)
+t28_bi_out_dv = hsd_desugar_out(t28_bi_ds_dv)
+t28_bi_out_ia = hsd_desugar_out(t28_bi_ds_ia)
+t28_bi_pg     = hsa_parse_program(t28_bi_out_dv)
+t28_bi_dg_dv  = hsd_diagnose("bi_deva.hny", t28_bi_dv)
+t28_bi_dg_ia  = hsd_diagnose("bi_iast.hny", t28_bi_ia)
+
+-- Import extraction across Devanagari, IAST, and English `use`
+t28_imp_dv = hsd_extract_imports(t28_bi_dv)
+t28_imp_ia = hsd_extract_imports(t28_bi_ia)
+t28_imp_en = hsd_extract_imports(text(["use ", HSI_DQ, "core", HSI_DQ, HSI_NL, "use ", HSI_DQ, "math", HSI_DQ, HSI_NL, "ask 1"]))
+t28_imp_ok = (hsd_import_count(t28_bi_dv) == 2) * (hsa_top(t28_imp_dv) == "core") * (hsa_top(hsa_pop(t28_imp_dv)) == "math") * (hsd_extract_imports_text(t28_bi_dv) == hsd_extract_imports_text(t28_bi_ia)) * (hsd_extract_imports_text(t28_bi_dv) == hsd_extract_imports_text(t28_imp_en_src))
+t28_imp_en_src = text(["use ", HSI_DQ, "core", HSI_DQ, HSI_NL, "use ", HSI_DQ, "math", HSI_DQ, HSI_NL, "ask 1"])
+
+-- Non-boolean condition `यदि 5 तर्हि 10 अन्यथा 20` lowers to `[20, 10] at [(5) != 0]`
+t28_c5_out = hsd_desugar("पृच्छ यदि 5 तर्हि 10 अन्यथा 20")
+t28_c5_exp = text(["ask [20, 10] at [(5) != 0]", HSI_NL])
+
+t28_bi_ok = hsd_desugar_ok(t28_bi_ds_dv) * hsd_desugar_ok(t28_bi_ds_ia) * (t28_bi_out_dv == t28_bi_out_ia) * hsa_prog_ok(t28_bi_pg) * (hsa_prog_nfuncs(t28_bi_pg) == 4) * (hsa_prog_nasks(t28_bi_pg) == 1) * hsd_diag_clean(t28_bi_dg_dv) * hsd_diag_clean(t28_bi_dg_ia) * t28_imp_ok * (t28_c5_out == t28_c5_exp)
+
+ask ["T28_BILINGUAL_PARITY_IMPORTS_PASS", t28_bi_ok]
+
+-- =============================================================================
+-- 5. HUMAN-GRADE BILINGUAL `file:line:col` DIAGNOSTICS & PLANTED FAULTS (ALL 7 CLASSES)
+-- =============================================================================
+-- 5a. E001: Unterminated string literal at line 2, col 10
+t28_f_str = hsd_diagnose("f_str.hny", text(["x = 1", HSI_NL, "s = ", HSI_DQ, "unclosed"]))
+t28_f_str_d = hsa_top(hsd_diag_list(t28_f_str))
+t28_e1_ok = (hsd_diag_errs(t28_f_str) == 1) * hsd_diag_has_code(t28_f_str, HSD_DIAG_UNCLOSED_STR) * ((t28_f_str_d at [2]) == 2) * ((t28_f_str_d at [3]) == 5)
+
+-- 5b. E002 & E003: Unclosed `(` at 2:8 and unexpected `]` at 1:12 and mismatched `(]`
+t28_f_opn = hsd_diagnose("f_opn.hny", text(["a = 1", HSI_NL, "f(x) = (x + 1"]))
+t28_f_opn_d = hsa_top(hsd_diag_list(t28_f_opn))
+t28_f_cls = hsd_diagnose("f_cls.hny", "ask (1 + 2])")
+t28_e23_ok = (hsd_diag_errs(t28_f_opn) == 1) * hsd_diag_has_code(t28_f_opn, HSD_DIAG_UNMATCHED_OPEN) * ((t28_f_opn_d at [2]) == 2) * ((t28_f_opn_d at [3]) == 8) * (hsd_diag_errs(t28_f_cls) >= 1) * hsd_diag_has_code(t28_f_cls, HSD_DIAG_UNMATCHED_CLOSE)
+
+-- 5c. E004: Malformed `यदि...तर्हि...अन्यथा` (missing `अन्यथा`, missing `तर्हि`, stray `अन्यथा`)
+t28_f_if1 = hsd_diagnose("f_if1.hny", "ask यदि x > 0 तर्हि 1")
+t28_f_if2 = hsd_diagnose("f_if2.hny", "ask यदि x > 0")
+t28_f_if3 = hsd_diagnose("f_if3.hny", "ask 1 अन्यथा 2")
+t28_f_if4 = hsd_diagnose("f_if4.hny", "ask यदि x > 0 तर्हि 1 अन्यथा")
+t28_e4_ok = hsd_diag_has_code(t28_f_if1, HSD_DIAG_BAD_IF) * hsd_diag_has_code(t28_f_if2, HSD_DIAG_BAD_IF) * hsd_diag_has_code(t28_f_if3, HSD_DIAG_BAD_IF) * hsd_diag_has_code(t28_f_if4, HSD_DIAG_BAD_IF) * (hsd_desugar_ok(hsd_desugar_ex("ask यदि x > 0 तर्हि 1")) == 0)
+
+-- 5d. E005: Malformed `स्थापय`/`let...in` (missing `in`, missing `=`, missing body, stray `अन्तः`)
+t28_f_lt1 = hsd_diagnose("f_lt1.hny", "ask let x = 1")
+t28_f_lt2 = hsd_diagnose("f_lt2.hny", "ask स्थापय x 1 अन्तः 2")
+t28_f_lt3 = hsd_diagnose("f_lt3.hny", "ask let x = 1 in")
+t28_f_lt4 = hsd_diagnose("f_lt4.hny", "ask 1 अन्तः 2")
+t28_e5_ok = hsd_diag_has_code(t28_f_lt1, HSD_DIAG_BAD_LET) * hsd_diag_has_code(t28_f_lt2, HSD_DIAG_BAD_LET) * hsd_diag_has_code(t28_f_lt3, HSD_DIAG_BAD_LET) * hsd_diag_has_code(t28_f_lt4, HSD_DIAG_BAD_LET) * (hsd_desugar_ok(hsd_desugar_ex("ask let x = 1")) == 0)
+
+-- 5e. E006: Duplicate top-level definition (line 2 vs line 4)
+t28_f_dup = hsd_diagnose("f_dup.hny", text(["-- defs", HSI_NL, "sq(x) = x * x", HSI_NL, "inc(x) = x + 1", HSI_NL, "sq(x) = x + 2", HSI_NL, "ask sq(3)"]))
+t28_f_dup_d = hsa_top(hsd_diag_list(t28_f_dup))
+t28_e6_ok = (hsd_diag_errs(t28_f_dup) == 1) * hsd_diag_has_code(t28_f_dup, HSD_DIAG_DUP_DEF) * ((t28_f_dup_d at [2]) == 4) * ((t28_f_dup_d at [3]) == 1)
+
+-- 5f. E007: Unlabelled `until(...)` at line 3, col 10 (vs clean tagged `until(...)`)
+t28_f_unt = hsd_diagnose("f_unt.hny", text(["s(i) = i + 1", HSI_NL, "d(i) = i >= 5", HSI_NL, "r = until(s(0), d)", HSI_NL, "ask r"]))
+t28_f_unt_d = hsa_top(hsd_diag_list(t28_f_unt))
+t28_e7_ok = (hsd_diag_errs(t28_f_unt) == 1) * hsd_diag_has_code(t28_f_unt, HSD_DIAG_UNLAB_UNTIL) * ((t28_f_unt_d at [2]) == 3) * ((t28_f_unt_d at [3]) == 5)
+
+-- 5g. W008 & W009: `a - b div 2` / `a + b mod 2` precedence warning + leading unary `-N` warning (and 0 warnings on safe forms!)
+t28_w_dm1  = hsd_diagnose("w_dm1.hny", "g(a, b) = a - b div 2")
+t28_w_dm2  = hsd_diagnose("w_dm2.hny", "g(a, b) = a + b mod 3")
+t28_w_dmok = hsd_diagnose("w_dmok.hny", "g(a, b) = a - (b div 2)")
+t28_w_neg1 = hsd_diagnose("w_neg1.hny", "ask [-1, 2]")
+t28_w_neg2 = hsd_diagnose("w_neg2.hny", "ask f(1, -2)")
+t28_w_ngok = hsd_diagnose("w_ngok.hny", "ask [0 - 1, 2]")
+t28_w89_ok = (hsd_diag_errs(t28_w_dm1) == 0) * (hsd_diag_warns(t28_w_dm1) == 1) * hsd_diag_has_code(t28_w_dm1, HSD_DIAG_DIVMOD_PREC) * (hsd_diag_warns(t28_w_dm2) == 1) * hsd_diag_has_code(t28_w_dm2, HSD_DIAG_DIVMOD_PREC) * hsd_diag_clean(t28_w_dmok) * (hsd_diag_errs(t28_w_neg1) == 0) * (hsd_diag_warns(t28_w_neg1) == 1) * hsd_diag_has_code(t28_w_neg1, HSD_DIAG_UNARY_NEG) * (hsd_diag_warns(t28_w_neg2) == 1) * hsd_diag_has_code(t28_w_neg2, HSD_DIAG_UNARY_NEG) * hsd_diag_clean(t28_w_ngok)
+
+-- 5h. `hsd_check_syntax`: passes clean & warning-only, refuses error
+t28_cs_ok1 = (hsd_check_syntax("ok.hny", t28_bi_dv) at [0]) == 1
+t28_cs_ok2 = (hsd_check_syntax("warn.hny", "g(a, b) = a - b div 2") at [0]) == 1
+t28_cs_bad = (hsd_check_syntax("bad.hny", "f(x) = (x + 1") at [0]) == 0
+
+t28_diag_all_ok = t28_e1_ok * t28_e23_ok * t28_e4_ok * t28_e5_ok * t28_e6_ok * t28_e7_ok * t28_w89_ok * t28_cs_ok1 * t28_cs_ok2 * t28_cs_bad
+
+ask ["T28_DIAGNOSTICS_PLANTED_FAULTS_PASS", t28_diag_all_ok]
+
+-- =============================================================================
+-- 6. OVERALL LAYER C16 GATE VERDICT
+-- =============================================================================
+ask ["T28_ALL_PASS", t28_meta_ok * t28_fold_ok * t28_let_ok * t28_bi_ok * t28_diag_all_ok]

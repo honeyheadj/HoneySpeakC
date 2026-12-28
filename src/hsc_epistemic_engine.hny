@@ -1,0 +1,698 @@
+-- HONEYSPEAKC LAYER C19: FULL HONEY V1 SEMANTIC & EPISTEMIC SOVEREIGNTY ENGINE
+-- (`प्रमाणयन्त्रम्` / `pramāṇayantram`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_epistemic_engine.hny
+-- Version: v0.1.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO C++, ZERO Python, ZERO JavaScript!)
+-- Depends ONLY on Layer C1 (`src/hsc_ir.hny`) and Layer C14 (`src/hsc_ast_parser.hny`).
+-- Pure library ONLY: zero top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+-- Strict symbol prefix: ALL top-level identifiers use `hsq_` or `HSQ_` (0 ecosystem collisions).
+-- Every unavoidable variable-length `until()` carries `-- choice <sym>: <why>` on its preceding line,
+-- passing `./audit_stepping.sh --strict --c7-check` (0 unlabelled `until()`) and strict C14/C15 compilation.
+--
+-- Sections:
+--   1. Epistemic Standings ABI (6 disjoint standings, strict non-promotion) & Cons/List/Int Utilities
+--   2. Exact 64-bit Deterministic Primality, Primes, Factorization, Totient, Mobius & Turn/Order Engine
+--   3. Exact Quasicrystal Block & Symmetry Engine (100% Parity with `~/bin/hny`: square/five/hexagonal/eight/ten/twelve/block)
+--   4. Declarative `number`/`know` Arbitrary-Precision CRT Solver, Next-Reading Precision & Wall Witness
+--   5. Exact Ring Order (`order(B, m, x)`), Crystal Planting Solver & Synchronous Wall Detector
+--   6. Native `--orders N` Shuffled Order-Independence Verifier & Planted-Fault Detector
+
+-- =============================================================================
+-- SECTION 1: VERSION, 6-STANDING EPISTEMIC ABI & SAFE CONS/LIST/INT UTILITIES
+-- =============================================================================
+HSQ_VERSION    = "v0.1.0"
+
+-- Canonical 6-standing epistemic ABI (NEVER mix or promote standings!)
+HSQ_ST_DECIDED = 1
+HSQ_ST_CHOICE  = 2
+HSQ_ST_WALL    = 3
+HSQ_ST_LEARNED = 4
+HSQ_ST_NEW     = 5
+HSQ_ST_SILENT  = 6
+
+hsq_standing_ok(code)              = (code >= 1) * (code <= 6)
+hsq_standing_name(code)            = ["", "decided", "a choice", "a wall", "learned", "new", "silent"] at [code * hsq_standing_ok(code)]
+hsq_standing_is_deduced(code)      = ((code == HSQ_ST_DECIDED) + (code == HSQ_ST_CHOICE) + (code == HSQ_ST_WALL)) > 0
+hsq_standing_can_promote(src, dst) = (src == dst) * hsq_standing_ok(src)
+
+-- Safe scalar & formatting helpers (eager-eval safe in both ~/bin/hny and HNY64 ELF)
+hsq_pos1(v)    = [1, v] at [(v > 0)]
+hsq_abs(x)     = [x, 0 - x] at [(x < 0)]
+hsq_i2s(n)     = [text(n, 10), text(["-", text(0 - n, 10)])] at [(n < 0)]
+hsq_unp2(r)    = [r at 0, r at 1]
+hsq_unp3(r)    = [r at 0, r at 1, r at 2]
+hsq_unp4(r)    = [r at 0, r at 1, r at 2, r at 3]
+hsq_unp5(r)    = [r at 0, r at 1, r at 2, r at 3, r at 4]
+hsq_unp6(r)    = [r at 0, r at 1, r at 2, r at 3, r at 4, r at 5]
+
+-- Flat integer list equality & formatting (`[1, 2, 4]`)
+hsq_leq_step(a, b, i, n, ok) = [a, b, i + 1, n, ok * ((a at [i]) == (b at [i]))]
+hsq_leq_done(a, b, i, n, ok) = ((i >= n) + (1 - ok)) > 0
+-- choice hsq_list_eq: element-wise equality over flat integer lists
+hsq_list_eq_n(a, b, n) = until(hsq_leq_step(a, b, 0, n, 1), hsq_leq_done) at 4
+hsq_list_eq(a, b)      = [0, hsq_list_eq_n(a, b, [0, length(a)] at [(length(a) == length(b))])] at [(length(a) == length(b))]
+
+hsq_l2t_step(ls, i, n, acc) = [ls, i + 1, n, [text([acc, ", ", hsq_i2s(ls at [i])]), hsq_i2s(ls at [i])] at [(i == 0)]]
+hsq_l2t_done(ls, i, n, acc) = i >= n
+-- choice hsq_list_to_text: format flat integer list as "[a, b, ...]"
+hsq_list_to_text(ls) = text(["[", until(hsq_l2t_step(ls, 0, length(ls), ""), hsq_l2t_done) at 3, "]"])
+
+-- Cons-cell list utilities (over C14 HSA_EMPTY / hsa_push / hsa_pop / hsa_top / hsa_rev)
+hsq_cons_len(c) = hsa_len(c)
+
+hsq_cat_step(rem, k) = [hsa_pop(rem), k - 1]
+hsq_cat_done(rem, k) = ((k <= 0) + (hsa_len(rem) == 0)) > 0
+-- choice hsq_cons_at: O(idx) traversal to element idx of cons-list
+hsq_cons_at_ok(c, idx) = hsa_top(until(hsq_cat_step(c, idx), hsq_cat_done) at 0)
+hsq_cons_at(c, idx)    = [0, hsq_cons_at_ok([HSA_EMPTY, c] at [(idx >= 0) * (idx < hsa_len(c))], [0, idx] at [(idx >= 0) * (idx < hsa_len(c))])] at [(idx >= 0) * (idx < hsa_len(c))]
+
+hsq_ceq_step(a, b, ok) = [hsa_pop(a), hsa_pop(b), ok * (hsa_top(a) == hsa_top(b))]
+hsq_ceq_done(a, b, ok) = ((hsa_len(a) == 0) + (1 - ok)) > 0
+-- choice hsq_cons_eq: element-wise equality over integer cons-lists
+hsq_cons_eq_go(a, b) = until(hsq_ceq_step(a, b, 1), hsq_ceq_done) at 2
+hsq_cons_eq(a, b)    = [0, hsq_cons_eq_go([HSA_EMPTY, a] at [(hsa_len(a) == hsa_len(b))], [HSA_EMPTY, b] at [(hsa_len(a) == hsa_len(b))])] at [(hsa_len(a) == hsa_len(b))]
+
+hsq_csum_step(rem, s) = [hsa_pop(rem), s + hsa_top(rem)]
+hsq_csum_done(rem, s) = hsa_len(rem) == 0
+-- choice hsq_cons_sum: linear sum over integer cons-list
+hsq_cons_sum(c) = until(hsq_csum_step(c, 0), hsq_csum_done) at 1
+
+hsq_cprd_step(rem, p) = [hsa_pop(rem), p * hsa_top(rem)]
+hsq_cprd_done(rem, p) = hsa_len(rem) == 0
+-- choice hsq_cons_prod: linear product over integer cons-list
+hsq_cons_prod(c) = until(hsq_cprd_step(c, 1), hsq_cprd_done) at 1
+
+hsq_c2t_step(rem, first, acc) = [hsa_pop(rem), 0, [text([acc, ", ", hsq_i2s(hsa_top(rem))]), hsq_i2s(hsa_top(rem))] at [first]]
+hsq_c2t_done(rem, first, acc) = hsa_len(rem) == 0
+-- choice hsq_cons_to_text: format integer cons-list as "[a, b, ...]"
+hsq_cons_to_text(c) = text(["[", until(hsq_c2t_step(c, 1, ""), hsq_c2t_done) at 2, "]"])
+
+-- Pure Honey V1 signed decimal integer parser `[ok, val]` (works in both ~/bin/hny and HNY64 ELF)
+hsq_pi_skip_step(s, n, i) = [s, n, i + 1]
+hsq_pi_skip_done(s, n, i) = ((i >= n) + (1 - hsa_is_sp(hsa_b(s, n, i)))) > 0
+-- choice hsq_skip_sp: bounded leading whitespace skip
+hsq_skip_sp(s, n, i0) = until(hsq_pi_skip_step(s, n, i0), hsq_pi_skip_done) at 2
+
+hsq_pi_dig_step(s, n, i, acc, cnt) = [s, n, i + 1, (acc * 10) + (hsa_b(s, n, i) - 48), cnt + 1]
+hsq_pi_dig_done(s, n, i, acc, cnt) = ((i >= n) + (1 - hsa_is_dig(hsa_b(s, n, i)))) > 0
+-- choice hsq_parse_int: bounded signed decimal scan
+hsq_pi_scan(s, n, i0) = hsq_unp5(until(hsq_pi_dig_step(s, n, i0, 0, 0), hsq_pi_dig_done))
+hsq_pi_fin(s, n, neg, r) = [(r at [4] > 0) * (hsq_skip_sp(s, n, r at [2]) >= n), [r at [3], 0 - (r at [3])] at [neg]]
+hsq_pi_at(s, n, i0) = hsq_pi_fin(s, n, (i0 < n) * (hsa_b(s, n, i0) == 45), hsq_pi_scan(s, n, i0 + ((i0 < n) * ((hsa_b(s, n, i0) == 45) + (hsa_b(s, n, i0) == 43) > 0))))
+hsq_parse_int(s) = hsq_pi_at(s, length(s), hsq_skip_sp(s, length(s), 0))
+
+-- =============================================================================
+-- SECTION 2: EXACT 64-BIT PRIMALITY, PRIMES, FACTORIZATION, TOTIENT & TURN ENGINE
+-- =============================================================================
+-- Arbitrary-width O(log e) modular exponentiation: (base ^ exp) mod m
+hsq_pm_step(b, e, m, acc) = [(b * b) mod m, e div 2, m, [acc, (acc * b) mod m] at [(e mod 2)]]
+hsq_pm_done(b, e, m, acc) = e <= 0
+-- choice hsq_pow_mod: O(log e) binary modular exponentiation for 64-bit/BigInt exponents
+hsq_pow_mod(base, exp, m) = [0, until(hsq_pm_step(hsi_mod_pos(base, hsq_pos1(m)), exp * (exp >= 0) * (m > 0), hsq_pos1(m), 1 mod hsq_pos1(m)), hsq_pm_done) at 3] at [(m > 0)]
+
+-- Factor out powers of 2 from n - 1: returns `[d, s]` with `n - 1 = d * 2^s`, `d` odd
+hsq_tz_step(d, s) = [d div 2, s + 1]
+hsq_tz_done(d, s) = ((d <= 0) + ((d mod 2) == 1)) > 0
+-- choice hsq_tz2: O(log n) factor-of-2 stripping for Miller-Rabin
+hsq_tz2(v) = hsq_unp2(until(hsq_tz_step(v * (v > 0), 0), hsq_tz_done))
+
+-- Single Miller-Rabin witness check for base `a` against odd `n > 2` (returns 1 if passes)
+hsq_mr_sq_step(x, r, s, n, ok) = [(x * x) mod n, r + 1, s, n, (ok + (((x * x) mod n) == (n - 1))) > 0]
+hsq_mr_sq_done(x, r, s, n, ok) = (ok + (r >= (s - 1))) > 0
+-- choice hsq_mr_sq: O(s) repeated squaring witness check in Miller-Rabin
+hsq_mr_sq_loop(x0, s, n) = until(hsq_mr_sq_step(x0, 0, s, n, 0), hsq_mr_sq_done) at 4
+hsq_mr_after_x(x, s, n)  = [hsq_mr_sq_loop(x, [1, s] at [(s > 1) * (x != 1) * (x != (n - 1))], n), 1] at [((x == 1) + (x == (n - 1))) > 0]
+hsq_mr_witness(n, a, d, s) = [hsq_mr_after_x(hsq_pow_mod(a, [0, d] at [((a mod n) != 0)], n), s, n), 1] at [((a mod n) == 0)]
+
+-- Proven deterministic 12-base Miller-Rabin (exact for ALL n < 3.317e24 > 2^64!)
+HSQ_MR_BASES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
+hsq_mr_all_step(n, d, s, i, ok) = [n, d, s, i + 1, ok * hsq_mr_witness(n, HSQ_MR_BASES at [i], d, s)]
+hsq_mr_all_done(n, d, s, i, ok) = ((i >= 12) + (1 - ok)) > 0
+-- choice hsq_mr_all: 12-witness deterministic Miller-Rabin test
+hsq_mr_run(n, ds) = until(hsq_mr_all_step(n, ds at [0], ds at [1], 0, 1), hsq_mr_all_done) at 4
+
+hsq_is_small_p(n) = ((n == 2) + (n == 3) + (n == 5) + (n == 7) + (n == 11) + (n == 13) + (n == 17) + (n == 19) + (n == 23) + (n == 29) + (n == 31) + (n == 37)) > 0
+hsq_div_small_p(n) = (((n mod 2) == 0) + ((n mod 3) == 0) + ((n mod 5) == 0) + ((n mod 7) == 0) + ((n mod 11) == 0) + ((n mod 13) == 0) + ((n mod 17) == 0) + ((n mod 19) == 0) + ((n mod 23) == 0) + ((n mod 29) == 0) + ((n mod 31) == 0) + ((n mod 37) == 0)) > 0
+hsq_is_prime_big(n) = [hsq_mr_run([17, n] at [(n >= 1681)], hsq_tz2([16, n - 1] at [(n >= 1681)])), 1] at [(n < 1681)]
+hsq_is_prime_ge2(n) = [hsq_is_prime_big([41, n] at [(n >= 41) * (1 - hsq_div_small_p(n))]), 0] at [hsq_div_small_p(n)]
+hsq_is_prime(n)     = [[0, hsq_is_prime_ge2([4, n] at [(n >= 2)])] at [(n >= 2)], 1] at [hsq_is_small_p(n)]
+
+-- Exact list of primes <= n as ascending cons-cell list
+hsq_pu_step(k, n, acc) = [k + 2, n, [acc, hsa_push(acc, k)] at [hsq_is_prime(k)]]
+hsq_pu_done(k, n, acc) = k > n
+-- choice hsq_primes_upto: enumerate primes up to n via deterministic primality
+hsq_primes_upto(n) = [HSA_EMPTY, hsa_rev(until(hsq_pu_step(3, n * (n >= 2), hsa_push(HSA_EMPTY, 2)), hsq_pu_done) at 2)] at [(n >= 2)]
+hsq_prime_count_upto(n) = hsa_len(hsq_primes_upto(n))
+
+-- Exact prime factorization `hsq_prime_factors(n)` -> ascending cons-list of prime factors with multiplicity
+-- Uses 2, 3, and 6k +/- 1 wheel + early prime termination via `hsq_is_prime(rem)`
+hsq_pf_div_step(rem, d, st, acc) = [rem div d, d, st, hsa_push(acc, d)]
+hsq_pf_adv_small(rem, d, st, acc) = [[rem, d + st, 6 - st, acc], [rem, [3, 5] at [(d == 3)], 2, acc]] at [(d <= 3)]
+hsq_pf_step_nz(rem, d, st, acc) = [hsq_pf_adv_small(rem, d, st, acc), hsq_pf_div_step(rem, d, st, acc)] at [((rem mod d) == 0)]
+hsq_pf_step(rem, d, st, acc) = [hsq_pf_step_nz(rem, d, st, acc), [1, d, st, hsa_push(acc, rem)]] at [(((d * d) > rem) + hsq_is_prime(rem)) > 0]
+hsq_pf_done(rem, d, st, acc) = rem <= 1
+-- choice hsq_prime_factors: wheel factorization with deterministic prime early-exit
+hsq_prime_factors(n) = [HSA_EMPTY, hsa_rev(until(hsq_pf_step(n * (n >= 2), 2, 2, HSA_EMPTY), hsq_pf_done) at 3)] at [(n >= 2)]
+
+-- Group prime factors into prime powers `[p, e, p^e]` ascending cons-list
+hsq_pp_same(p, e, pe, rem, acc) = [p, e + 1, pe * p, hsa_pop(rem), acc]
+hsq_pp_diff(p, e, pe, rem, acc) = [hsa_top(rem), 1, hsa_top(rem), hsa_pop(rem), hsa_push(acc, [p, e, pe])]
+hsq_pp_step(p, e, pe, rem, acc) = [hsq_pp_diff(p, e, pe, rem, acc), hsq_pp_same(p, e, pe, rem, acc)] at [(hsa_top(rem) == p)]
+hsq_pp_done(p, e, pe, rem, acc) = hsa_len(rem) == 0
+-- choice hsq_prime_powers: group sorted prime factors into [p, e, p^e] tuples
+hsq_pp_run_u(pf)   = hsq_unp5(until(hsq_pp_step(hsa_top(pf), 1, hsa_top(pf), hsa_pop(pf), HSA_EMPTY), hsq_pp_done))
+hsq_pp_fin(r)      = hsa_rev(hsa_push(r at [4], [r at [0], r at [1], r at [2]]))
+hsq_prime_powers_pf(pf) = [HSA_EMPTY, hsq_pp_fin(hsq_pp_run_u([hsa_push(HSA_EMPTY, 2), pf] at [(hsa_len(pf) > 0)]))] at [(hsa_len(pf) > 0)]
+hsq_prime_powers(n) = hsq_prime_powers_pf(hsq_prime_factors(n))
+
+-- Exact Euler totient phi(n), Mobius mu(n), and cyclotomic ramified prime r(n)
+hsq_phi_step(rem, acc) = [hsa_pop(rem), acc * ((hsa_top(rem) at [0]) - 1) * ((hsa_top(rem) at [2]) div hsq_pos1(hsa_top(rem) at [0]))]
+hsq_phi_done(rem, acc) = hsa_len(rem) == 0
+-- choice hsq_euler_phi: product over prime powers for Euler totient
+hsq_euler_phi(n) = [0, [1, until(hsq_phi_step(hsq_prime_powers(n * (n > 1)), 1), hsq_phi_done) at 1] at [(n > 1)]] at [(n >= 1)]
+
+hsq_mu_step(rem, mu) = [hsa_pop(rem), [0, 0 - mu] at [((hsa_top(rem) at [1]) == 1)]]
+hsq_mu_done(rem, mu) = ((hsa_len(rem) == 0) + (mu == 0)) > 0
+-- choice hsq_mobius: product over prime powers for Mobius function
+hsq_mobius(n) = [0, [1, until(hsq_mu_step(hsq_prime_powers(n * (n > 1)), 1), hsq_mu_done) at 1] at [(n > 1)]] at [(n >= 1)]
+
+-- Ramified prime of Q(zeta_n): p if n = p^k or n = 2*p^k (p odd prime), else 1
+hsq_ram_pp2(p0, p1) = [1, p1 at [0]] at [((p0 at [0]) == 2) * ((p0 at [1]) == 1)]
+hsq_ram_pp(pp) = [[1, hsq_ram_pp2(hsa_top(pp), hsa_top(hsa_pop(pp)))] at [(hsa_len(pp) == 2)], hsa_top(pp) at [0]] at [(hsa_len(pp) == 1)]
+hsq_ramified_prime(n) = [1, hsq_ram_pp(hsq_prime_powers(n * (n >= 2)))] at [(n >= 2)]
+
+-- Exact Rational Turn Engine (`turn a/b`, `order(turn a/b)`, `whole_trace(turn a/b)`) — 100% Parity with ~/bin/hny
+hsq_turn_ok(a, b)      = (b > 0)
+hsq_turn_num_raw(a, b) = hsi_mod_pos(a, hsq_pos1(b))
+hsq_turn_g(a, b)       = gcd(hsq_turn_num_raw(a, b), hsq_pos1(b))
+hsq_turn(a, b)         = [[0, 0, 0], [1, hsq_turn_num_raw(a, b) div hsq_turn_g(a, b), hsq_pos1(b) div hsq_turn_g(a, b)]] at [(b > 0)]
+hsq_turn_order(a, b)   = [0, hsq_pos1(b) div hsq_turn_g(a, b)] at [(b > 0)]
+hsq_whole_trace_ord(o) = ((o == 1) + (o == 2) + (o == 3) + (o == 4) + (o == 6)) > 0
+hsq_whole_trace(a, b)  = hsq_whole_trace_ord(hsq_turn_order(a, b))
+
+-- =============================================================================
+-- SECTION 3: EXACT QUASICRYSTAL BLOCK & SYMMETRY ENGINE (100% PARITY WITH ~/bin/hny)
+-- =============================================================================
+-- Exact |Phi_n(c)| for n >= 3 and |c| >= 2 via Mobius inversion over divisors(n)
+hsq_pow_signed(c, d) = [hsq_abs(c) ^ d, 0 - (hsq_abs(c) ^ d)] at [(c < 0) * ((d mod 2) == 1)]
+hsq_cyc_step_m(n, c, ds, i, num, den, d, mu) = [n, c, ds, i + 1, [num, num * hsq_abs(hsq_pow_signed(c, d) - 1)] at [(mu == 1)], [den, den * hsq_abs(hsq_pow_signed(c, d) - 1)] at [(mu == (0 - 1))]]
+hsq_cyc_step(n, c, ds, i, num, den) = hsq_cyc_step_m(n, c, ds, i, num, den, ds at [i], hsq_mobius(n div hsq_pos1(ds at [i])))
+hsq_cyc_done(n, c, ds, i, num, den) = i >= length(ds)
+-- choice hsq_cyclotomic_abs: exact cyclotomic norm |Phi_n(c)| over divisors(n)
+hsq_cyc_run(n, c, ds) = hsq_unp6(until(hsq_cyc_step(n, c, ds, 0, 1, 1), hsq_cyc_done))
+hsq_cyc_div(r)        = (r at [4]) div hsq_pos1(r at [5])
+hsq_cyclotomic_abs(n, c) = [0, hsq_cyc_div(hsq_cyc_run([3, n] at [(n >= 3)], [2, c] at [(hsq_abs(c) >= 2)], divisors([3, n] at [(n >= 3)])))] at [(n >= 3) * (hsq_abs(c) >= 2)]
+
+-- Block Descriptor: [standing, n, c, rank, seed_index, rot_order, name_id, has_choice]
+-- name_id: 0=block, 1=square, 2=five, 3=hexagonal, 4=eight, 5=ten, 6=twelve
+hsq_blk_idx_phi(n, pv) = pv div gcd(hsq_pos1(pv), hsq_ramified_prime(n))
+hsq_blk_idx_raw(n, c)  = hsq_blk_idx_phi(n, hsq_cyclotomic_abs(n, c))
+hsq_blk_mk_valid(n, c, nid, ch, idx) = [[HSQ_ST_WALL, n, c, 0, 0, 0, nid, ch], [HSQ_ST_DECIDED, n, c, hsq_euler_phi(n), idx, lcm(2, n), nid, ch]] at [(idx > 1)]
+hsq_blk_make(n, c, nid, ch) = [[HSQ_ST_WALL, n, c, 0, 0, 0, nid, ch], hsq_blk_mk_valid(n, c, nid, ch, hsq_blk_idx_raw([3, n] at [(n >= 3)], [2, c] at [(hsq_abs(c) >= 2)]))] at [(n >= 3) * (hsq_abs(c) >= 2)]
+
+-- Public Honey V1 Quasicrystal Block Constructors (100% Parity with ~/bin/hny!)
+hsq_block(n, c)     = hsq_blk_make(n, c, 0, 0)
+hsq_square(c)       = hsq_blk_make(4, c, 1, 0)
+hsq_five(c)         = hsq_blk_make(5, c, 2, 0)
+hsq_hexagonal(c)    = hsq_blk_make(3, c, 3, 0)
+hsq_eight(c)        = hsq_blk_make(8, c, 4, 0)
+hsq_ten(c)          = hsq_blk_make(10, c, 5, 0)
+hsq_twelve(c)       = hsq_blk_make(12, c, 6, 1)
+
+hsq_block_standing(b)   = b at [0]
+hsq_block_ok(b)         = ((b at [0]) == HSQ_ST_DECIDED)
+hsq_block_n(b)          = b at [1]
+hsq_block_c(b)          = b at [2]
+hsq_block_rank(b)       = b at [3]
+hsq_block_index(b)      = b at [4]
+hsq_block_rot_order(b)  = b at [5]
+hsq_block_has_choice(b) = b at [7]
+hsq_rotations(b)        = [[], divisors(hsq_pos1(b at [5]))] at [hsq_block_ok(b)]
+hsq_rotations_count(b)  = length(hsq_rotations(b))
+
+-- Bilingual English / Devanagari / IAST block-name constructor
+hsq_blk_nid(w) = [[[[[[0, 1] at [((w == "square") + (w == "चतुरस्र") + (w == "caturasra")) > 0], 2] at [((w == "five") + (w == "पञ्चकोण") + (w == "pañcakoṇa")) > 0], 3] at [((w == "hexagonal") + (w == "षट्कोण") + (w == "ṣaṭkoṇa")) > 0], 4] at [((w == "eight") + (w == "अष्टकोण") + (w == "aṣṭakoṇa")) > 0], 5] at [((w == "ten") + (w == "दशकोण") + (w == "daśakoṇa")) > 0], 6] at [((w == "twelve") + (w == "द्वादशकोण") + (w == "dvādaśakoṇa")) > 0]
+hsq_block_by_name(w, c) = [hsq_block(0, c), hsq_square(c), hsq_five(c), hsq_hexagonal(c), hsq_eight(c), hsq_ten(c), hsq_twelve(c)] at [hsq_blk_nid(w)]
+
+-- =============================================================================
+-- SECTION 4: EXACT ARBITRARY-PRECISION CRT `know` SOLVER & WALL WITNESS ENGINE
+-- =============================================================================
+-- Exact Extended Euclidean Algorithm: returns [g, x, y] with a*x + b*y = g = gcd(a, b) (a, b >= 0)
+hsq_egcd_step(r0, r1, s0, s1, t0, t1) = [r1, r0 mod hsq_pos1(r1), s1, s0 - ((r0 div hsq_pos1(r1)) * s1), t1, t0 - ((r0 div hsq_pos1(r1)) * t1)]
+hsq_egcd_done(r0, r1, s0, s1, t0, t1) = r1 <= 0
+-- choice hsq_egcd: O(log min(a,b)) extended Euclidean algorithm for exact CRT
+hsq_egcd_run(a, b) = hsq_unp6(until(hsq_egcd_step(a, b, 1, 0, 0, 1), hsq_egcd_done))
+hsq_egcd_pack(r)   = [r at [0], r at [2], r at [4]]
+hsq_egcd(a, b)     = hsq_egcd_pack(hsq_egcd_run(a * (a >= 0), b * (b >= 0)))
+
+hsq_mod_inv_r(eg, m) = [0, hsi_mod_pos(eg at [1], hsq_pos1(m))] at [((eg at [0]) == 1) * (m > 0)]
+hsq_mod_inv(a, m)    = hsq_mod_inv_r(hsq_egcd(hsi_mod_pos(a, hsq_pos1(m)), hsq_pos1(m)), m)
+
+-- Minimal next-reading precision P that would decide `n mod q` given `n == R (mod M)`
+hsq_nr_step(rem, M, acc) = [hsa_pop(rem), M, [acc, acc * (hsa_top(rem) at [2])] at [((M mod hsq_pos1(hsa_top(rem) at [2])) != 0)]]
+hsq_nr_done(rem, M, acc) = hsa_len(rem) == 0
+-- choice hsq_next_reading: prime-power scan for minimal deciding reading precision
+hsq_next_reading(M, q) = [1, until(hsq_nr_step(hsq_prime_powers(q * (q > 1) * (M > 0)), hsq_pos1(M), 1), hsq_nr_done) at 2] at [(q > 1) * (M > 0)]
+
+-- Premise cons-list helpers: each premise is `[m, r]`
+hsq_prem_add(ps, m, r) = hsa_push(ps, [m, r])
+
+-- Find exact earlier premise `[m1, r1]` conflicting with `[m2, r2]` -> `[m1, r1, m2, r2, g]`
+hsq_fc_is_hit(p1, m2, r2) = (hsi_mod_pos((p1 at [1]) - r2, gcd(hsq_pos1(p1 at [0]), hsq_pos1(m2))) != 0)
+hsq_fc_step(rem, m2, r2, wit) = [hsa_pop(rem), m2, r2, [wit, [hsa_top(rem) at [0], hsa_top(rem) at [1], m2, r2, gcd(hsq_pos1(hsa_top(rem) at [0]), hsq_pos1(m2))]] at [((wit at [4]) == 0) * hsq_fc_is_hit(hsa_top(rem), m2, r2)]]
+hsq_fc_done(rem, m2, r2, wit) = ((hsa_len(rem) == 0) + ((wit at [4]) > 0)) > 0
+-- choice hsq_find_conflict: locate exact pairwise conflicting premise witness
+hsq_find_conflict(seen, m2, r2) = until(hsq_fc_step(seen, m2, r2, [0, 0, 0, 0, 0]), hsq_fc_done) at 3
+
+-- Merge one premise `[m, r]` into `[ok, st, M, R, seen, wit]`
+hsq_kn_merge_ok(M, R, m, rn, g, u, seen) = [1, HSQ_ST_DECIDED, (M div g) * m, hsi_mod_pos(R + (M * hsi_mod_pos(((rn - R) div g) * u, m div g)), (M div g) * m), hsa_push(seen, [m, rn]), [0, 0, 0, 0, 0]]
+hsq_kn_merge_g(M, R, m, rn, g, seen)     = [hsq_kn_merge_ok(M, R, m, rn, g, hsq_egcd(M div g, m div g) at [1], seen), [0, HSQ_ST_WALL, M, R, seen, hsq_find_conflict([HSA_EMPTY, seen] at [(hsi_mod_pos(R - rn, g) != 0)], m, rn)]] at [(hsi_mod_pos(R - rn, g) != 0)]
+hsq_kn_one(M, R, m, r, seen)             = [[0, HSQ_ST_SILENT, M, R, seen, [m, r, 0, 0, 0]], hsq_kn_merge_g(M, R, hsq_pos1(m), hsi_mod_pos(r, hsq_pos1(m)), gcd(M, hsq_pos1(m)), seen)] at [(m > 0)]
+
+-- Solve cons-list of `[m, r]` premises -> `[ok, standing, M, R, count, witness]`
+hsq_sk_apply(rem, res) = [hsa_pop(rem), res at [0], res at [1], res at [2], res at [3], res at [4], res at [5]]
+hsq_sk_step(rem, ok, st, M, R, seen, wit) = hsq_sk_apply(rem, hsq_kn_one(M, R, hsa_top(rem) at [0], hsa_top(rem) at [1], seen))
+hsq_sk_done(rem, ok, st, M, R, seen, wit) = ((hsa_len(rem) == 0) + (1 - ok)) > 0
+-- choice hsq_solve_know: sequential exact CRT merge across all premises with conflict witness
+hsq_sk_run(ps) = hsa_unp7(until(hsq_sk_step(ps, 1, HSQ_ST_DECIDED, 1, 0, HSA_EMPTY, [0, 0, 0, 0, 0]), hsq_sk_done))
+hsq_sk_pack(n, r) = [r at [1], r at [2], r at [3], r at [4], n, r at [6]]
+hsq_solve_know(premises) = hsq_sk_pack(hsa_len(premises), hsq_sk_run(premises))
+
+-- Build open choice options `[base + j * gq]` up to min(n_opt, 64)
+hsq_opt_step(base, gq, j, lim, acc) = [base, gq, j + 1, lim, hsa_push(acc, base + (j * gq))]
+hsq_opt_done(base, gq, j, lim, acc) = j >= lim
+-- choice hsq_know_options: enumerate open residues for a choice reading
+hsq_know_options(base, gq, n_opt) = hsa_rev(until(hsq_opt_step(base, gq, 0, hsi_min2(n_opt, 64), HSA_EMPTY), hsq_opt_done) at 4)
+
+-- Answer `ask n mod q` from solved state -> `[standing, value_or_base, n_options, next_reading, options_cons, witness]`
+hsq_ka_choice(M, R, q, gq) = [HSQ_ST_CHOICE, hsi_mod_pos(R, gq), q div gq, hsq_next_reading(M, q), hsq_know_options(hsi_mod_pos(R, gq), gq, q div gq), [0, 0, 0, 0, 0]]
+hsq_ka_dec(R, q)           = [HSQ_ST_DECIDED, hsi_mod_pos(R, q), 1, 1, hsa_push(HSA_EMPTY, hsi_mod_pos(R, q)), [0, 0, 0, 0, 0]]
+hsq_ka_valid(M, R, q)      = [hsq_ka_choice(M, R, [1, q] at [((M mod q) != 0)], gcd(M, [1, q] at [((M mod q) != 0)])), hsq_ka_dec(R, q)] at [((M mod q) == 0)]
+hsq_know_ask_mod(solved, q) = [[solved at [1], 0, 0, 0, HSA_EMPTY, solved at [5]], [[HSQ_ST_SILENT, 0, 0, 0, HSA_EMPTY, [0, 0, 0, 0, 0]], hsq_ka_valid(solved at [2], solved at [3], hsq_pos1(q))] at [(q > 0)]] at [((solved at [0]) == 1)]
+
+-- Answer `ask n` (unbounded precision) -> `[standing, R, M, 0, HSA_EMPTY, witness]`
+hsq_know_ask_var(solved) = [[solved at [1], 0, 0, 0, HSA_EMPTY, solved at [5]], [HSQ_ST_CHOICE, solved at [3], solved at [2], 0, HSA_EMPTY, [0, 0, 0, 0, 0]]] at [((solved at [0]) == 1)]
+
+-- Declarative `number` / `know` / `ask` source evaluator (`hsq_eval_know_src(src)`)
+-- Variable table `vt` is cons-list of `[var_name, premises_cons]`
+hsq_vt_get_step(rem, nm, found, ps) = [hsa_pop(rem), nm, (found + ((hsa_top(rem) at [0]) == nm)) > 0, [ps, hsa_top(rem) at [1]] at [(1 - found) * ((hsa_top(rem) at [0]) == nm)]]
+hsq_vt_get_done(rem, nm, found, ps) = ((hsa_len(rem) == 0) + found) > 0
+-- choice hsq_vt_get: lookup variable premises in declarative variable table
+hsq_vt_get(vt, nm) = hsq_unp4(until(hsq_vt_get_step(vt, nm, 0, HSA_EMPTY), hsq_vt_get_done))
+
+hsq_vt_put_step(rem, nm, m, r, hit, acc) = [hsa_pop(rem), nm, m, r, (hit + ((hsa_top(rem) at [0]) == nm)) > 0, hsa_push(acc, [hsa_top(rem), [nm, hsa_push(hsa_top(rem) at [1], [m, r])]] at [((hsa_top(rem) at [0]) == nm)])]
+hsq_vt_put_done(rem, nm, m, r, hit, acc) = hsa_len(rem) == 0
+hsq_vt_add_r(r, nm, m, rval) = [hsa_push(hsa_rev(r at [5]), [nm, hsa_push(HSA_EMPTY, [m, rval])]), hsa_rev(r at [5])] at [(r at [4])]
+-- choice hsq_vt_add: append [m, r] premise to variable in declarative table
+hsq_vt_add(vt, nm, m, rval)  = hsq_vt_add_r(hsq_unp6(until(hsq_vt_put_step(vt, nm, m, rval, 0, HSA_EMPTY), hsq_vt_put_done)), nm, m, rval)
+hsq_vt_decl(vt, nm)          = [hsa_push(vt, [nm, HSA_EMPTY]), vt] at [(hsq_vt_get(vt, nm) at [2])]
+
+-- Parse signed integer token(s) from C14 token cons-list -> `[ok, val, rem_toks]`
+hsq_tk_sint_neg(rm1) = [[0, 0, rm1], [1, 0 - hsa_tk_int(hsa_top(rm1)), hsa_pop(rm1)]] at [(hsa_len(rm1) > 0) * (hsa_tk_kind(hsa_top(rm1)) == HSA_TK_INT)]
+hsq_tk_sint_zsub(rm2) = [[0, 0, rm2], [1, 0 - hsa_tk_int(hsa_top(rm2)), hsa_pop(rm2)]] at [(hsa_len(rm2) > 0) * (hsa_tk_kind(hsa_top(rm2)) == HSA_TK_INT)]
+hsq_tk_sint_int(rm) = [[1, hsa_tk_int(hsa_top(rm)), hsa_pop(rm)], hsq_tk_sint_zsub(hsa_pop(hsa_pop(rm)))] at [(hsa_tk_int(hsa_top(rm)) == 0) * (hsa_len(hsa_pop(rm)) > 0) * (hsa_tk_kind(hsa_top(hsa_pop(rm))) == HSA_TK_MINUS)]
+hsq_tk_sint(rm) = [[[0, 0, rm], hsq_tk_sint_int(rm)] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_INT)], hsq_tk_sint_neg(hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_MINUS)]
+
+-- Parse one declarative `know` / `number` / `ask` line tokens -> `[vt, res_cons, nw, nc, nd, err]`
+hsq_ek_know_m(vt, res, nw, nc, nd, nm, rval, rm) = [[vt, res, nw, nc, nd, 1], [hsq_vt_add(vt, nm, hsa_tk_int(hsa_top(rm)), rval), res, nw, nc, nd, 0]] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_INT)]
+hsq_ek_know_mod(vt, res, nw, nc, nd, nm, sr) = [[vt, res, nw, nc, nd, 1], hsq_ek_know_m(vt, res, nw, nc, nd, nm, sr at [1], hsa_pop(sr at [2]))] at [(sr at [0]) * (hsa_len(sr at [2]) > 0) * (hsa_tk_kind(hsa_top(sr at [2])) == HSA_TK_MOD)]
+hsq_ek_know_eq(vt, res, nw, nc, nd, nm, rm) = [[vt, res, nw, nc, nd, 1], hsq_ek_know_mod(vt, res, nw, nc, nd, nm, hsq_tk_sint(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ASSIGN)]
+hsq_ek_know(vt, res, nw, nc, nd, rm) = [[vt, res, nw, nc, nd, 1], hsq_ek_know_eq(vt, res, nw, nc, nd, hsa_tk_txt(hsa_top(rm)), hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID)]
+
+hsq_ek_rec(vt, res, nw, nc, nd, ans) = [vt, hsa_push(res, ans), nw + ((ans at [0]) == HSQ_ST_WALL), nc + ((ans at [0]) == HSQ_ST_CHOICE), nd + ((ans at [0]) == HSQ_ST_DECIDED), 0]
+hsq_ek_ask_mod(vt, res, nw, nc, nd, slv, rm) = [[vt, res, nw, nc, nd, 1], hsq_ek_rec(vt, res, nw, nc, nd, hsq_know_ask_mod(slv, hsa_tk_int(hsa_top(rm))))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_INT)]
+hsq_ek_ask_slv(vt, res, nw, nc, nd, slv, rm) = [hsq_ek_rec(vt, res, nw, nc, nd, hsq_know_ask_var(slv)), hsq_ek_ask_mod(vt, res, nw, nc, nd, slv, hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_MOD)]
+hsq_ek_ask_vg(vt, res, nw, nc, nd, vg, rm)   = [[vt, res, nw, nc, nd, 0], hsq_ek_ask_slv(vt, res, nw, nc, nd, hsq_solve_know(hsa_rev(vg at [3])), rm)] at [(vg at [2])]
+hsq_ek_ask(vt, res, nw, nc, nd, rm)          = [[vt, res, nw, nc, nd, 0], hsq_ek_ask_vg(vt, res, nw, nc, nd, hsq_vt_get(vt, hsa_tk_txt(hsa_top(rm))), hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID)]
+
+hsq_ek_num(vt, res, nw, nc, nd, rm) = [[vt, res, nw, nc, nd, 1], [hsq_vt_decl(vt, hsa_tk_txt(hsa_top(rm))), res, nw, nc, nd, 0]] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID)]
+
+-- Line dispatch: 0=ignore, 1=number, 2=know, 3=ask
+hsq_ek_act(toks) = [[[0, 1] at [(hsa_len(toks) > 0) * (hsa_tk_kind(hsa_top(toks)) == HSA_TK_ID) * (hsa_tk_txt(hsa_top(toks)) == "number")], 2] at [(hsa_len(toks) > 0) * (hsa_tk_kind(hsa_top(toks)) == HSA_TK_ID) * (hsa_tk_txt(hsa_top(toks)) == "know")], 3] at [(hsa_len(toks) > 0) * (hsa_tk_kind(hsa_top(toks)) == HSA_TK_ASK)]
+hsq_ek_line_d(vt, res, nw, nc, nd, toks, act) = [[vt, res, nw, nc, nd, 0], hsq_ek_num(vt, res, nw, nc, nd, [HSA_EMPTY, hsa_pop(toks)] at [(act == 1)]), hsq_ek_know(vt, res, nw, nc, nd, [HSA_EMPTY, hsa_pop(toks)] at [(act == 2)]), hsq_ek_ask(vt, res, nw, nc, nd, [HSA_EMPTY, hsa_pop(toks)] at [(act == 3)])] at [act]
+hsq_ek_line_t(vt, res, nw, nc, nd, toks) = hsq_ek_line_d(vt, res, nw, nc, nd, toks, hsq_ek_act(toks))
+
+hsq_ek_apply(src, n, j, r) = [src, n, j + 1, r at [0], r at [1], [r at [2], r at [3], r at [4], r at [5]]]
+hsq_ek_one(src, n, i, j, vt, res, st4) = [[src, n, j + 1, vt, res, st4], hsq_ek_apply(src, n, j, hsq_ek_line_t(vt, res, st4 at [0], st4 at [1], st4 at [2], hsa_tokenize(hsa_sl(src, n, i, j))))] at [(j > i)]
+hsq_ek_step(src, n, i, vt, res, st4) = hsq_ek_one(src, n, i, hsa_find_nl(src, n, i), vt, res, st4)
+hsq_ek_done(src, n, i, vt, res, st4) = ((i >= n) + ((st4 at [3]) > 0)) > 0
+-- choice hsq_eval_know_src: line-by-line declarative number/know/ask evaluator
+hsq_ek_run(src) = hsq_unp6(until(hsq_ek_step(src, length(src), 0, HSA_EMPTY, HSA_EMPTY, [0, 0, 0, 0]), hsq_ek_done))
+hsq_ek_pack(r)  = [((r at [5]) at [3]) == 0, hsa_rev(r at [4]), (r at [5]) at [0], (r at [5]) at [1], (r at [5]) at [2], r at [3]]
+-- Returns `[ok, results_cons, wall_count, choice_count, decided_count, vars_table]`
+hsq_eval_know_src(src) = hsq_ek_pack(hsq_ek_run(src))
+
+-- =============================================================================
+-- SECTION 5: EXACT RING ORDER (`order(B, m, x)`), CRYSTAL SOLVER & WALL DETECTOR
+-- =============================================================================
+-- Exact Z[i]/(m) engine order for square(c): u = ((c^2 - 1) + 2c i) / (c^2 + 1)
+hsq_sq_u_g(c, idx, m, gc) = [hsi_mod_pos((((c * c) - 1) div gc) * hsq_mod_inv(idx, m), m), hsi_mod_pos(((2 * c) div gc) * hsq_mod_inv(idx, m), m)]
+hsq_sq_u(c, idx, m) = hsq_sq_u_g(c, idx, m, gcd((c * c) + 1, 2))
+hsq_sq_mul_a(ua, ub, wa, wb, m) = hsi_mod_pos((ua * wa) - (ub * wb), m)
+hsq_sq_mul_b(ua, ub, wa, wb, m) = hsi_mod_pos((ua * wb) + (ub * wa), m)
+hsq_sq_ord_step(u, z, w, m, k, lim) = [u, z, [hsq_sq_mul_a(u at [0], u at [1], w at [0], w at [1], m), hsq_sq_mul_b(u at [0], u at [1], w at [0], w at [1], m)], m, k + 1, lim]
+hsq_sq_ord_done(u, z, w, m, k, lim) = ((k >= lim) + ((k > 0) * ((w at [0]) == (z at [0])) * ((w at [1]) == (z at [1])))) > 0
+-- choice hsq_order_sq: exact multiplicative orbit length in Z[i]/(m)
+hsq_order_sq_go(u, z, m) = until(hsq_sq_ord_step(u, z, z, m, 0, (m * m) + 2), hsq_sq_ord_done) at 4
+hsq_order_sq_z(c, idx, m, zx, zy) = [1, hsq_order_sq_go(hsq_sq_u(c, idx, m), [zx, zy], [1, m] at [((zx + zy) > 0) * (m > 1)])] at [((zx + zy) > 0) * (m > 1)]
+hsq_order_sq(c, idx, m, x, y)     = hsq_order_sq_z(c, idx, m, hsi_mod_pos(x, m), hsi_mod_pos(y, m))
+
+-- Exact Z[w]/(m) (w^2 = -1 - w) engine order for hexagonal(c): u = ((c^2 - 1) + (-2c - 1)w) / (c^2 + c + 1)
+hsq_hx_u_g(c, idx, m, gc) = [hsi_mod_pos((((c * c) - 1) div gc) * hsq_mod_inv(idx, m), m), hsi_mod_pos((((0 - (2 * c)) - 1) div gc) * hsq_mod_inv(idx, m), m)]
+hsq_hx_u(c, idx, m) = hsq_hx_u_g(c, idx, m, gcd((c * c) + c + 1, 3))
+hsq_hx_mul_a(ua, ub, wa, wb, m) = hsi_mod_pos((ua * wa) - (ub * wb), m)
+hsq_hx_mul_b(ua, ub, wa, wb, m) = hsi_mod_pos((ua * wb) + (ub * wa) - (ub * wb), m)
+hsq_hx_ord_step(u, z, w, m, k, lim) = [u, z, [hsq_hx_mul_a(u at [0], u at [1], w at [0], w at [1], m), hsq_hx_mul_b(u at [0], u at [1], w at [0], w at [1], m)], m, k + 1, lim]
+hsq_hx_ord_done(u, z, w, m, k, lim) = ((k >= lim) + ((k > 0) * ((w at [0]) == (z at [0])) * ((w at [1]) == (z at [1])))) > 0
+-- choice hsq_order_hx: exact multiplicative orbit length in Z[omega]/(m)
+hsq_order_hx_go(u, z, m) = until(hsq_hx_ord_step(u, z, z, m, 0, (m * m) + 2), hsq_hx_ord_done) at 4
+hsq_order_hx_z(c, idx, m, zx, zy) = [1, hsq_order_hx_go(hsq_hx_u(c, idx, m), [zx, zy], [1, m] at [((zx + zy) > 0) * (m > 1)])] at [((zx + zy) > 0) * (m > 1)]
+hsq_order_hx(c, idx, m, x, y)     = hsq_order_hx_z(c, idx, m, hsi_mod_pos(x, m), hsi_mod_pos(y, m))
+
+-- Exact rank-4 cyclotomic ring order for eight(c) (t^4 = -1), twelve(c) (t^4 = t^2 - 1), five(c)/ten(c)
+-- Simultaneous multiplication s^k * z == sbar^k * z (mod Phi_n(t), m) — zero ring inversion needed!
+hsq_r4_red(n, p0, p1, p2, p3, p4, m) = [[[[hsi_mod_pos(p0 - p4, m), hsi_mod_pos(p1, m), hsi_mod_pos(p2, m), hsi_mod_pos(p3, m)], [hsi_mod_pos(p0 - p4, m), hsi_mod_pos(p1, m), hsi_mod_pos(p2 + p4, m), hsi_mod_pos(p3, m)]] at [(n == 12)], [hsi_mod_pos(p0 - p4, m), hsi_mod_pos(p1 - p4, m), hsi_mod_pos(p2 - p4, m), hsi_mod_pos(p3 - p4, m)]] at [(n == 5)], [hsi_mod_pos(p0 - p4, m), hsi_mod_pos(p1 + p4, m), hsi_mod_pos(p2 - p4, m), hsi_mod_pos(p3 + p4, m)]] at [(n == 10)]
+hsq_r4_mul_s(n, c, v, m) = hsq_r4_red(n, c * (v at [0]), (c * (v at [1])) - (v at [0]), (c * (v at [2])) - (v at [1]), (c * (v at [3])) - (v at [2]), 0 - (v at [3]), m)
+hsq_r4_ti(n, v, m) = [[[[hsi_mod_pos(v at [1], m), hsi_mod_pos(v at [2], m), hsi_mod_pos(v at [3], m), hsi_mod_pos(0 - (v at [0]), m)], [hsi_mod_pos(v at [1], m), hsi_mod_pos((v at [2]) + (v at [0]), m), hsi_mod_pos(v at [3], m), hsi_mod_pos(0 - (v at [0]), m)]] at [(n == 12)], [hsi_mod_pos((v at [1]) - (v at [0]), m), hsi_mod_pos((v at [2]) - (v at [0]), m), hsi_mod_pos((v at [3]) - (v at [0]), m), hsi_mod_pos(0 - (v at [0]), m)]] at [(n == 5)], [hsi_mod_pos((v at [1]) + (v at [0]), m), hsi_mod_pos((v at [2]) - (v at [0]), m), hsi_mod_pos((v at [3]) + (v at [0]), m), hsi_mod_pos(0 - (v at [0]), m)]] at [(n == 10)]
+hsq_r4_mul_sb2(c, v, tv, m) = [hsi_mod_pos((c * (v at [0])) - (tv at [0]), m), hsi_mod_pos((c * (v at [1])) - (tv at [1]), m), hsi_mod_pos((c * (v at [2])) - (tv at [2]), m), hsi_mod_pos((c * (v at [3])) - (tv at [3]), m)]
+hsq_r4_mul_sb(n, c, v, m) = hsq_r4_mul_sb2(c, v, hsq_r4_ti(n, v, m), m)
+hsq_r4_eq(a, b) = ((a at [0]) == (b at [0])) * ((a at [1]) == (b at [1])) * ((a at [2]) == (b at [2])) * ((a at [3]) == (b at [3]))
+hsq_r4_ord_step(n, c, m, lv, rv, k) = [n, c, m, hsq_r4_mul_s(n, c, lv, m), hsq_r4_mul_sb(n, c, rv, m), k + 1]
+hsq_r4_ord_done(n, c, m, lv, rv, k) = ((k >= 20000) + ((k > 0) * hsq_r4_eq(lv, rv))) > 0
+-- choice hsq_order_r4: exact multiplicative orbit length in rank-4 cyclotomic ring Z[zeta_n]/(m)
+hsq_order_r4_go(n, c, m, zx, zy) = until(hsq_r4_ord_step(n, c, m, [zx, zy, 0, 0], [zx, zy, 0, 0], 0), hsq_r4_ord_done) at 5
+hsq_order_r4_z(n, c, m, zx, zy)  = [1, hsq_order_r4_go(n, c, [1, m] at [((zx + zy) > 0) * (m > 1)], zx, zy)] at [((zx + zy) > 0) * (m > 1)]
+hsq_order_r4(n, c, m, x, y)      = hsq_order_r4_z(n, c, m, hsi_mod_pos(x, m), hsi_mod_pos(y, m))
+
+-- Unified exact `hsq_order_at(B, stage, x, y)` and `hsq_order_stage(B, stage)` (100% Parity with ~/bin/hny!)
+hsq_ord_valid(B, stage) = hsq_block_ok(B) * (stage >= 1) * (gcd(hsq_pos1(stage), hsq_pos1(hsq_block_index(B))) == 1)
+hsq_ord_disp(n, c, idx, m, x, y) = [[hsq_order_r4(n, c, [1, m] at [(n != 4) * (n != 3)], x, y), hsq_order_hx(c, idx, [1, m] at [(n == 3)], x, y)] at [(n == 3)], hsq_order_sq(c, idx, [1, m] at [(n == 4)], x, y)] at [(n == 4)]
+hsq_order_at(B, stage, x, y) = [0, hsq_ord_disp(hsq_block_n(B), hsq_block_c(B), hsq_block_index(B), [1, stage] at [hsq_ord_valid(B, stage)], x, y)] at [hsq_ord_valid(B, stage)]
+hsq_order_stage(B, stage)    = hsq_order_at(B, stage, 1, 0)
+
+-- Crystal planting builder: `[x, y, val, sgn]` where `sgn` is `+1` or `-1`
+hsq_plant_add(ps, x, y, val, sgn) = hsa_push(ps, [x, y, val, [1, 0 - 1] at [(sgn < 0)]])
+
+-- Validate all planting coordinates lie within `[-r .. r] x [-r .. r]`
+hsq_pb_step(rem, r, ok) = [hsa_pop(rem), r, ok * (hsq_abs(hsa_top(rem) at [0]) <= r) * (hsq_abs(hsa_top(rem) at [1]) <= r)]
+hsq_pb_done(rem, r, ok) = ((hsa_len(rem) == 0) + (1 - ok)) > 0
+-- choice hsq_plants_in_bounds: check every planting coordinate lies in crystal patch
+hsq_plants_in_bounds(ps, r) = until(hsq_pb_step(ps, r, 1), hsq_pb_done) at 2
+
+-- Enrich each planting `[x, y, val, sgn]` -> `[x, y, val_mod_c, sgn, c_local]`
+hsq_pe_pack(p, cl) = [p at [0], p at [1], hsi_mod_pos(p at [2], hsq_pos1(cl)), p at [3], cl]
+hsq_pe_one(B, m, p) = hsq_pe_pack(p, hsq_order_at(B, m, p at [0], p at [1]))
+hsq_pe_step(B, m, rem, acc) = [B, m, hsa_pop(rem), hsa_push(acc, hsq_pe_one(B, m, hsa_top(rem)))]
+hsq_pe_done(B, m, rem, acc) = hsa_len(rem) == 0
+-- choice hsq_enrich_plants: compute local clock order at every planted place
+hsq_enrich_plants(B, m, ps) = hsa_rev(until(hsq_pe_step(B, m, ps, HSA_EMPTY), hsq_pe_done) at 3)
+
+-- Check pairwise compatibility of two enriched plantings `p1, p2` at stage `m`
+-- Returns `[is_wall, d, g, opp_sign]`
+hsq_cp_sgn_coupled(p1, p2, m) = (((m mod 2) == 0) + (((p1 at [4]) == 1) * ((p2 at [4]) == 1))) > 0
+hsq_cp_opp(p1, p2, m)  = hsq_cp_sgn_coupled(p1, p2, m) * ((p1 at [3]) != (p2 at [3]))
+hsq_cp_diff(p1, p2, g) = hsi_mod_pos((p1 at [2]) - (p2 at [2]), g)
+hsq_cp_pair2(p1, p2, m, g) = [((hsq_cp_diff(p1, p2, g) != 0) + hsq_cp_opp(p1, p2, m)) > 0, hsq_cp_diff(p1, p2, g), g, hsq_cp_opp(p1, p2, m)]
+hsq_cp_pair(p1, p2, m) = hsq_cp_pair2(p1, p2, m, gcd(hsq_pos1(p1 at [4]), hsq_pos1(p2 at [4])))
+
+-- Scan all pairs `(p1, p2)` in enriched plantings for walls -> `[n_walls, first_wit]`
+hsq_cw_in_chk(p1, p2, rem, m, nw, fw, c) = [p1, hsa_pop(rem), m, nw + (c at [0]), [fw, [c at [1], c at [2], c at [3], p1 at [0], p1 at [1], p2 at [0], p2 at [1]]] at [(nw == 0) * (c at [0])]]
+hsq_cw_in_step(p1, rem, m, nw, fw) = hsq_cw_in_chk(p1, hsa_top(rem), rem, m, nw, fw, hsq_cp_pair(p1, hsa_top(rem), m))
+hsq_cw_in_done(p1, rem, m, nw, fw) = hsa_len(rem) == 0
+-- choice hsq_cw_inner: inner pairwise crystal planting compatibility check
+hsq_cw_inner(p1, rem, m, nw, fw) = hsq_unp5(until(hsq_cw_in_step(p1, rem, m, nw, fw), hsq_cw_in_done))
+
+hsq_cw_out_apply(rem, m, r) = [hsa_pop(rem), m, r at [3], r at [4]]
+hsq_cw_out_step(rem, m, nw, fw) = hsq_cw_out_apply(rem, m, hsq_cw_inner(hsa_top(rem), hsa_pop(rem), m, nw, fw))
+hsq_cw_out_done(rem, m, nw, fw) = hsa_len(rem) <= 1
+-- choice hsq_cw_scan: pairwise crystal planting wall scan
+hsq_cw_scan(ep, m) = hsq_unp4(until(hsq_cw_out_step(ep, m, 0, [0, 0, 0, 0, 0, 0, 0]), hsq_cw_out_done))
+
+-- Count bridge places & wall cells on k x k grid for a conflicting pair witness `[d, g, opp_sign, x1, y1, x2, y2]`
+hsq_grid_idx_x(idx, k, r) = (idx mod k) - r
+hsq_grid_idx_y(idx, k, r) = (idx div k) - r
+hsq_is_bridge(B, m, x, y, d, opp) = (1 - opp) * ((d mod hsq_pos1(hsq_order_at(B, m, x, y))) == 0)
+hsq_l1_dist(x1, y1, x2, y2) = hsq_abs(x1 - x2) + hsq_abs(y1 - y2)
+hsq_is_wall_cell(B, m, x, y, fw) = (1 - hsq_is_bridge(B, m, x, y, fw at [0], fw at [2])) * (hsq_l1_dist(x, y, fw at [3], fw at [4]) == hsq_l1_dist(x, y, fw at [5], fw at [6])) * (((x != (fw at [3])) + (y != (fw at [4]))) > 0)
+hsq_gc_at(B, m, fw, x, y, acc) = [(acc at [0]) + hsq_is_bridge(B, m, x, y, fw at [0], fw at [2]), (acc at [1]) + hsq_is_wall_cell(B, m, x, y, fw)]
+hsq_gc_step(B, m, k, fw, idx, acc) = [B, m, k, fw, idx + 1, hsq_gc_at(B, m, fw, hsq_grid_idx_x(idx, k, k div 2), hsq_grid_idx_y(idx, k, k div 2), acc)]
+hsq_gc_done(B, m, k, fw, idx, acc) = idx >= (k * k)
+-- choice hsq_crystal_grid_walls: count bridges and equidistant wall boundary cells on crystal patch
+hsq_cgw_run(B, m, k, fw) = [[0, 0], until(hsq_gc_step(B, m, [0, k] at [(k >= 1) * (k <= 15)], fw, 0, [0, 0]), hsq_gc_done) at 5] at [(k >= 1) * (k <= 15)]
+hsq_crystal_grid_walls(B, m, k, fw) = hsq_cgw_run(B, m, k, fw)
+
+-- Fold consistent enriched plantings to compute `[M_lcm, has_origin_plant, has_any_plant]`
+hsq_cf_step(rem, mlcm, ho, ha) = [hsa_pop(rem), lcm(mlcm, hsq_pos1(hsa_top(rem) at [4])), (ho + ((hsa_top(rem) at [4]) == 1)) > 0, 1]
+hsq_cf_done(rem, mlcm, ho, ha) = hsa_len(rem) == 0
+-- choice hsq_crystal_fold: fold consistent plantings for clock modulus and sign coverage
+hsq_crystal_fold(ep) = hsq_unp4(until(hsq_cf_step(ep, 1, 0, 0), hsq_cf_done))
+
+-- Exact crystal wholes count & standing (100% Parity with ~/bin/hny across odd & even stages!)
+hsq_cry_wholes_calc(ord_full, mlcm, m, ho, ha) = (ord_full div gcd(ord_full, mlcm)) * ([2, 1] at [(((m mod 2) == 0) * ha) + (((m mod 2) == 1) * ho) > 0])
+hsq_cry_ok_pack(w) = [[HSQ_ST_CHOICE, HSQ_ST_DECIDED] at [(w == 1)], w, 0, [0, 0, 0, 0, 0], 0, 0]
+hsq_cry_ok_res(B, m, cf) = hsq_cry_ok_pack(hsq_cry_wholes_calc(hsq_order_stage(B, m), cf at [1], m, cf at [2], cf at [3]))
+hsq_cry_wall_res(cw, gw) = [HSQ_ST_WALL, 0, cw at [2], [(cw at [3]) at [0], (cw at [3]) at [1], (cw at [3]) at [2], (cw at [3]) at [3], (cw at [3]) at [4]], gw at [0], gw at [1]]
+
+hsq_cry_eval_ep(B, k, m, ep, cw) = [hsq_cry_ok_res(B, m, hsq_crystal_fold([HSA_EMPTY, ep] at [((cw at [2]) == 0)])), hsq_cry_wall_res(cw, hsq_cgw_run(B, m, [0, k] at [((cw at [2]) > 0) * (k <= 15)], cw at [3]))] at [((cw at [2]) > 0)]
+hsq_cry_valid_ep(B, k, m, ep)    = hsq_cry_eval_ep(B, k, m, ep, hsq_cw_scan(ep, m))
+hsq_cry_valid_b(B, k, m, ps)     = [[HSQ_ST_WALL, 0, 1, [4, 0, 0, 0, 0], 0, 0], hsq_cry_valid_ep(B, k, m, hsq_enrich_plants(B, m, [HSA_EMPTY, ps] at [hsq_plants_in_bounds(ps, k div 2)]))] at [hsq_plants_in_bounds(ps, k div 2)]
+
+-- Public Crystal Solver: returns `[standing, wholes, wall_pairs, witness5, bridges, wall_cells]`
+hsq_solve_crystal(B, k, stage, plantings) = [[HSQ_ST_WALL, 0, 1, [1, 0, 0, 0, 0], 0, 0], hsq_cry_valid_b(B, [1, k] at [hsq_ord_valid(B, stage) * (k >= 1) * ((k mod 2) == 1)], [1, stage] at [hsq_ord_valid(B, stage) * (k >= 1) * ((k mod 2) == 1)], [HSA_EMPTY, plantings] at [hsq_ord_valid(B, stage) * (k >= 1) * ((k mod 2) == 1)])] at [hsq_ord_valid(B, stage) * (k >= 1) * ((k mod 2) == 1)]
+hsq_crystal_standing(res) = res at [0]
+hsq_crystal_wholes(res)   = res at [1]
+-- `hsq_crystal_walls(res)` -> `[wall_pairs, wall_cells, bridges, witness5]`
+hsq_crystal_walls(res)    = [res at [2], res at [5], res at [4], res at [3]]
+
+-- Declarative `crystal w on B size k stage m` + `plant w at [x, y] = v` source evaluator
+-- Parses block constructor (`square(c)`..`twelve(c)` or `block(n, c)`) from tokens -> `[ok, blk, rem]`
+hsq_cs_blk_nm_fin(w, sr) = [[0, hsq_block(0, 0), sr at [2]], [1, hsq_block_by_name(w, sr at [1]), hsa_pop(sr at [2])]] at [(sr at [0]) * (hsa_len(sr at [2]) > 0) * (hsa_tk_kind(hsa_top(sr at [2])) == HSA_TK_RP)]
+hsq_cs_blk_nm(w, rm) = [[0, hsq_block(0, 0), rm], hsq_cs_blk_nm_fin(w, hsq_tk_sint(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_LP)]
+hsq_cs_blk_b2(nv, sr2) = [[0, hsq_block(0, 0), sr2 at [2]], [1, hsq_block(nv, sr2 at [1]), hsa_pop(sr2 at [2])]] at [(sr2 at [0]) * (hsa_len(sr2 at [2]) > 0) * (hsa_tk_kind(hsa_top(sr2 at [2])) == HSA_TK_RP)]
+hsq_cs_blk_b1(sr1) = [[0, hsq_block(0, 0), sr1 at [2]], hsq_cs_blk_b2(sr1 at [1], hsq_tk_sint(hsa_pop(sr1 at [2])))] at [(sr1 at [0]) * (hsa_len(sr1 at [2]) > 0) * (hsa_tk_kind(hsa_top(sr1 at [2])) == HSA_TK_COMMA)]
+hsq_cs_blk_bn(rm) = [[0, hsq_block(0, 0), rm], hsq_cs_blk_b1(hsq_tk_sint(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_LP)]
+hsq_cs_parse_blk(rm) = [[0, hsq_block(0, 0), rm], [hsq_cs_blk_nm(hsa_tk_txt(hsa_top(rm)), hsa_pop(rm)), hsq_cs_blk_bn(hsa_pop(rm))] at [(hsa_tk_txt(hsa_top(rm)) == "block")]] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID)]
+
+-- Parse `crystal <name> on <blk> size <k> stage <m>` -> `[ok, B, k, m]`
+hsq_cs_stg(B, k, rm) = [[0, B, k, 0], [1, B, k, hsa_tk_int(hsa_top(hsa_pop(rm)))]] at [(hsa_len(rm) >= 2) * (hsa_tk_txt(hsa_top(rm)) == "stage") * (hsa_tk_kind(hsa_top(hsa_pop(rm))) == HSA_TK_INT)]
+hsq_cs_sz(B, rm)     = [[0, B, 0, 0], hsq_cs_stg(B, hsa_tk_int(hsa_top(hsa_pop(rm))), hsa_pop(hsa_pop(rm)))] at [(hsa_len(rm) >= 2) * (hsa_tk_txt(hsa_top(rm)) == "size") * (hsa_tk_kind(hsa_top(hsa_pop(rm))) == HSA_TK_INT)]
+hsq_cs_on_b(br)      = [[0, hsq_block(0, 0), 0, 0], hsq_cs_sz(br at [1], br at [2])] at [(br at [0])]
+hsq_cs_decl(rm)      = [[0, hsq_block(0, 0), 0, 0], hsq_cs_on_b(hsq_cs_parse_blk(hsa_pop(hsa_pop(rm))))] at [(hsa_len(rm) >= 2) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID) * (hsa_tk_txt(hsa_top(hsa_pop(rm))) == "on")]
+
+-- Parse `plant <name> at [x, y] = v` (negative `-v` sets sgn=-1, val=v) -> `[ok, x, y, val, sgn]`
+hsq_cs_pl_val_neg(x, y, rm) = [[0, 0, 0, 0, 1], [1, x, y, hsa_tk_int(hsa_top(rm)), 0 - 1]] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_INT)]
+hsq_cs_pl_val(x, y, rm) = [[[0, 0, 0, 0, 1], [1, x, y, hsa_tk_int(hsa_top(rm)), 1]] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_INT)], hsq_cs_pl_val_neg(x, y, hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_MINUS)]
+hsq_cs_pl_eq(x, y, rm)  = [[0, 0, 0, 0, 1], hsq_cs_pl_val(x, y, hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ASSIGN)]
+hsq_cs_pl_rb(x, y, rm)  = [[0, 0, 0, 0, 1], hsq_cs_pl_eq(x, y, hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_RB)]
+hsq_cs_pl_y(x, sy)      = [[0, 0, 0, 0, 1], hsq_cs_pl_rb(x, sy at [1], sy at [2])] at [(sy at [0])]
+hsq_cs_pl_cm(x, rm)     = [[0, 0, 0, 0, 1], hsq_cs_pl_y(x, hsq_tk_sint(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_COMMA)]
+hsq_cs_pl_x(sx)         = [[0, 0, 0, 0, 1], hsq_cs_pl_cm(sx at [1], sx at [2])] at [(sx at [0])]
+hsq_cs_pl_lb(rm)        = [[0, 0, 0, 0, 1], hsq_cs_pl_x(hsq_tk_sint(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_LB)]
+hsq_cs_plant(rm)        = [[0, 0, 0, 0, 1], hsq_cs_pl_lb(hsa_pop(hsa_pop(rm)))] at [(hsa_len(rm) >= 2) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID) * (hsa_tk_kind(hsa_top(hsa_pop(rm))) == HSA_TK_AT)]
+
+-- Scan all `crystal` / `plant` lines in `src` -> `[has_crystal, B, k, m, plantings_cons]`
+hsq_ec_act(toks) = [[0, 1] at [(hsa_len(toks) > 0) * (hsa_tk_txt(hsa_top(toks)) == "crystal")], 2] at [(hsa_len(toks) > 0) * (hsa_tk_txt(hsa_top(toks)) == "plant")]
+hsq_ec_on_c(st, cr) = [st, [1, cr at [1], cr at [2], cr at [3], st at [4]]] at [(cr at [0])]
+hsq_ec_on_p(st, pr) = [st, [st at [0], st at [1], st at [2], st at [3], hsq_plant_add(st at [4], pr at [1], pr at [2], pr at [3], pr at [4])]] at [(pr at [0])]
+hsq_ec_line(st, toks, act) = [st, hsq_ec_on_c(st, hsq_cs_decl([HSA_EMPTY, hsa_pop(toks)] at [(act == 1)])), hsq_ec_on_p(st, hsq_cs_plant([HSA_EMPTY, hsa_pop(toks)] at [(act == 2)]))] at [act]
+hsq_ec_one(src, n, i, j, st) = [[src, n, j + 1, st], [src, n, j + 1, hsq_ec_line(st, hsa_tokenize(hsa_sl(src, n, i, j)), hsq_ec_act(hsa_tokenize(hsa_sl(src, n, i, j))))]] at [(j > i)]
+hsq_ec_step(src, n, i, st) = hsq_ec_one(src, n, i, hsa_find_nl(src, n, i), st)
+hsq_ec_done(src, n, i, st) = i >= n
+-- choice hsq_eval_crystal_src: scan declarative crystal/plant source lines
+hsq_ec_run(src) = until(hsq_ec_step(src, length(src), 0, [0, hsq_block(0, 0), 0, 0, HSA_EMPTY]), hsq_ec_done) at 3
+hsq_ec_solve(st) = [[HSQ_ST_SILENT, 0, 0, [0, 0, 0, 0, 0], 0, 0], hsq_solve_crystal(st at [1], st at [2], st at [3], hsa_rev(st at [4]))] at [(st at [0])]
+hsq_eval_crystal_src(src) = hsq_ec_solve(hsq_ec_run(src))
+
+-- =============================================================================
+-- SECTION 6: NATIVE BARE-METAL `--orders N` SHUFFLED VERIFIER & FAULT DETECTOR
+-- =============================================================================
+-- Unit kinds: 1=def, 2=ask, 3=declarative (number/know/crystal/plant), 4=supply/flow
+HSQ_U_DEF    = 1
+HSQ_U_ASK    = 2
+HSQ_U_DECL   = 3
+HSQ_U_SUPPLY = 4
+
+-- Check if line is blank or comment; detect `-- choice` / `-- no jump` annotation
+hsq_ln_is_tag(src, n, p) = hsa_cmt_is_choice(src, n, p + 2)
+hsq_ln_is_cmt(src, n, p) = ((p + 1) < n) * (hsa_b(src, n, p) == 45) * (hsa_b(src, n, p + 1) == 45)
+
+-- Classify first identifier of a non-comment code line
+hsq_u_is_decl_w(w) = ((w == "number") + (w == "know") + (w == "crystal") + (w == "plant")) > 0
+hsq_u_is_ask_w(w)  = ((w == "ask") + (w == "पृच्छ") + (w == "pṛccha")) > 0
+hsq_u_is_sup_w(w)  = ((w == "supply") + (w == "flow")) > 0
+hsq_u_kind_w(w)    = [[[HSQ_U_DEF, HSQ_U_SUPPLY] at [hsq_u_is_sup_w(w)], HSQ_U_DECL] at [hsq_u_is_decl_w(w)], HSQ_U_ASK] at [hsq_u_is_ask_w(w)]
+hsq_u_first_w(src, n, p) = hsa_sl(src, n, p, hsa_scan_id(src, n, [n, p] at [(p < n) * hsa_is_id0(hsa_b(src, n, p))]))
+hsq_u_line_kind(src, n, p) = hsq_u_kind_w(hsq_u_first_w(src, n, p))
+
+-- Split source into logical units `[defs_cons, asks_cons, decls_cons, sups_cons]`, preserving `-- choice` attachment!
+hsq_su_attach(pend, ln) = [ln, text([pend, HSI_NL, ln])] at [(length(pend) > 0)]
+hsq_su_push_u(k, txt, u4) = [[u4 at [0], hsa_push(u4 at [0], txt)] at [(k == HSQ_U_DEF)], [u4 at [1], hsa_push(u4 at [1], txt)] at [(k == HSQ_U_ASK)], [u4 at [2], hsa_push(u4 at [2], txt)] at [(k == HSQ_U_DECL)], [u4 at [3], hsa_push(u4 at [3], txt)] at [(k == HSQ_U_SUPPLY)]]
+hsq_su_on_code(src, n, i, j, p, pend, u4) = [src, n, j + 1, "", hsq_su_push_u(hsq_u_line_kind(src, n, p), hsq_su_attach(pend, hsa_sl(src, n, i, j)), u4)]
+hsq_su_on_cmt(src, n, i, j, p, pend, u4)  = [src, n, j + 1, [pend, hsa_sl(src, n, i, j)] at [hsq_ln_is_tag(src, n, p)], u4]
+hsq_su_one_p(src, n, i, j, p, pend, u4)   = [[hsq_su_on_code(src, n, i, j, p, pend, u4), hsq_su_on_cmt(src, n, i, j, p, pend, u4)] at [hsq_ln_is_cmt(src, n, p)], [src, n, j + 1, pend, u4]] at [(p >= j)]
+hsq_su_one_j(src, n, i, j, pend, u4)      = hsq_su_one_p(src, n, i, j, hsq_skip_sp(src, j, i), pend, u4)
+hsq_su_step(src, n, i, pend, u4) = hsq_su_one_j(src, n, i, hsa_find_nl(src, n, i), pend, u4)
+hsq_su_done(src, n, i, pend, u4) = i >= n
+-- choice hsq_split_units: split source into reorderable logical units with glued stepping tags
+hsq_split_run(src) = until(hsq_su_step(src, length(src), 0, "", [HSA_EMPTY, HSA_EMPTY, HSA_EMPTY, HSA_EMPTY]), hsq_su_done) at 4
+hsq_su_pack(u4)    = [hsa_rev(u4 at [0]), hsa_rev(u4 at [1]), hsa_rev(u4 at [2]), hsa_rev(u4 at [3])]
+hsq_split_units(src) = hsq_su_pack(hsq_split_run(src))
+
+-- Fast O(L log L) balanced joining of string cons-list separated by newlines (avoids O(L^2) concat!)
+hsq_jn_pair(a, b) = text([a, HSI_NL, b])
+hsq_jn_pass_step(rem, out) = [[hsa_pop(rem), hsa_push(out, hsa_top(rem))], [hsa_pop(hsa_pop(rem)), hsa_push(out, hsq_jn_pair(hsa_top(rem), hsa_top(hsa_pop(rem))))]] at [(hsa_len(rem) >= 2)]
+hsq_jn_pass_done(rem, out) = hsa_len(rem) == 0
+-- choice hsq_join_pass: pairwise tree reduction pass over line cons-list
+hsq_jn_pass(cs) = hsa_rev(until(hsq_jn_pass_step(cs, HSA_EMPTY), hsq_jn_pass_done) at 1)
+
+hsq_jn_tree_step(cs) = [hsq_jn_pass(cs)]
+hsq_jn_tree_done(cs) = hsa_len(cs) <= 1
+-- choice hsq_join_lines: O(L log L) tree join of cons-list of source lines
+hsq_join_lines(cs) = ["", hsa_top(until(hsq_jn_tree_step(cs), hsq_jn_tree_done) at 0)] at [(hsa_len(cs) > 0)]
+
+-- Deterministic coprime-stride permutation of cons-list of length L for order `ord_idx`
+-- Order 0: identity; Order 1: reverse; Order k >= 2: coprime stride + shift bijection over [0..L-1]
+hsq_cs_step(L, want, s, found) = [L, want, s + 1, found + (gcd(s, L) == 1)]
+hsq_cs_done(L, want, s, found) = ((found >= want) + (s > (L + 100))) > 0
+-- choice hsq_coprime_stride: select k-th coprime stride for deterministic bijection shuffle
+hsq_coprime_stride(L, k) = [1, [L - 1, (until(hsq_cs_step(hsq_pos1(L), (k mod hsq_pos1(L)) + 1, 1, 0), hsq_cs_done) at 2) - 1] at [(k >= 2)]] at [(L > 2) * (k >= 1)]
+
+-- Build permuted cons-list for order `k`: index i maps to `((k * 3) + (i * stride)) mod L`
+hsq_sh_idx(L, k, stride, i) = [i, [(L - 1) - i, ((k * 3) + (i * stride)) mod L] at [(k >= 2)]] at [(k >= 1)]
+hsq_sh_step(cs, L, k, stride, i, acc) = [cs, L, k, stride, i + 1, hsa_push(acc, hsq_cons_at(cs, hsq_sh_idx(L, k, stride, i)))]
+hsq_sh_done(cs, L, k, stride, i, acc) = i >= L
+-- choice hsq_shuffle_cons: materialize deterministic bijection shuffle for order k
+hsq_shuffle_go(cs, L, k) = hsa_rev(until(hsq_sh_step(cs, L, k, hsq_coprime_stride(L, k), 0, HSA_EMPTY), hsq_sh_done) at 5)
+hsq_shuffle_cons(cs, k)  = [cs, hsq_shuffle_go([HSA_EMPTY, cs] at [(hsa_len(cs) > 1) * (k > 0)], [0, hsa_len(cs)] at [(hsa_len(cs) > 1) * (k > 0)], k)] at [(hsa_len(cs) > 1) * (k > 0)]
+
+-- Exact dual-prime-clock order-independent AST canonical fingerprint `[h1, h2]` (ZERO recursion, eager-eval safe!)
+HSQ_P1 = 1000000007
+HSQ_P2 = 1000000009
+hsq_mix(h, v, p) = hsi_mod_pos((h * 1315423911) + v + 17, p)
+
+-- Hash any UTF-8 string into `[h1, h2]`
+hsq_sh_s_step(s, n, i, h1, h2) = [s, n, i + 1, ((h1 * 131) + hsa_b(s, n, i) + 1) mod HSQ_P1, ((h2 * 257) + hsa_b(s, n, i) + 3) mod HSQ_P2]
+hsq_sh_s_done(s, n, i, h1, h2) = i >= n
+-- choice hsq_hash_str: dual-prime-clock string hash
+hsq_hash_str_r(s) = hsq_unp5(until(hsq_sh_s_step(s, length(s), 0, 7, 13), hsq_sh_s_done))
+hsq_hs_pack(r)    = [r at [3], r at [4]]
+hsq_hash_str(s)   = hsq_hs_pack(hsq_hash_str_r(s))
+
+-- Push all children of a cons-list onto AST worklist stack
+hsq_wl_push_step(rem, wl) = [hsa_pop(rem), hsa_push(wl, hsa_top(rem))]
+hsq_wl_push_done(rem, wl) = hsa_len(rem) == 0
+-- choice hsq_wl_push_cons: push AST child cons-list onto iterative worklist
+hsq_wl_push_cons(wl, cs) = until(hsq_wl_push_step(cs, wl), hsq_wl_push_done) at 1
+
+-- Push string-list (e.g. params) hash into `[h1, h2]`
+hsq_ps_h_acc(rem, h1, h2, sh) = [hsa_pop(rem), hsq_mix(h1, sh at [0], HSQ_P1), hsq_mix(h2, sh at [1], HSQ_P2)]
+hsq_ps_h_step(rem, h1, h2)    = hsq_ps_h_acc(rem, h1, h2, hsq_hash_str(hsa_top(rem)))
+hsq_ps_h_done(rem, h1, h2)    = hsa_len(rem) == 0
+-- choice hsq_hash_strs: hash cons-list of parameter names
+hsq_hash_strs(cs, h1, h2) = hsq_unp3(until(hsq_ps_h_step(cs, h1, h2), hsq_ps_h_done))
+
+-- Eager-eval safe AST node field extractors (never index past length(nd) on inactive branches!)
+HSQ_ND_DUMMY_INT  = [HSA_ND_INT, 0]
+HSQ_ND_DUMMY_STR  = [HSA_ND_STR, ""]
+HSQ_ND_DUMMY_NEG  = [HSA_ND_NEG, [HSA_ND_INT, 0]]
+HSQ_ND_DUMMY_BIN  = [HSA_ND_BIN, 0, [HSA_ND_INT, 0], [HSA_ND_INT, 0]]
+HSQ_ND_DUMMY_SEL  = [HSA_ND_SEL, [HSA_ND_INT, 0], [HSA_ND_INT, 0], [HSA_ND_INT, 0]]
+HSQ_ND_DUMMY_CALL = [HSA_ND_CALL, "", HSA_EMPTY]
+HSQ_ND_DUMMY_LIST = [HSA_ND_LIST, HSA_EMPTY]
+HSQ_ND_DUMMY_AT   = [HSA_ND_AT, [HSA_ND_INT, 0], [HSA_ND_INT, 0], 0]
+HSQ_ND_DUMMY_UNT  = [HSA_ND_UNTIL, "", "", HSA_EMPTY]
+HSQ_ND_DUMMY_RNG  = [HSA_ND_RANGE, [HSA_ND_INT, 0], [HSA_ND_INT, 0]]
+
+hsq_ah_int(nd, wl, h1, h2)   = [wl, hsq_mix(h1, 101 + hsi_mod_pos(nd at [1], HSQ_P1), HSQ_P1), hsq_mix(h2, 103 + hsi_mod_pos(nd at [1], HSQ_P2), HSQ_P2)]
+hsq_ah_str2(wl, h1, h2, sh, b1, b2) = [wl, hsq_mix(h1, b1 + (sh at [0]), HSQ_P1), hsq_mix(h2, b2 + (sh at [1]), HSQ_P2)]
+hsq_ah_str(nd, wl, h1, h2)   = hsq_ah_str2(wl, h1, h2, hsq_hash_str(nd at [1]), 201, 203)
+hsq_ah_var(nd, wl, h1, h2)   = hsq_ah_str2(wl, h1, h2, hsq_hash_str(nd at [1]), 301, 303)
+hsq_ah_neg(nd, wl, h1, h2)   = [hsa_push(wl, nd at [1]), hsq_mix(h1, 401, HSQ_P1), hsq_mix(h2, 403, HSQ_P2)]
+hsq_ah_bin(nd, wl, h1, h2)   = [hsa_push(hsa_push(wl, nd at [3]), nd at [2]), hsq_mix(h1, 500 + (nd at [1]), HSQ_P1), hsq_mix(h2, 550 + (nd at [1]), HSQ_P2)]
+hsq_ah_sel(nd, wl, h1, h2)   = [hsa_push(hsa_push(hsa_push(wl, nd at [3]), nd at [2]), nd at [1]), hsq_mix(h1, 601, HSQ_P1), hsq_mix(h2, 603, HSQ_P2)]
+hsq_ah_call2(nd, wl, h1, h2, sh) = [hsq_wl_push_cons(wl, nd at [2]), hsq_mix(h1, 700 + hsa_len(nd at [2]) + (sh at [0]), HSQ_P1), hsq_mix(h2, 750 + hsa_len(nd at [2]) + (sh at [1]), HSQ_P2)]
+hsq_ah_call(nd, wl, h1, h2)  = hsq_ah_call2(nd, wl, h1, h2, hsq_hash_str(nd at [1]))
+hsq_ah_list(nd, wl, h1, h2)  = [hsq_wl_push_cons(wl, nd at [1]), hsq_mix(h1, 800 + hsa_len(nd at [1]), HSQ_P1), hsq_mix(h2, 850 + hsa_len(nd at [1]), HSQ_P2)]
+hsq_ah_at(nd, wl, h1, h2)    = [hsa_push(hsa_push(wl, nd at [2]), nd at [1]), hsq_mix(h1, 900 + (nd at [3]), HSQ_P1), hsq_mix(h2, 950 + (nd at [3]), HSQ_P2)]
+hsq_ah_unt2(nd, wl, h1, h2, s1, s2) = [hsq_wl_push_cons(wl, nd at [3]), hsq_mix(h1, 1000 + (s1 at [0]) + (s2 at [0]), HSQ_P1), hsq_mix(h2, 1050 + (s1 at [1]) + (s2 at [1]), HSQ_P2)]
+hsq_ah_unt(nd, wl, h1, h2)   = hsq_ah_unt2(nd, wl, h1, h2, hsq_hash_str(nd at [1]), hsq_hash_str(nd at [2]))
+hsq_ah_rng(nd, wl, h1, h2)   = [hsa_push(hsa_push(wl, nd at [2]), nd at [1]), hsq_mix(h1, 1101, HSQ_P1), hsq_mix(h2, 1103, HSQ_P2)]
+
+hsq_ah_disp(nd, wl, h1, h2, tag) = [[wl, h1, h2], hsq_ah_int([HSQ_ND_DUMMY_INT, nd] at [(tag == 1)], wl, h1, h2), hsq_ah_str([HSQ_ND_DUMMY_STR, nd] at [(tag == 2)], wl, h1, h2), hsq_ah_var([HSQ_ND_DUMMY_STR, nd] at [(tag == 3)], wl, h1, h2), hsq_ah_neg([HSQ_ND_DUMMY_NEG, nd] at [(tag == 4)], wl, h1, h2), hsq_ah_bin([HSQ_ND_DUMMY_BIN, nd] at [(tag == 5)], wl, h1, h2), hsq_ah_sel([HSQ_ND_DUMMY_SEL, nd] at [(tag == 6)], wl, h1, h2), hsq_ah_call([HSQ_ND_DUMMY_CALL, nd] at [(tag == 7)], wl, h1, h2), hsq_ah_list([HSQ_ND_DUMMY_LIST, nd] at [(tag == 8)], wl, h1, h2), hsq_ah_at([HSQ_ND_DUMMY_AT, nd] at [(tag == 9)], wl, h1, h2), hsq_ah_unt([HSQ_ND_DUMMY_UNT, nd] at [(tag == 10)], wl, h1, h2), hsq_ah_rng([HSQ_ND_DUMMY_RNG, nd] at [(tag == 11)], wl, h1, h2)] at [tag * (tag >= 1) * (tag <= 11)]
+hsq_ah_step(wl, h1, h2) = hsq_ah_disp(hsa_top(wl), hsa_pop(wl), h1, h2, (hsa_top(wl)) at [0])
+hsq_ah_done(wl, h1, h2) = hsa_len(wl) == 0
+-- choice hsq_hash_ast: explicit-worklist dual-prime-clock AST fingerprint
+hsq_hash_ast_r(nd) = hsq_unp3(until(hsq_ah_step(hsa_push(HSA_EMPTY, nd), 19, 29), hsq_ah_done))
+hsq_ha_pack(r)     = [r at [1], r at [2]]
+hsq_hash_ast(nd)   = hsq_ha_pack(hsq_hash_ast_r(nd))
+
+-- Commutative order-independent fingerprint over all function defs `[nm, params, body]`
+hsq_fn_fp_one(nmh, psh, bh) = [hsq_mix(hsq_mix(nmh at [0], psh at [1], HSQ_P1), bh at [0], HSQ_P1), hsq_mix(hsq_mix(nmh at [1], psh at [2], HSQ_P2), bh at [1], HSQ_P2)]
+hsq_fn_fp(fn) = hsq_fn_fp_one(hsq_hash_str(fn at [0]), hsq_hash_strs(fn at [1], 31, 37), hsq_hash_ast(fn at [2]))
+hsq_fns_fp_acc(rem, s1, s2, p1, f) = [hsa_pop(rem), (s1 + (f at [0])) mod HSQ_P1, (s2 + (f at [1])) mod HSQ_P2, (p1 * ((f at [0]) + 1)) mod HSQ_P1]
+hsq_fns_fp_step(rem, s1, s2, p1)   = hsq_fns_fp_acc(rem, s1, s2, p1, hsq_fn_fp(hsa_top(rem)))
+hsq_fns_fp_done(rem, s1, s2, p1)   = hsa_len(rem) == 0
+-- choice hsq_funcs_canon_fp: order-invariant abelian fingerprint over all parsed functions
+hsq_funcs_canon_fp(fs) = hsq_unp4(until(hsq_fns_fp_step(fs, 0, 0, 1), hsq_fns_fp_done))
+
+-- Ordered fingerprint over ask expressions
+hsq_asks_fp_acc(rem, h1, h2, ah) = [hsa_pop(rem), hsq_mix(h1, ah at [0], HSQ_P1), hsq_mix(h2, ah at [1], HSQ_P2)]
+hsq_asks_fp_step(rem, h1, h2)    = hsq_asks_fp_acc(rem, h1, h2, hsq_hash_ast(hsa_top(rem)))
+hsq_asks_fp_done(rem, h1, h2)    = hsa_len(rem) == 0
+-- choice hsq_asks_fp: sequential fingerprint over parsed ask expressions
+hsq_asks_fp(as) = hsq_unp3(until(hsq_asks_fp_step(as, 41, 43), hsq_asks_fp_done))
+
+-- Hash declarative `know` results cons-list into `[h1, h2]`
+hsq_kr_fp_step(rem, h1, h2) = [hsa_pop(rem), hsq_mix(hsq_mix(h1, ((hsa_top(rem) at [0]) * 17) + (hsa_top(rem) at [2]), HSQ_P1), hsi_mod_pos(hsa_top(rem) at [1], HSQ_P1), HSQ_P1), hsq_mix(hsq_mix(h2, (hsa_top(rem) at [3]) + 5, HSQ_P2), hsi_mod_pos(hsa_top(rem) at [1], HSQ_P2), HSQ_P2)]
+hsq_kr_fp_done(rem, h1, h2) = hsa_len(rem) == 0
+-- choice hsq_know_res_fp: deterministic fingerprint over declarative know answers
+hsq_know_res_fp(rs) = hsq_unp3(until(hsq_kr_fp_step(rs, 53, 59), hsq_kr_fp_done))
+
+-- Evaluate ONE shuffled order `k` over split units `[defs, asks, decls, sups]`
+-- Returns `[ok, err, walls, choices, fp1, fp2, witness]`
+hsq_vo_ast_src(d_sh, as, sups) = text([hsq_join_lines(sups), HSI_NL, hsq_join_lines(d_sh), HSI_NL, [hsq_join_lines(as), "ask 1"] at [(hsa_len(as) == 0)]])
+hsq_vo_ast_fin(ffp, afp) = [1, HSA_ERR_OK, 0, 0, ((ffp at [1]) + (ffp at [3]) + (afp at [1])) mod HSQ_P1, ((ffp at [2]) + (afp at [2])) mod HSQ_P2, [0, 0, 0, 0, 0]]
+hsq_vo_ast_eval(pg) = [[0, pg at [3], 1, 0, 0, 0, [pg at [3], 0, 0, 0, 0]], hsq_vo_ast_fin(hsq_funcs_canon_fp([HSA_EMPTY, pg at [1]] at [(pg at [0])]), hsq_asks_fp([HSA_EMPTY, pg at [2]] at [(pg at [0])]))] at [(pg at [0])]
+hsq_vo_do_ast(d_sh, as, sups, aa) = hsq_vo_ast_eval(hsa_parse_program_ex(hsq_vo_ast_src(d_sh, as, sups), aa))
+
+-- Extract first wall witness from know results cons-list
+hsq_kw_step(rem, wit) = [hsa_pop(rem), [wit, hsa_top(rem) at [5]] at [((wit at [4]) == 0) * ((hsa_top(rem) at [0]) == HSQ_ST_WALL)]]
+hsq_kw_done(rem, wit) = ((hsa_len(rem) == 0) + ((wit at [4]) > 0)) > 0
+-- choice hsq_first_know_wit: find first wall witness in declarative know results
+hsq_first_know_wit(rs) = until(hsq_kw_step(rs, [0, 0, 0, 0, 0]), hsq_kw_done) at 1
+
+hsq_vo_cry_w(cr)  = ((cr at [0]) == HSQ_ST_WALL)
+hsq_vo_cry_c(cr)  = ((cr at [0]) == HSQ_ST_CHOICE)
+hsq_vo_cry_f1(cr) = [0, hsq_mix(hsq_mix((cr at [0]) + 11, (cr at [1]) + 7, HSQ_P1), (cr at [2]) + (cr at [4]), HSQ_P1)] at [((cr at [0]) != HSQ_ST_SILENT)]
+hsq_vo_cry_f2(cr) = [0, hsq_mix(hsq_mix((cr at [0]) + 19, (cr at [1]) + 13, HSQ_P2), (cr at [5]) + 3, HSQ_P2)] at [((cr at [0]) != HSQ_ST_SILENT)]
+hsq_vo_decl_fin(kr, kfp, cr) = [kr at [0], [HSA_ERR_SYNTAX, HSA_ERR_OK] at [(kr at [0])], (kr at [2]) + hsq_vo_cry_w(cr), (kr at [3]) + hsq_vo_cry_c(cr), ((kfp at [1]) + hsq_vo_cry_f1(cr)) mod HSQ_P1, ((kfp at [2]) + hsq_vo_cry_f2(cr)) mod HSQ_P2, [hsq_first_know_wit(kr at [1]), cr at [3]] at [((kr at [2]) == 0) * hsq_vo_cry_w(cr)]]
+hsq_vo_decl_s(s, kr) = hsq_vo_decl_fin(kr, hsq_know_res_fp(kr at [1]), hsq_eval_crystal_src(s))
+hsq_vo_decl_src(s)   = hsq_vo_decl_s(s, hsq_eval_know_src(s))
+hsq_vo_do_decl(dl_sh, as) = hsq_vo_decl_src(text([hsq_join_lines(dl_sh), HSI_NL, hsq_join_lines(as)]))
+
+-- Combine AST & declarative verification for order `k` (guarded so inactive path does 0 work!)
+hsq_vo_comb(ar, dr) = [(ar at [0]) * (dr at [0]), [dr at [1], ar at [1]] at [((ar at [1]) > 0)], (ar at [2]) + (dr at [2]), (ar at [3]) + (dr at [3]), ((ar at [4]) + (dr at [4])) mod HSQ_P1, ((ar at [5]) + (dr at [5])) mod HSQ_P2, [dr at [6], ar at [6]] at [((ar at [2]) > 0)]]
+hsq_vo_only_decl(u4, k) = hsq_vo_do_decl(hsq_shuffle_cons(u4 at [2], k), u4 at [1])
+hsq_vo_only_ast(u4, k, aa) = hsq_vo_do_ast(hsq_shuffle_cons(u4 at [0], k), u4 at [1], u4 at [3], aa)
+hsq_vo_both(u4, k, aa) = hsq_vo_comb(hsq_vo_do_ast(hsq_shuffle_cons(u4 at [0], k), HSA_EMPTY, u4 at [3], aa), hsq_vo_do_decl(hsq_shuffle_cons(u4 at [2], k), u4 at [1]))
+hsq_vo_mode(u4) = [[0, 1] at [(hsa_len(u4 at [2]) > 0) * (hsa_len(u4 at [0]) == 0)], 2] at [(hsa_len(u4 at [2]) > 0) * (hsa_len(u4 at [0]) > 0)]
+HSQ_U4_EMPTY = [HSA_EMPTY, HSA_EMPTY, HSA_EMPTY, HSA_EMPTY]
+hsq_vo_one_m(u4, k, aa, m) = [hsq_vo_only_ast([HSQ_U4_EMPTY, u4] at [(m == 0)], k, aa), hsq_vo_only_decl([HSQ_U4_EMPTY, u4] at [(m == 1)], k), hsq_vo_both([HSQ_U4_EMPTY, u4] at [(m == 2)], k, aa)] at [m]
+hsq_vo_one_order(u4, k, aa) = hsq_vo_one_m(u4, k, aa, hsq_vo_mode(u4))
+
+-- Run all `N` shuffled orders and enforce identical canonical fingerprint + 0 walls (+ 0 choices if assert_pass)
+-- State: `[u4, k, n_ord, aa, ref_fp1, ref_fp2, last_res, drift]`
+hsq_vo_chk(u4, k, n_ord, aa, rf1, rf2, r) = [u4, k + 1, n_ord, aa, [rf1, r at [4]] at [(k == 0)], [rf2, r at [5]] at [(k == 0)], r, ((k > 0) * ((((r at [4]) != rf1) + ((r at [5]) != rf2)) > 0))]
+hsq_vo_step(u4, k, n_ord, aa, rf1, rf2, lr, drift) = hsq_vo_chk(u4, k, n_ord, aa, rf1, rf2, hsq_vo_one_order(u4, k, aa))
+hsq_vo_done(u4, k, n_ord, aa, rf1, rf2, lr, drift) = ((k >= n_ord) + drift + ((lr at [0]) == 0) + ((lr at [2]) > 0)) > 0
+-- choice hsq_verify_orders: execute N shuffled order checks confirming AST & epistemic invariance
+hsq_vo_run(u4, n_ord, aa) = hsa_unp8(until(hsq_vo_step(u4, 0, hsq_pos1(n_ord), aa, 0, 0, [1, 0, 0, 0, 0, 0, [0, 0, 0, 0, 0]], 0), hsq_vo_done))
+
+hsq_vo_standing(ok, walls, choices, drift) = [[HSQ_ST_DECIDED, HSQ_ST_CHOICE] at [(choices > 0)], HSQ_ST_WALL] at [((1 - ok) + (walls > 0) + drift) > 0]
+hsq_vo_pack(u4, n_ord, ap, r) = [(r at [1] == hsq_pos1(n_ord)) * ((r at [6]) at [0]) * (1 - (r at [7])) * (((r at [6]) at [2]) == 0) * ((1 - ap) + (((r at [6]) at [3]) == 0) > 0), hsq_vo_standing((r at [6]) at [0], (r at [6]) at [2], (r at [6]) at [3], r at [7]), r at [1], hsa_len(u4 at [0]) + hsa_len(u4 at [2]), hsa_len(u4 at [1]), (r at [6]) at [2], (r at [6]) at [3], [(r at [6]) at [1], 9] at [(r at [7])], r at [4], r at [5], (r at [6]) at [6]]
+
+-- Public Native `--orders N` Verifier:
+-- Returns `[admitted, standing, orders_checked, n_defs, n_asks, n_walls, n_choices, err_code, fp1, fp2, witness]`
+hsq_verify_orders_u(u4, n_orders, allow_until, assert_pass) = hsq_vo_pack(u4, n_orders, assert_pass, hsq_vo_run(u4, n_orders, allow_until))
+hsq_verify_orders(src, n_orders, allow_until, assert_pass)  = hsq_verify_orders_u(hsq_split_units(src), n_orders, allow_until, assert_pass)

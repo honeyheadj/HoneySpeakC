@@ -1,0 +1,57 @@
+-- HONEYSPEAKC LAYER C16 BARE-METAL CLI DRIVER (`संस्कारकः` / `saṃskārakaḥ`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/progs/hsc_desugar_cli.hny
+-- Version: v0.1.0
+-- Thin pure-HoneySpeak CLI driver over UNMODIFIED Layers C1 + C14 + C16
+-- (`src/hsc_ir.hny` + `src/hsc_ast_parser.hny` + `src/hsc_desugar.hny`).
+-- Compiled by `out/hsc_compile.elf` into standalone bare-metal Linux x86-64 ELF-64.
+--
+-- Usage:
+--   hsc_desugar.elf --desugar <in.hny> [out.hny | -o out.hny]
+--   hsc_desugar.elf --diag <in.hny> [display_name]
+--   hsc_desugar.elf --check-syntax <in.hny> [display_name]
+--   hsc_desugar.elf --imports <in.hny>
+--   hsc_desugar.elf --fold <in.hny>
+--   hsc_desugar.elf --version
+--   hsc_desugar.elf <in.hny>
+--
+-- Strict `hsdc_` / `HSDC_` prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+HSDC_USAGE = text(["Usage: hsc_desugar.elf [--desugar|--diag|--check-syntax|--imports|--fold|--version] <in.hny> [out.hny]", HSI_NL])
+
+hsdc_arg(k) = ["", arg_str(k)] at [(k >= 1) * (k <= argc())]
+
+-- Desugar failure helper: emit bilingual diagnostics when available
+hsdc_ds_fail_d(fname, d, errs) = [0, [text(["DESUGAR_ERR ", hsd_u(errs), HSI_NL]), hsd_diag_text(d)] at [(hsd_diag_errs(d) > 0)]]
+hsdc_ds_fail(fname, src, errs) = hsdc_ds_fail_d(fname, hsd_diagnose(fname, src), errs)
+
+-- Write desugared output to file or return on stdout
+hsdc_ds_w2(nb, wr) = [[0, text(["DESUGAR_WRITE_ERR", HSI_NL])], [1, text(["DESUGAR_OK ", hsd_u(nb), HSI_NL])]] at [(wr == nb)]
+hsdc_ds_out(txt, outp) = [[1, txt], hsdc_ds_w2(length(txt), write_file(outp, txt))] at [(length(outp) > 0)]
+hsdc_ds_res(fname, src, outp, ds) = [hsdc_ds_fail(fname, src, hsd_desugar_errs(ds)), hsdc_ds_out(hsd_desugar_out(ds), outp)] at [hsd_desugar_ok(ds)]
+hsdc_cmd_desugar_s(in_path, outp, src) = hsdc_ds_res(in_path, src, outp, hsd_desugar_ex(src))
+hsdc_cmd_desugar(in_path, outp) = hsdc_cmd_desugar_s(in_path, outp, read_file(in_path))
+
+-- Resolve optional output path for `--desugar <in> [out | -o out]`
+hsdc_ds_outp(ac) = ["", [hsdc_arg(3), hsdc_arg(4)] at [(ac >= 4) * (hsdc_arg(3) == "-o")]] at [(ac >= 3)]
+
+-- `--diag <in.hny> [display_name]`
+hsdc_diag_res(d) = [(hsd_diag_errs(d) == 0), hsd_diag_text(d)]
+hsdc_cmd_diag(in_path, dname) = hsdc_diag_res(hsd_diagnose([in_path, dname] at [(length(dname) > 0)], read_file(in_path)))
+
+-- `--check-syntax <in.hny> [display_name]`
+hsdc_cmd_check(in_path, dname) = hsd_check_syntax([in_path, dname] at [(length(dname) > 0)], read_file(in_path))
+
+-- `--imports <in.hny>` & `--fold <in.hny>`
+hsdc_cmd_imports(in_path) = [1, hsd_extract_imports_text(read_file(in_path))]
+hsdc_cmd_fold(in_path)    = [1, hsd_fold_source(read_file(in_path))]
+hsdc_cmd_ver              = [1, text(["hsc_desugar ", HSD_VERSION, " (HoneySpeakC Layer C16)", HSI_NL])]
+
+-- Command dispatcher -> `[ok_0_or_1, stdout_text]`
+hsdc_disp_flag(ac, a1) = [[[[[[[0, HSDC_USAGE], hsdc_cmd_ver] at [(a1 == "--version")], hsdc_cmd_desugar(hsdc_arg(2), hsdc_ds_outp(ac))] at [(a1 == "--desugar") * (ac >= 2)], hsdc_cmd_diag(hsdc_arg(2), hsdc_arg(3))] at [(a1 == "--diag") * (ac >= 2)], hsdc_cmd_check(hsdc_arg(2), hsdc_arg(3))] at [(a1 == "--check-syntax") * (ac >= 2)], hsdc_cmd_imports(hsdc_arg(2))] at [(a1 == "--imports") * (ac >= 2)], hsdc_cmd_fold(hsdc_arg(2))] at [(a1 == "--fold") * (ac >= 2)]
+hsdc_is_flag(a1) = (length(a1) >= 2) * (hsa_b(a1, length(a1), 0) == 45) * (hsa_b(a1, length(a1), 1) == 45)
+hsdc_dispatch(ac, a1) = [[0, HSDC_USAGE], [hsdc_cmd_desugar(a1, ""), hsdc_disp_flag(ac, a1)] at [hsdc_is_flag(a1)]] at [(ac >= 1)]
+
+-- Memoized entrypoint: flush full output/report first, then exit 3 (wall) iff ok == 0
+hsdc_main = hsdc_dispatch(argc(), hsdc_arg(1))
+ask bytes(hsdc_main at [1])
+ask bytes([1 div 0, ""] at [(hsdc_main at [0])])

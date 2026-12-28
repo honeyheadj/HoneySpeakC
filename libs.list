@@ -1,4 +1,4 @@
-# HoneySpeakC (`मधुवाक्संकलकः`) v0.5.0 — 15-Layer Self-Hosted Compiler Manifest
+# HoneySpeakC (`मधुवाक्संकलकः`) v1.4.0 — 19-Layer Sovereign Self-Hosted Compiler Manifest
 src/hsc_ir.hny
 src/hsc_treeshake.hny
 src/hsc_jump_lower.hny
@@ -14,3 +14,7 @@ src/hsc_scout_silicon.hny
 src/hsc_witness_compiler.hny
 src/hsc_ast_parser.hny
 src/hsc_native_x86.hny
+src/hsc_desugar.hny
+src/hsc_unified_silicon.hny
+src/hsc_runtime_talk.hny
+src/hsc_epistemic_engine.hny

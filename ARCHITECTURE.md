@@ -1,6 +1,6 @@
 # HoneySpeakC (`मधुवाक्संकलकः` / `madhuvāksaṃkalakaḥ`) — Sovereign Architecture
 
-**Version:** `1.3.0`  
+**Version:** `1.4.0`  
 **Language:** 100% Pure HoneySpeak / Honey V1 (`.hny`, `Deva == IAST` verified 17/17 via `nsa_sounds`, Law L1 `--orders 12`)  
 **Zero Entanglement Mandate:** **ZERO Rust. ZERO C. ZERO LLVM/Cranelift. ZERO Python. ZERO JavaScript.**  
 **Execution Law:** **JUMPS & HOLDINGS, NEVER SLOW STEPPING (`Nothing stepped.`).**
@@ -20,7 +20,7 @@ Conventional compilers (GCC, LLVM, `rustc`, Cranelift) lower programs into seque
 
 ---
 
-## 2. Fifteen-Layer Self-Hosted Compiler Pipeline & Three-Layer Nativity Unifier
+## 2. Nineteen-Layer Self-Hosted Compiler Pipeline & Three-Layer Nativity Unifier
 
 ```mermaid
 flowchart TD
@@ -38,6 +38,19 @@ flowchart TD
     C10["C10 · hsc_epistemic_abi.hny (hse_)\n6-Standing Epistemic Judge ELF (exit 1/2/3/6)\nCycle-Accurate Verilog Equivalence Prover · 3-Layer Unifier"]
     C11["C11 · hsc_model_physics.hny (hsm_)\nHoney Model v0.90 Electroweak/Alpha/Cyclotomic\nHE-CPE-01 Period-13860 AVX2+SPIR-V · EW+Alpha x86-64 ELF"]
     C12["C12 · hsc_scout_silicon.hny (hsk_)\nBare-Metal Batch & Topo Scout Silicon (301B Fermat, 341B AVX2 Sieve,\n264B Holo, 321B SNF, 317B Ico ELFs + 960B & 1332B SPIR-V)"]
+    C14["C14 · hsc_ast_parser.hny (hsa_)\nGeneral Pure-HoneySpeak Tokenizer & Shunting-Yard AST Parser"]
+    C16["C16 · hsc_desugar.hny (hsd_)\nBilingual Sanskrit Desugarer (स्थापय/let, उपयोगः/use, Multi-line)\n& file:line:col Caret Diagnostics (E001-E007, W008-W009)"]
+    C17["C17 · hsc_unified_silicon.hny (hsu_)\nUnified General-AST Silicon Backend\n(SPIR-V 1.3 · Live 256-bit AVX2 ELF · Verilog-2001 RTL)"]
+    C18["C18 · hsc_runtime_talk.hny (hsr_)\nTurn-Scoped Arena + SYS_munmap Reclamation · Bare-Metal --talk Server\n& Sound C14 AST Optimizer (hsr_opt_prog)"]
+    C15["C15 · hsc_native_x86.hny (hsb_)\n85-Routine HNY64 v1.4.0 Arena ELF-64 Compiler (S2 == S3 Fixed Point)"]
+    C19["C19 · hsc_epistemic_engine.hny (hsq_)\nFull Honey V1 Semantic & Epistemic Sovereignty Engine\n(Quasicrystals square..twelve · 12-Base MR · know CRT · --orders N)"]
+
+    SRC --> C16
+    C16 --> C14
+    C14 --> C17
+    C14 --> C18
+    C18 --> C15
+    C14 --> C19
 
     SRC --> C2
     SRC --> C7
@@ -96,9 +109,9 @@ flowchart TD
 ## 4. Non-Negotiable Verification Laws
 
 1. **Zero Foreign Compiler Dependencies:** `find . -name '*.rs' -o -name '*.c' -o -name '*.cpp' -o -name '*.py' -o -name '*.js' -o -name '*.mjs'` = **`0` files**.
-2. **Law L1 Order-Independence (`--orders 12`):** Every compiler library (`C1`–`C15`) and every test suite (`t01`–`t27`) must be `ADMITTED` with `0 walls`, `0 choices`, and `--orders 12 --assert-pass`.
-3. **Jump Discipline (`Nothing stepped.`):** Every core algebraic, binary-encoding, reachability-closure, jump-lowering, CRT, geometry, SPIR-V, ELF, epistemic-ABI, model-physics, witness-compilation, and netlist emission pass must be verified under `hny` / `HONEY_TRACE` with **zero unlabelled sequential stepping** (`audit_stepping.sh --strict --c7-check`, accelerated ~150× by self-hosted `out/hsc_audit_stepping.elf`).
-4. **Pre-Run Prediction Sheets & Planted Faults:** Every test suite (`01`–`31`) has a pre-run SHA-256 prediction sheet (`tests/NN_*.pred.md` + `.sha256`) hashed *before* running, plus planted-fault tests proving broken SPIR-V / broken ELF / broken CRT / broken RTL / broken tree-shake / broken cyclotomic sub-period / malformed or false witnesses / unlabelled `until()` / BigInt & `bytes(val,n)` / 2D placed holding & range / multi-core persistent-pool multi-arity worker-thread walls / BigInt `ratio` & `whole()` CRT / `sign`, `divisors`, `digital_root` domain walls / malformed bilingual `यदि...तर्हि...अन्यथा` conditionals are caught!
+2. **Law L1 Order-Independence (`--orders 12`):** Every compiler library (`C1`–`C19`) and every test suite (`t01`–`t31`) must be `ADMITTED` with `0 walls`, `0 choices`, and `--orders 12 --assert-pass`.
+3. **Jump Discipline (`Nothing stepped.`):** Every core algebraic, binary-encoding, reachability-closure, jump-lowering, CRT, geometry, SPIR-V, ELF, epistemic-ABI, model-physics, witness-compilation, desugaring, unified-silicon, arena-talk, epistemic-sovereignty, and netlist emission pass must be verified under `hny` / `HONEY_TRACE` with **zero unlabelled sequential stepping** (`audit_stepping.sh --strict --c7-check`, accelerated ~150× by self-hosted `out/hsc_audit_stepping.elf`).
+4. **Pre-Run Prediction Sheets & Planted Faults:** Every test suite (`01`–`35`) has a pre-run SHA-256 prediction sheet (`tests/NN_*.pred.md` + `.sha256`) hashed *before* running, plus planted-fault tests proving broken SPIR-V / broken ELF / broken CRT / broken RTL / broken tree-shake / broken cyclotomic sub-period / malformed or false witnesses / unlabelled `until()` / BigInt & `bytes(val,n)` / 2D placed holding & range / multi-core persistent-pool multi-arity worker-thread walls / BigInt `ratio` & `whole()` CRT / `sign`, `divisors`, `digital_root` domain walls / malformed bilingual `यदि...तर्हि...अन्यथा` conditionals / C16 syntax & cycle errors / C17 planted silicon faults / C18 arena leak control / C19 `HE-TWO-01` & order-dependent planted faults are caught!
 5. **Real Silicon Validation:**
    - Emitted **x86-64 AVX2 ELF-64** binaries are inspected with `/usr/bin/readelf`, disassembled with `/usr/bin/objdump -d -M intel`, AND **executed natively on this Linux x86-64 CPU** verifying exact mathematical output!
    - Emitted **RISC-V 64GC+RVV ELF-64** binaries are inspected with `/usr/bin/readelf` and decoded word-by-word in pure HoneySpeak.

@@ -1,0 +1,18 @@
+-- HONEYSPEAKC LAYER C18 CLI BUILDER: BARE-METAL x86-64 `--talk` COPROCESS ELF EMITTER
+-- File: /home/kingchipo/AGDEV/honeyspeakc/progs/hsc_talk_demo.hny
+-- Thin pure-HoneySpeak CLI driver over UNMODIFIED Layers C1 + C5 + C14 + C18 (`src/hsc_{ir,silicon,ast_parser,runtime_talk}.hny`).
+-- Compiled via `out/hsc_compile.elf` -> `/tmp/hsc_p3_talk_builder.elf`.
+-- Usage: hsc_p3_talk_builder.elf <out.elf> [prim_kb=1024] [slab_min_kb=64] [reset_on=1]
+-- ZERO `until()` loops, ZERO `\` escapes, strict `htd_` prefix.
+
+htd_prim_kb   = [1024, arg(2)] at [(argc() >= 2) * (arg(2) >= 128)]
+htd_slab_kb   = [64, arg(3)] at [(argc() >= 3) * (arg(3) >= 4)]
+htd_rst_on    = [1, arg(4) != 0] at [(argc() >= 4)]
+
+htd_write_chk(nb, wr, pk, sk, ro) = [[0, text(["TALK_ELF_ERR write_failed", text([10])])], [1, text(["TALK_ELF_OK ", text(nb, 10), " ", text(pk, 10), " ", text(sk, 10), " ", text(ro, 10), text([10])])]] at [(wr == nb)]
+htd_emit_one(outp, bin, pk, sk, ro) = [[0, text(["TALK_ELF_ERR verify_failed", text([10])])], htd_write_chk(bin at [1], write_file(outp, bytes(bin at [0], bin at [1])), pk, sk, ro)] at [hsr_verify_talk_elf(bin)]
+htd_run(ac)   = [[0, text(["TALK_ELF_ERR usage: <out.elf> [prim_kb] [slab_min_kb] [reset_on]", text([10])])], htd_emit_one(arg_str(1), hsr_emit_talk_elf_ex(htd_prim_kb, htd_slab_kb, htd_rst_on), htd_prim_kb, htd_slab_kb, htd_rst_on)] at [(ac >= 1)]
+
+htd_res = htd_run(argc())
+ask bytes(htd_res at [1])
+ask bytes([1 div 0, ""] at [(htd_res at [0])])
