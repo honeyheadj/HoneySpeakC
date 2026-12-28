@@ -1,0 +1,18 @@
+done 01
+done 02
+done 03
+skip 04 not a game-pipeline repo; verified at item 21 via honeyspeakc/verify_all.sh 12 (0 failures across all 15 pure layers C1-C15, t01..t27 standalone + libs=15 under --orders 12, 31/31 pre-run prediction SHA-256 sheets OK, 81-routine HNY64 runtime adding self-tail-call optimization TCO sum_tail(1M) in 2ms, exact pow2 constant div/mod strength reduction, persistent 7-worker SYS_clone+SYS_futex multi-arity arity>=1 2D placed holding pool achieving 3.3x-7.2x speedup and SYS_exit_group(3) worker walls, #79..#81 sign/divisors/digital_root compiling unmodified lt_engine_clocks.hny le_day/le_mem_day bit-exact, and C14 bilingual Sanskrit conditionals yadi/tarhi/anyatha + 11 builtin aliases with Deva==IAST SHA-256 identical ELFs; all 6 sovereign bare-metal ELFs rebuilt & verified via build-all --verify: out/hsc_compile.elf S0->S1->S2==S3 SHA-256=72e51c02273fff65bf6d0242ae15ec4e993864d0c3c97863abc3e3275d1c75b2 630000 B in 267ms, out/hsc_silicon.elf 152168 B 36/36 SHA-256==hny, out/hsc_treeshake.elf 51280 B, out/hsc_audit_stepping.elf 50160 B, out/hsc_witness.elf 238840 B, out/hsc_graphify.elf 88720 B; 13-tool MCP v1.3.0; 0 collisions across 15 HSC=4701 / 91 native=17886 / 149 ecosystem=27423 symbols; 0 unlabelled until) plus coordinated cross-repo HoneySpeak v2.1.0 (commit 6ba1b32: 18/18 ELFs 22.8x-24.8x speedup, parse 161.5x, test_cli.sh 36/36, test_gate.sh 10/10, verify_skills.sh 19/19) and HoneySwarm native acceleration (commit 63f9869: 5/5 ELFs 4.97x-11.58x, t92 --orders 12 ADMITTED, doctor ok=1)
+done 05
+done 06
+done 07
+skip 08 not a game-pipeline repo; verified at item 21 via verify_all.sh 12 (0 failures), build-all --verify (6/6 ELFs), tests/verify_bootstrap.sh (19/19 checks, S2==S3 267ms, TCO, pow2 div/mod, persistent multi-arity pool, sign/divisors/digital_root, bilingual Deva==IAST, 16/16 v1.3.0 walls, 17/17 compile faults), honeyspeak build-native --verify (18/18 ELFs bit_exact=1, 22.8x), fuzz/test_cli.sh (36/36 PASS), fuzz/test_gate.sh (10/10 PASS), skills/verify_skills.sh (19/19 PASS), honeyswarm build-native --verify (5/5 ELFs, 8/8 SHA256_EXACT), and native Graphify rebuild
+done 09
+skip 10 founder requested parallel 3-track development across honeyspeakc v1.3.0 (5a0b7bb), honeyspeak v2.1.0 (6ba1b32), and HoneySwarm native acceleration (63f9869); all committed locally with no git push; HoneyDev strictly untouched
+done 11
+done 12
+commit 5a0b7bb
+done 13
+done 14
+done 21
+done 22
+done 23
