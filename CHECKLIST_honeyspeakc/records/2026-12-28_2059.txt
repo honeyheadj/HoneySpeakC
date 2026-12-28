@@ -1,0 +1,18 @@
+done 01
+done 02
+done 03
+skip 04 not a game-pipeline repo; verified at item 21 via honeyspeakc/verify_all.sh 12 (0 failures across all 15 pure layers C1-C15, t01..t26 standalone + libs=15 under --orders 12, 30/30 pre-run prediction SHA-256 sheets OK, 78-routine HNY64 runtime adding inline x86-64 Tag-0/MKLIST/AT fast paths & fused branches, arbitrary-precision BigInt ratio/quotients/convergents/ratio^k with canonical den==1 normalization compiling unmodified hx_movers_exact.hny, native arbitrary-precision whole() CRT #78 compiling unmodified lt_engine_clocks.hny & mem_geom_ntt.hny, and zero-libc multi-core SYS_clone+SYS_futex 8-thread row-sharded parallel 2D placed holdings achieving 5.50x speedup 42ms vs 231ms on 240x180 400-step grid with 5x repeatable bit-exact parity and SYS_exit_group(3) worker wall exit 3; all 6 sovereign bare-metal x86-64 ELFs rebuilt & verified via build-all --verify: out/hsc_compile.elf S0->S1->S2==S3 SHA-256=23d9e7369bada28c612b24d42a08aa2140f537f488f5ff828742bc44b74d0a00 580792 B in 225-305ms, out/hsc_silicon.elf 148528 B 36/36 SHA-256==hny, out/hsc_treeshake.elf 48472 B, out/hsc_audit_stepping.elf 47352 B, out/hsc_witness.elf 235920 B, out/hsc_graphify.elf 85912 B; 13-tool MCP v1.2.0; 0 collisions across 15 HSC=4505 / 91 native=17675 / 149 ecosystem=27227 symbols; 0 unlabelled until) plus HoneySpeak v2.0.0 skill sync commit 4b10700 (build-native --verify 16/16 ELFs in 776ms, 22.2x-22.8x aggregate / 148.4x parse / 64.3x word speedup, 100% SHA-256 parity HS_NATIVE=1==HS_NATIVE=0, test_cli.sh 34/34, test_gate.sh 9/9, verify_skills.sh 19/19)
+done 05
+done 06
+done 07
+skip 08 not a game-pipeline repo; verified at item 21 via verify_all.sh 12 (0 failures), build-all --verify (6/6 ELFs), tests/verify_bootstrap.sh (18/18 checks, single-source S2==S3 fixed point 225-305ms, fib34=42-43ms vs 84ms, BigInt ratio/quotients/convergents/whole() + unmodified hx_movers_exact+lt_engine_clocks+mem_geom_ntt == ~/bin/hny, MT 240x180 5x repeatable & 42ms vs ST 231ms, 12/12 v1.2.0 walls + 9/9 v1.1.0 walls + 11/11 v0.9 walls + 10/10 BigInt walls + 10/10 compile faults), honeyspeak build-native --verify (16/16 ELFs bit_exact=1, 22.2x), fuzz/test_cli.sh (34/34 PASS), fuzz/test_gate.sh (9/9 PASS), skills/verify_skills.sh (19/19 PASS), and native Graphify rebuild (248 files, 22748 nodes, 76728 edges)
+done 09
+skip 10 founder approved HoneySpeakC v1.2.0 development; changes committed locally to honeyspeakc (b9c73bb) and honeyspeak/skills/honeyspeakc/SKILL.md (4b10700) with no git push; HoneyDev remains strictly read-only
+done 11
+done 12
+commit b9c73bb
+done 13
+done 14
+done 21
+done 22
+done 23
