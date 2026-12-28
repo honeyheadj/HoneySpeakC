@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v1.1.0 — Sovereign Single-Source Self-Hosted Compiler CLI
+# HoneySpeakC (`मधुवाक्संकलकः`) v1.2.0 — Sovereign Single-Source Self-Hosted Compiler CLI
 # Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny` Law-L1 referee) + 6 self-hosted native ELFs ONLY.
 # ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JavaScript.
 

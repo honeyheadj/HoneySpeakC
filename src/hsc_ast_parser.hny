@@ -20,6 +20,7 @@ HSA_V8_VERSION = "v0.8.0"
 HSA_V9_VERSION  = "v0.9.0"
 HSA_V10_VERSION = "v1.0.0"
 HSA_V11_VERSION = "v1.1.0"
+HSA_V12_VERSION = "v1.2.0"
 hsa_version    = HSA_VERSION
 
 HSA_ERR_OK       = 0
