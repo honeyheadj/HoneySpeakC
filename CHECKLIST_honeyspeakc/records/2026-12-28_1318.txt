@@ -1,0 +1,18 @@
+done 01
+done 02
+done 03
+skip 04 not a game-pipeline repo; verified at item 21 via honeyspeakc/verify_all.sh 12 (0 failures across all 15 pure layers C1-C15, t01..t23 --orders 12, 27/27 pred sheets OK, 49-routine 1-to-1 parity between C15 and progs/hsc_compiler.hny adding read/2, HE-NLM-02 length(int), gcd, lcm; all 5 self-hosted bare-metal x86-64 ELFs verified: out/hsc_compile.elf SHA-256(S2)==SHA-256(S3)==70916fbd590233e6afa87bd141848083fc3964507e639ebcc9bc263e8a484613 235640 B in 53-54ms with ZERO ~/bin/hny fallback, out/hsc_treeshake.elf 29456 B, out/hsc_audit_stepping.elf 28480 B ~150x faster than AWK, out/hsc_witness.elf 197344 B compiled from unmodified C1+C7+C13 in 29ms 100% SHA-256 identical to hny across all 32/32 families / 52 bilingual witnesses 4.83x faster + 6/6 faults, and out/hsc_graphify.elf progs/graphify.hny 68448 B compiled in 22ms emitting 245-file 21058-node 65778-edge Graphify JSON in 268ms 31.1x faster than AWK+jq canonical jq SHA-256 identical; unmodified C3/C6/C7 native ELFs + all 8 HoneySpeak Layers 1-12 targets verified; 13-tool MCP v0.9.0; 0 collisions across 15 HSC=2877 / 91 native=16047 / 149 ecosystem=25599 symbols; 0 unlabelled until) plus HoneySpeak v1.8.0 native CLI execution (commit 01341bf, build-native 6/6 ELFs in 326-368ms, 63x-71x speedup, 100% SHA-256 parity HS_NATIVE=1==HS_NATIVE=0, test_cli.sh 34/34, test_gate.sh 9/9, verify_skills.sh 19/19, doctor OK)
+done 05
+done 06
+done 07
+skip 08 not a game-pipeline repo; verified at item 21 via verify_all.sh 12 (0 failures), tests/verify_bootstrap.sh (14/14 checks, S2==S3 fixed point, 11/11 walls, 6/6 faults), build-witness --verify, build-graphify --verify, build-auditor --verify, build-treeshaker --verify, honeyspeak build-native --verify (6/6 ELFs bit_exact=1), fuzz/test_cli.sh (34/34 PASS), fuzz/test_gate.sh (9/9 PASS), skills/verify_skills.sh (19/19 PASS), and native Graphify rebuild (commit 747c364, 21058 nodes, 65778 edges, 529ms wall)
+done 09
+skip 10 founder explicitly authorized v0.9.0 / v1.8.0 work across honeyspeakc and honeyspeak; HoneyDev remains strictly read-only; committed locally without git push
+done 11
+done 12
+commit 747c364
+done 13
+done 14
+done 21
+done 22
+done 23
