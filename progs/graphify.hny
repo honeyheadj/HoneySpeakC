@@ -1,0 +1,366 @@
+-- HONEYSPEAKC SELF-HOSTED NATIVE UNIFIED GRAPHIFY BUILDER (`जालरचकः` / `jālaracakaḥ`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/progs/graphify.hny
+-- Compiled by HoneySpeakC v0.9.0 into standalone bare-metal Linux x86-64 ELF-64 (`out/hsc_graphify.elf`).
+-- 100% Pure HoneySpeak (ZERO Rust, ZERO C/C++, ZERO LLVM, ZERO AWK, ZERO jq, ZERO Python, ZERO JS!)
+--
+-- Usage: out/hsc_graphify.elf <manifest_files.tsv> <commit_sha> <out_graph.json>
+-- Prints: GRAPHIFY_NATIVE_OK: files=<F> nodes=<N> edges=<E> defs=<D> asks=<A>
+-- Produces 100% schema-exact & count-exact Graphify v1 JSON matching `build_graphify.sh`.
+
+-- =============================================================================
+-- SECTION 1: CONSTANTS, CONTEXT `G`, LUT CLASSIFIER & JSON PREBUILT TOKENS
+-- =============================================================================
+MAX_FILES  = 2048
+MAX_NODES  = 65536
+NODE_HT_SZ = 131072
+SYM_HT_SZ  = 131072
+EDGE_HT_SZ = 524288
+BI_HT_SZ   = 256
+MAX_DEFS   = 65536
+MAX_ASKS   = 8192
+MAX_BASH   = 16384
+
+BI_WORDS = "ask after along and at beat block born bytes carry crystal decided digit digest div engine factor family figures file fits five fluid flux front gcd gluing grades grow grown grows growth hall here holding know land length lift light link mod next now number off on or order pi plant primes ratio read reading rotations same scale shape sound space square stage state supply text total tower turn until where whole zero"
+
+Q = text([34])
+
+-- Prebuilt JSON fragments (memoized once in r13 for hardware rep-movsb emission!)
+JN_P0  = text(["{", Q, "id", Q, ":", Q])
+JN_P1  = text([Q, ",", Q, "label", Q, ":", Q])
+JN_C0  = text([Q, ",", Q, "_callable", Q, ":false,", Q, "_origin", Q, ":", Q, "ast", Q, ",", Q, "community", Q, ":"])
+JN_C1P = text(["()", Q, ",", Q, "_callable", Q, ":true,", Q, "_origin", Q, ":", Q, "ast", Q, ",", Q, "community", Q, ":"])
+JN_M0  = text([",", Q, "file_type", Q, ":", Q, "code", Q, ",", Q, "metadata", Q, ":{", Q, "language", Q, ":", Q])
+JN_M1  = text([Q, ",", Q, "kind", Q, ":", Q])
+JN_M2  = text([Q, ",", Q, "role", Q, ":", Q])
+JN_M3  = text([Q, ",", Q, "repo", Q, ":", Q])
+JN_M4  = text([Q, ",", Q, "layer", Q, ":", Q])
+JN_NL  = text([Q, "},", Q, "norm_label", Q, ":", Q])
+JN_SF0 = text([Q, ",", Q, "source_file", Q, ":", Q])
+JN_SF1 = text(["()", Q, ",", Q, "source_file", Q, ":", Q])
+JN_SL  = text([Q, ",", Q, "source_location", Q, ":", Q, "L"])
+JN_EN  = text([Q, "}"])
+
+JE_P0 = text(["{", Q, "source", Q, ":", Q])
+JE_P1 = text([Q, ",", Q, "target", Q, ":", Q])
+JE_P2 = text([Q, ",", Q, "relation", Q, ":", Q])
+JE_P3 = text([Q, ",", Q, "_origin", Q, ":", Q, "ast", Q, ",", Q, "confidence", Q, ":", Q, "EXTRACTED", Q, ",", Q, "confidence_score", Q, ":1.0,", Q, "context", Q, ":", Q])
+JE_P4 = text([Q, ",", Q, "source_file", Q, ":", Q])
+JE_P5 = text([Q, ",", Q, "source_location", Q, ":", Q, "L"])
+JE_EN = text([Q, ",", Q, "weight", Q, ":1.0}"])
+
+JG_H0 = text(["{", Q, "directed", Q, ":false,", Q, "multigraph", Q, ":false,", Q, "built_at_commit", Q, ":", Q])
+JG_H1 = text([Q, ",", Q, "graph", Q, ":{", Q, "schema_version", Q, ":1,", Q, "graphify_version", Q, ":", Q, "0.9.129", Q, ",", Q, "ecosystem", Q, ":", Q, "honeyspeak+honeyspeakc+honeyswarm", Q, "},", Q, "nodes", Q, ":["])
+JG_M0 = text(["],", Q, "links", Q, ":["])
+JG_T0 = text(["],", Q, "hyperedges", Q, ":[]}", text([10])])
+
+seq0(x) = 0
+gg(G, i) = (G at [1]) at [i]
+gs(G, i, v) = buf_set(G at [1], i, v) * 0
+pool(G) = G at [2]
+nbc(G)  = G at [3]
+lbc(G)  = G at [4]
+lut(G)  = G at [47]
+
+-- Byte class LUT: 0=other, 1=digit, 2='_', 3='a'..'z', 4='A'..'Z'
+lut_cls(b) = (((b >= 48) * (b <= 57)) * 1) + ((b == 95) * 2) + (((b >= 97) * (b <= 122)) * 3) + (((b >= 65) * (b <= 90)) * 4)
+ilut_s(L, b) = [L, (buf_set(L, b, lut_cls(b)) * 0) + b + 1]
+ilut_d(L, b) = b >= 256
+-- choice init_lut: populate 256-entry ASCII byte classification lookup table
+init_lut(G) = until(ilut_s(lut(G), 0), ilut_d) at 1 * 0
+
+is_sp(b) = ((b == 32) + (b == 9)) > 0
+sl_eq(t, s, e, lit) = str_slice_eq(t, s, e, lit, 0, length(lit))
+
+sk_sp_s(t, i, e) = [t, i + 1, e]
+sk_sp_d(t, i, e) = [1, 1 - is_sp(t at i)] at [i < e]
+-- choice skip_sp_slow: bounded skip of spaces and tabs
+skip_sp_slow(t, i, e) = until(sk_sp_s(t, i, e), sk_sp_d) at 1
+skip_sp(t, i, e) = [i, [i, skip_sp_slow(t, i + 1, e)] at [is_sp(t at i)]] at [i < e]
+
+-- Fast LUT-based identifier & non-identifier scanners (unroll 1-2 bytes to avoid until() overhead)
+sid_s(t, i, e, L) = [t, i + 1, e, L]
+sid_d(t, i, e, L) = [1, (L at [t at i]) == 0] at [i < e]
+-- choice scan_id_slow: bounded scan of ASCII identifier bytes via LUT
+scan_id_slow(t, i, e, L) = until(sid_s(t, i, e, L), sid_d) at 1
+scan_id(t, i, e, L) = [i, [i, scan_id_slow(t, i + 1, e, L)] at [(L at [t at i]) > 0]] at [i < e]
+scan_id_1(t, i, e, L) = [e, [i + 1, scan_id_slow(t, i + 2, e, L)] at [(L at [t at (i + 1)]) > 0]] at [(i + 1) < e]
+
+snid_s(t, i, e, L) = [t, i + 1, e, L]
+snid_d(t, i, e, L) = [1, (L at [t at i]) > 0] at [i < e]
+-- choice skip_noid_slow: bounded skip of non-identifier bytes via LUT
+skip_noid_slow(t, i, e, L) = until(snid_s(t, i, e, L), snid_d) at 1
+skip_noid2(t, i, e, L) = [e, [skip_noid_slow(t, i + 1, e, L), i] at [(L at [t at i]) > 0]] at [i < e]
+skip_noid1(t, i, e, L) = [e, [skip_noid2(t, i + 1, e, L), i] at [(L at [t at i]) > 0]] at [i < e]
+skip_noid(t, i, e, L)  = [e, [skip_noid1(t, i + 1, e, L), i] at [(L at [t at i]) > 0]] at [i < e]
+
+-- =============================================================================
+-- SECTION 2: JSON-SAFE BCAT WRITERS & POOL BUILDERS
+-- =============================================================================
+bc_lit(bc, s) = bcat_push(bc, s, 0, length(s))
+bc_int(bc, n) = bc_lit(bc, text(n, 10))
+
+je_b_one(bc, b) = [[[[bcat_byte(bc, b), bcat_byte(bcat_byte(bc, 92), 92)] at [b == 92], bcat_byte(bcat_byte(bc, 92), 34)] at [b == 34], bcat_byte(bcat_byte(bc, 92), 116)] at [b == 9], bcat_byte(bcat_byte(bc, 92), 110)] at [b == 10]
+je_step_b(bc, t, i, e, b) = [[je_b_one(bc, b), t, i + 1, e], [bc, t, i + 1, e]] at [b == 13]
+je_s(bc, t, i, e) = je_step_b(bc, t, i, e, t at i)
+je_d(bc, t, i, e) = i >= e
+-- choice bc_jesc_slow: JSON-escape slice bytes into output buffer
+bc_jesc_slow(bc, t, s, e) = until(je_s(bc, t, s, e), je_d) at 0
+
+has_jesc(t, s, e) = ((str_find_byte(t, s, e, 92) < e) + (str_find_byte(t, s, e, 34) < e) + (str_find_byte(t, s, e, 9) < e) + (str_find_byte(t, s, e, 13) < e) + (str_find_byte(t, s, e, 10) < e)) > 0
+bc_jesc(bc, t, s, e) = [bcat_push(bc, t, s, e), bc_jesc_slow(bc, t, s, e)] at [has_jesc(t, s, e)]
+bc_jesc_f(bc, t, s, e, need) = [bcat_push(bc, t, s, e), bc_jesc_slow(bc, t, s, e)] at [need]
+
+jel_s(bc, t, i, e) = je_step_b(bc, t, i, e, (t at i) + (32 * (((t at i) >= 65) * ((t at i) <= 90))))
+jel_d(bc, t, i, e) = i >= e
+-- choice bc_jesc_lo: JSON-escape and ASCII-lowercase slice into output buffer
+bc_jesc_lo(bc, t, s, e) = until(jel_s(bc, t, s, e), jel_d) at 0
+
+-- Fast lowercase writer for [A-Za-z0-9_] symbols (no JSON escaping ever needed)
+slo_s(bc, t, i, e, L) = [bcat_byte(bc, (t at i) + (32 * ((L at [t at i]) == 4))), t, i + 1, e, L]
+slo_d(bc, t, i, e, L) = i >= e
+-- choice bc_sym_lo: ASCII-lowercase clean identifier slice into output buffer
+bc_sym_lo(bc, t, s, e, L) = until(slo_s(bc, t, s, e, L), slo_d) at 0
+
+cln_s(p, t, i, e, L) = [bcat_byte(p, [95, t at i] at [(L at [t at i]) > 0]), t, i + 1, e, L]
+cln_d(p, t, i, e, L) = i >= e
+-- choice pool_push_clean: push clean_id(t[s..e]) into string pool
+pool_push_clean(p, t, s, e, L) = until(cln_s(p, t, s, e, L), cln_d) at 0
+
+-- =============================================================================
+-- SECTION 3: HASH TABLES WITH ZERO-ALLOC FAST-PATH SLOT-0 PROBING
+-- =============================================================================
+bi_pr_hit(p, ht, bs, be, t, s, e, sl) = [1, str_slice_eq(t, s, e, p, bs at [ht at [sl]], be at [ht at [sl]])] at [(ht at [sl]) > 0]
+bi_pr_s(p, ht, bs, be, t, s, e, sl) = [p, ht, bs, be, t, s, e, (sl + 1) mod BI_HT_SZ]
+bi_pr_d(p, ht, bs, be, t, s, e, sl) = bi_pr_hit(p, ht, bs, be, t, s, e, sl)
+-- choice bi_probe_slow: open-addressing probe in builtin keyword hash table
+bi_probe_slow(p, ht, bs, be, t, s, e, sl) = until(bi_pr_s(p, ht, bs, be, t, s, e, sl), bi_pr_d) at 7
+bi_probe_h(p, ht, bs, be, t, s, e, h0, id) = [h0, [bi_probe_slow(p, ht, bs, be, t, s, e, (h0 + 1) mod BI_HT_SZ), h0] at [str_slice_eq(t, s, e, p, bs at [id], be at [id])]] at [id > 0]
+bi_probe_go(p, ht, bs, be, t, s, e, h0) = bi_probe_h(p, ht, bs, be, t, s, e, h0, ht at [h0])
+bi_probe(G, t, s, e) = bi_probe_go(pool(G), G at [27], G at [28], G at [29], t, s, e, str_hash(t, s, e) mod BI_HT_SZ)
+is_builtin(G, t, s, e) = ((G at [27]) at [bi_probe(G, t, s, e)]) > 0
+
+bi_ins_one(G, p0, p1, sl, id) = (buf_set(G at [28], id, p0) * 0) + (buf_set(G at [29], id, p1) * 0) + (buf_set(G at [27], sl, id) * 0) + gs(G, 7, id)
+bi_ins_w(G, s, e, p0) = bi_ins_one(G, p0, length(bcat_push(pool(G), BI_WORDS, s, e)), bi_probe(G, BI_WORDS, s, e), gg(G, 7) + 1)
+bi_init_w(G, i, j, n) = [G, (bi_ins_w(G, i, j, length(pool(G))) * 0) + j + 1, n]
+bi_init_s(G, i, n) = bi_init_w(G, i, str_find_byte(BI_WORDS, i, n, 32), n)
+bi_init_d(G, i, n) = i >= n
+-- choice init_builtins: populate 58-word Honey V1 builtin hash table
+init_builtins(G) = until(bi_init_s(G, 0, length(BI_WORDS)), bi_init_d) at 1 * 0
+
+-- Node ID hash table (`nd_ht` -> 1-based `nid`) with zero-alloc slot-0 fast path
+nd_pr_hit(p, ht, ns, ne, t, s, e, sl) = [1, str_slice_eq(t, s, e, p, ns at [ht at [sl]], ne at [ht at [sl]])] at [(ht at [sl]) > 0]
+nd_pr_s(p, ht, ns, ne, t, s, e, sl) = [p, ht, ns, ne, t, s, e, (sl + 1) mod NODE_HT_SZ]
+nd_pr_d(p, ht, ns, ne, t, s, e, sl) = nd_pr_hit(p, ht, ns, ne, t, s, e, sl)
+-- choice nd_probe_slow: open-addressing probe in node ID hash table
+nd_probe_slow(p, ht, ns, ne, t, s, e, sl) = until(nd_pr_s(p, ht, ns, ne, t, s, e, sl), nd_pr_d) at 7
+nd_probe_h(p, ht, ns, ne, t, s, e, h0, id) = [h0, [nd_probe_slow(p, ht, ns, ne, t, s, e, (h0 + 1) mod NODE_HT_SZ), h0] at [str_slice_eq(t, s, e, p, ns at [id], ne at [id])]] at [id > 0]
+nd_probe_go(p, ht, ns, ne, t, s, e, h0) = nd_probe_h(p, ht, ns, ne, t, s, e, h0, ht at [h0])
+nd_probe(G, t, s, e) = nd_probe_go(pool(G), G at [18], G at [19], G at [20], t, s, e, str_hash(t, s, e) mod NODE_HT_SZ)
+
+-- Symbol hash table (`sy_ht` -> 1-based `sy_idx`) with zero-alloc slot-0 fast path
+sy_pr_hit(p, ht, ss, se, t, s, e, sl) = [1, str_slice_eq(t, s, e, p, ss at [ht at [sl]], se at [ht at [sl]])] at [(ht at [sl]) > 0]
+sy_pr_s(p, ht, ss, se, t, s, e, sl) = [p, ht, ss, se, t, s, e, (sl + 1) mod SYM_HT_SZ]
+sy_pr_d(p, ht, ss, se, t, s, e, sl) = sy_pr_hit(p, ht, ss, se, t, s, e, sl)
+-- choice sy_probe_slow: open-addressing probe in symbol hash table
+sy_probe_slow(p, ht, ss, se, t, s, e, sl) = until(sy_pr_s(p, ht, ss, se, t, s, e, sl), sy_pr_d) at 7
+sy_probe_h(p, ht, ss, se, t, s, e, h0, id) = [h0, [sy_probe_slow(p, ht, ss, se, t, s, e, (h0 + 1) mod SYM_HT_SZ), h0] at [str_slice_eq(t, s, e, p, ss at [id], se at [id])]] at [id > 0]
+sy_probe_go(p, ht, ss, se, t, s, e, h0) = sy_probe_h(p, ht, ss, se, t, s, e, h0, ht at [h0])
+sy_probe(G, t, s, e) = sy_probe_go(pool(G), G at [21], G at [22], G at [23], t, s, e, str_hash(t, s, e) mod SYM_HT_SZ)
+
+-- Direct read-only lookup returning `sy_idx` (`0` if not found) with hoisted tables & zero-alloc slot-0
+sy_lk_h(p, ht, ss, se, s, e, h0, id) = [0, [ht at [sy_probe_slow(p, ht, ss, se, p, s, e, (h0 + 1) mod SYM_HT_SZ)], id] at [str_slice_eq(p, s, e, p, ss at [id], se at [id])]] at [id > 0]
+sy_lk_go(p, ht, ss, se, s, e, h0) = sy_lk_h(p, ht, ss, se, s, e, h0, ht at [h0])
+sy_lookup(p, ht, ss, se, s, e) = sy_lk_go(p, ht, ss, se, s, e, str_hash(p, s, e) mod SYM_HT_SZ)
+
+sy_reg_new(G, sl, ss, se, nid, fnid, id) = (buf_set(G at [22], id, ss) * 0) + (buf_set(G at [23], id, se) * 0) + (buf_set(G at [24], id, nid) * 0) + (buf_set(G at [25], id, fnid) * 0) + (buf_set(G at [21], sl, id) * 0) + gs(G, 6, id)
+sy_reg_upd(G, cur, nid, fnid, is_lib) = [0, (buf_set(G at [24], cur, nid) * 0) + (buf_set(G at [25], cur, fnid) * 0)] at [is_lib]
+sy_reg_sl(G, sl, ss, se, nid, fnid, is_lib) = [sy_reg_new(G, sl, ss, se, nid, fnid, gg(G, 6) + 1), sy_reg_upd(G, (G at [21]) at [sl], nid, fnid, is_lib)] at [((G at [21]) at [sl]) > 0]
+sy_register(G, ss, se, nid, fnid, is_lib) = sy_reg_sl(G, sy_probe(G, pool(G), ss, se), ss, se, nid, fnid, is_lib)
+
+-- Edge deduplication hash table (packed 64-bit key `sn*1048576 + dn*4 + rel`) with zero-alloc slot-0
+ed_pr_d(ht, key, sl) = (((ht at [sl]) == 0) + ((ht at [sl]) == key)) > 0
+ed_pr_s(ht, key, sl) = [ht, key, (sl + 1) mod EDGE_HT_SZ]
+-- choice ed_probe_slow: open-addressing probe in packed-key edge deduplication table
+ed_probe_slow(ht, key, h0) = until(ed_pr_s(ht, key, h0), ed_pr_d) at 2
+ed_probe_c(ht, key, h0, cur) = [[ed_probe_slow(ht, key, (h0 + 1) mod EDGE_HT_SZ), h0] at [cur == key], h0] at [cur == 0]
+ed_probe(ht, key, h0) = ed_probe_c(ht, key, h0, ht at [h0])
+ed_hash(sn, dn, rl) = ((sn * 1315423911) + (dn * 2654435761) + (rl * 97)) mod EDGE_HT_SZ
+
+rel_str(rl) = ["", "defines", "calls", "imports_from"] at [rl]
+emit_edge_json(G, sn, dn, rl, ctx, fi, lno) = seq0(bc_lit(bc_int(bc_lit(bc_jesc_f(bc_lit(bc_lit(bc_lit(bc_lit(bc_lit(bcat_push(bc_lit(bcat_push(bc_lit([lbc(G), bcat_byte(lbc(G), 44)] at [gg(G, 2) > 0], JE_P0), pool(G), (G at [19]) at [sn], (G at [20]) at [sn]), JE_P1), pool(G), (G at [19]) at [dn], (G at [20]) at [dn]), JE_P2), rel_str(rl)), JE_P3), ctx), JE_P4), G at [0], (G at [9]) at [fi], (G at [10]) at [fi], (G at [48]) at [fi]), JE_P5), lno), JE_EN))
+add_edge_sl(G, sn, dn, rl, key, sl, ctx, fi, lno) = [0, (buf_set(G at [26], sl, key) * 0) + emit_edge_json(G, sn, dn, rl, ctx, fi, lno) + gs(G, 2, gg(G, 2) + 1)] at [((G at [26]) at [sl]) == 0]
+add_edge_key(G, sn, dn, rl, key, ctx, fi, lno) = add_edge_sl(G, sn, dn, rl, key, ed_probe(G at [26], key, ed_hash(sn, dn, rl)), ctx, fi, lno)
+add_edge(G, sn, dn, rl, ctx, fi, lno) = [0, add_edge_key(G, sn, dn, rl, (sn * 1048576) + (dn * 4) + rl, ctx, fi, lno)] at [(sn > 0) * (dn > 0) * (sn != dn)]
+
+-- =============================================================================
+-- SECTION 4: NODE JSON EMITTERS & MANIFEST LOADER (PASS 0)
+-- =============================================================================
+emit_file_node_j(G, fid_s, fid_e, rel_s, rel_e, comm, lang_s, role_s, role_e, repo_s, repo_e, lay_s, lay_e) = seq0(bc_lit(bc_int(bc_lit(bc_jesc(bc_lit(bc_jesc_lo(bc_lit(bc_jesc(bc_lit(bc_jesc(bc_lit(bc_jesc(bc_lit(bc_lit(bc_lit(bc_lit(bc_lit(bc_int(bc_lit(bc_jesc(bc_lit(bcat_push(bc_lit([nbc(G), bcat_byte(nbc(G), 44)] at [gg(G, 1) > 0], JN_P0), pool(G), fid_s, fid_e), JN_P1), G at [0], rel_s, rel_e), JN_C0), comm), JN_M0), lang_s), JN_M1), "file"), JN_M2), G at [0], role_s, role_e), JN_M3), G at [0], repo_s, repo_e), JN_M4), G at [0], lay_s, lay_e), JN_NL), G at [0], rel_s, rel_e), JN_SF0), G at [0], rel_s, rel_e), JN_SL), 1), JN_EN))
+
+emit_sym_node_j(G, sid_s, sid_e, sym_t, sym_s, sym_e, callable, kind_s, lang_s, fi, lno) = seq0(bc_lit(bc_int(bc_lit(bc_jesc_f(bc_lit(bc_sym_lo(bc_lit(bc_jesc_f(bc_lit(bc_jesc_f(bc_lit(bc_lit(bc_lit(bc_lit(bc_lit(bc_int(bc_lit(bcat_push(bc_lit(bcat_push(bc_lit([nbc(G), bcat_byte(nbc(G), 44)] at [gg(G, 1) > 0], JN_P0), pool(G), sid_s, sid_e), JN_P1), sym_t, sym_s, sym_e), [JN_C0, JN_C1P] at [callable]), (G at [15]) at [fi]), JN_M0), lang_s), JN_M1), kind_s), JN_M3), G at [0], (G at [7]) at [fi], (G at [8]) at [fi], (G at [48]) at [fi]), JN_M4), G at [0], (G at [13]) at [fi], (G at [14]) at [fi], (G at [48]) at [fi]), JN_NL), sym_t, sym_s, sym_e, lut(G)), [JN_SF0, JN_SF1] at [callable]), G at [0], (G at [9]) at [fi], (G at [10]) at [fi], (G at [48]) at [fi]), JN_SL), lno), JN_EN))
+
+nd_ins(G, sl, id_s, id_e, nid) = (buf_set(G at [19], nid, id_s) * 0) + (buf_set(G at [20], nid, id_e) * 0) + (buf_set(G at [18], sl, nid) * 0) + (gs(G, 1, nid) * 0) + nid
+
+-- Load manifest TSV line: `abs\trepo\trel\trole\tlayer\tcomm\tlang`
+mf_f_esc(m, r0, r1, p0, p1, o0, o1, l0, l1) = (has_jesc(m, r0, r1) + has_jesc(m, p0, p1) + has_jesc(m, o0, o1) + has_jesc(m, l0, l1)) > 0
+mf_rec_file(G, fi, a0, a1, r0, r1, p0, p1, o0, o1, l0, l1, c0, c1, g0, g1, is_h, fs, fe) = (buf_set(G at [5], fi, a0) * 0) + (buf_set(G at [6], fi, a1) * 0) + (buf_set(G at [7], fi, r0) * 0) + (buf_set(G at [8], fi, r1) * 0) + (buf_set(G at [9], fi, p0) * 0) + (buf_set(G at [10], fi, p1) * 0) + (buf_set(G at [11], fi, o0) * 0) + (buf_set(G at [12], fi, o1) * 0) + (buf_set(G at [13], fi, l0) * 0) + (buf_set(G at [14], fi, l1) * 0) + (buf_set(G at [15], fi, read((G at [0]) at [c0, c1], 10)) * 0) + (buf_set(G at [16], fi, is_h) * 0) + (buf_set(G at [48], fi, mf_f_esc(G at [0], r0, r1, p0, p1, o0, o1, l0, l1)) * 0) + emit_file_node_j(G, fs, fe, p0, p1, read((G at [0]) at [c0, c1], 10), ["bash", "honey"] at [is_h], o0, o1, r0, r1, l0, l1) + (buf_set(G at [17], fi, nd_ins(G, nd_probe(G, pool(G), fs, fe), fs, fe, gg(G, 1) + 1)) * 0) + gs(G, 0, fi)
+
+mf_mk_fid(G, fi, a0, a1, r0, r1, p0, p1, o0, o1, l0, l1, c0, c1, g0, g1, is_h, p_start) = mf_rec_file(G, fi, a0, a1, r0, r1, p0, p1, o0, o1, l0, l1, c0, c1, g0, g1, is_h, p_start, length(pool_push_clean(bc_lit(pool(G), ["sh_file_", "hny_file_"] at [is_h]), G at [0], p0, p1, lut(G))))
+
+mf_f6(G, a0, a1, r0, r1, p0, p1, o0, o1, l0, l1, c0, c1, g0, le) = mf_mk_fid(G, gg(G, 0) + 1, a0, a1, r0, r1, p0, p1, o0, o1, l0, l1, c0, c1, g0, le, sl_eq(G at [0], g0, le, "honey"), length(pool(G)))
+mf_f5(G, a0, a1, r0, r1, p0, p1, o0, o1, l0, l1, c0, t6, le) = [0, mf_f6(G, a0, a1, r0, r1, p0, p1, o0, o1, l0, l1, c0, t6, t6 + 1, le)] at [t6 < le]
+mf_f4(G, a0, a1, r0, r1, p0, p1, o0, o1, l0, t5, le) = [0, mf_f5(G, a0, a1, r0, r1, p0, p1, o0, o1, l0, t5, t5 + 1, str_find_byte(G at [0], t5 + 1, le, 9), le)] at [t5 < le]
+mf_f3(G, a0, a1, r0, r1, p0, p1, o0, t4, le) = [0, mf_f4(G, a0, a1, r0, r1, p0, p1, o0, t4, t4 + 1, str_find_byte(G at [0], t4 + 1, le, 9), le)] at [t4 < le]
+mf_f2(G, a0, a1, r0, r1, p0, t3, le) = [0, mf_f3(G, a0, a1, r0, r1, p0, t3, t3 + 1, str_find_byte(G at [0], t3 + 1, le, 9), le)] at [t3 < le]
+mf_f1(G, a0, a1, r0, t2, le) = [0, mf_f2(G, a0, a1, r0, t2, t2 + 1, str_find_byte(G at [0], t2 + 1, le, 9), le)] at [t2 < le]
+mf_f0(G, ls, t1, le) = [0, mf_f1(G, ls, t1, t1 + 1, str_find_byte(G at [0], t1 + 1, le, 9), le)] at [t1 < le]
+mf_line(G, ls, le) = [0, mf_f0(G, ls, str_find_byte(G at [0], ls, le, 9), le)] at [le > ls]
+
+pmf_j(G, i, j, n) = [G, (mf_line(G, i, j - ((j > i) * (((G at [0]) at (j - 1)) == 13))) * 0) + j + 1, n]
+pmf_s(G, i, n) = pmf_j(G, i, str_find_byte(G at [0], i, n, 10), n)
+pmf_d(G, i, n) = i >= n
+-- choice load_manifest: parse files.tsv manifest and emit Pass-0 file nodes
+load_manifest(G) = until(pmf_s(G, 0, length(G at [0])), pmf_d) at 1 * 0
+
+-- =============================================================================
+-- SECTION 5: PASS 1 — CHUNKED STRIPPER + HONEY & BASH EXTRACTORS
+-- =============================================================================
+-- Chunked comment (`--`) and string (`"..."` -> space) stripper using hardware str_find_byte + bcat_push
+sch_q2(p, t, q2, e) = [[p, t, e, e, e, e], [p, t, q2 + 1, e, str_find_byte(t, q2 + 1, e, 34), str_find_byte(t, q2 + 1, e, 45)]] at [q2 < e]
+sch_q(p, t, i, e, q) = sch_q2(bcat_byte(bcat_push(p, t, i, q), 32), t, str_find_byte(t, q + 1, e, 34), e)
+sch_d(p, t, i, e, q, d) = [[bcat_push(p, t, i, d + 1), t, d + 1, e, q, str_find_byte(t, d + 1, e, 45)], [bcat_push(p, t, i, d), t, e, e, e, e]] at [((d + 1) < e) * ((t at (d + 1)) == 45)]
+sch_qd(p, t, i, e, q, d) = [sch_q(p, t, i, e, q), sch_d(p, t, i, e, q, d)] at [d < q]
+sch_step(p, t, i, e, q, d) = [sch_qd(p, t, i, e, q, d), [bcat_push(p, t, i, e), t, e, e, e, e]] at [(q >= e) * (d >= e)]
+sch_done(p, t, i, e, q, d) = i >= e
+-- choice strip_to_pool_ch: chunked comment and string stripper using str_find_byte
+strip_to_pool_ch(p, t, s, e, q, d) = [length(until(sch_step(p, t, s, e, q, d), sch_done) at 0), length(bcat_push(p, t, s, e))] at [(q >= e) * (d >= e)]
+strip_to_pool(p, t, s, e) = strip_to_pool_ch(p, t, s, e, str_find_byte(t, s, e, 34), str_find_byte(t, s, e, 45))
+
+rec_ask(G, fi, lno, es, ee, ai) = (buf_set(G at [39], ai, fi) * 0) + (buf_set(G at [40], ai, lno) * 0) + (buf_set(G at [41], ai, es) * 0) + (buf_set(G at [42], ai, ee) * 0) + gs(G, 4, ai)
+
+rec_def_row(G, snid, fi, lno, ss, se, ps, pe, rs, re, di) = (buf_set(G at [30], di, snid) * 0) + (buf_set(G at [31], di, fi) * 0) + (buf_set(G at [32], di, lno) * 0) + (buf_set(G at [33], di, ss) * 0) + (buf_set(G at [34], di, se) * 0) + (buf_set(G at [35], di, ps) * 0) + (buf_set(G at [36], di, pe) * 0) + (buf_set(G at [37], di, rs) * 0) + (buf_set(G at [38], di, re) * 0) + gs(G, 3, di)
+
+hny_emit_new_sym(G, sl, id_s, id_e, ss, se, callable, kind_s, fi, lno, is_lib, nid) = emit_sym_node_j(G, id_s, id_e, pool(G), ss, se, callable, kind_s, "honey", fi, lno) + (nd_ins(G, sl, id_s, id_e, nid) * 0) + sy_register(G, ss, se, nid, (G at [17]) at [fi], is_lib) + add_edge(G, (G at [17]) at [fi], nid, 1, "define", fi, lno) + nid
+
+hny_try_sid2_sl(G, sl, id_s, id_e, ss, se, callable, kind_s, fi, lno, is_lib) = [hny_emit_new_sym(G, sl, id_s, id_e, ss, se, callable, kind_s, fi, lno, is_lib, gg(G, 1) + 1), (G at [18]) at [sl]] at [((G at [18]) at [sl]) > 0]
+hny_try_sid2(G, id_s, id_e, ss, se, callable, kind_s, fi, lno, is_lib) = hny_try_sid2_sl(G, nd_probe(G, pool(G), id_s, id_e), id_s, id_e, ss, se, callable, kind_s, fi, lno, is_lib)
+hny_mk_sid2(G, ss, se, callable, kind_s, fi, lno, is_lib, p0) = hny_try_sid2(G, p0, length(bcat_push(bcat_byte(pool_push_clean(bc_lit(pool(G), "hny_sym_"), G at [0], (G at [7]) at [fi], (G at [8]) at [fi], lut(G)), 95), pool(G), ss, se)), ss, se, callable, kind_s, fi, lno, is_lib)
+
+hny_try_sid1_sl(G, sl, id_s, id_e, ss, se, callable, kind_s, fi, lno, is_lib) = [hny_emit_new_sym(G, sl, id_s, id_e, ss, se, callable, kind_s, fi, lno, is_lib, gg(G, 1) + 1), hny_mk_sid2(G, ss, se, callable, kind_s, fi, lno, is_lib, length(pool(G)))] at [((G at [18]) at [sl]) > 0]
+hny_try_sid1(G, id_s, id_e, ss, se, callable, kind_s, fi, lno, is_lib) = hny_try_sid1_sl(G, nd_probe(G, pool(G), id_s, id_e), id_s, id_e, ss, se, callable, kind_s, fi, lno, is_lib)
+hny_reg_def_go(G, fi, lno, ss, se, ps, pe, rs, re, callable, kind_s, p0) = rec_def_row(G, hny_try_sid1(G, p0, length(bcat_push(bc_lit(pool(G), "hny_sym_"), pool(G), ss, se)), ss, se, callable, kind_s, fi, lno, sl_eq(G at [0], (G at [11]) at [fi], (G at [12]) at [fi], "library")), fi, lno, ss, se, ps, pe, rs, re, gg(G, 3) + 1)
+hny_reg_def(G, fi, lno, ss, se, ps, pe, rs, re, callable, kind_s) = [0, hny_reg_def_go(G, fi, lno, ss, se, ps, pe, rs, re, callable, kind_s, length(pool(G)))] at [1 - is_builtin(G, pool(G), ss, se)]
+
+-- Honey rule/binding matcher on stripped `pool(G)[cs..ce]`
+hny_chk_bind(G, fi, lno, cs, se, eq, ce) = [0, hny_reg_def(G, fi, lno, cs, se, 0, 0, eq + 1, ce, 0, "honey_binding")] at [(eq < ce) * ((pool(G) at eq) == 61) * ((eq + 1) < ce) * ((pool(G) at (eq + 1)) != 61)]
+hny_chk_fn_eq(G, fi, lno, cs, se, q, rp, eq, ce) = [0, hny_reg_def(G, fi, lno, cs, se, q + 1, rp, eq + 1, ce, 1, "honey_rule")] at [(eq < ce) * ((pool(G) at eq) == 61)]
+hny_chk_fn_rp(G, fi, lno, cs, se, q, rp, ce) = [0, hny_chk_fn_eq(G, fi, lno, cs, se, q, rp, skip_sp(pool(G), rp + 1, ce), ce)] at [rp < ce]
+hny_chk_after_id(G, fi, lno, cs, se, q, ce) = [hny_chk_bind(G, fi, lno, cs, se, q, ce), hny_chk_fn_rp(G, fi, lno, cs, se, q, str_find_byte(pool(G), q + 1, ce, 41), ce)] at [(q < ce) * ((pool(G) at q) == 40)]
+hny_chk_def_se(G, fi, lno, cs, se, ce) = hny_chk_after_id(G, fi, lno, cs, se, skip_sp(pool(G), se, ce), ce)
+hny_chk_def(G, fi, lno, cs, ce) = [0, hny_chk_def_se(G, fi, lno, cs, scan_id_1(pool(G), cs, ce, lut(G)), ce)] at [(lut(G) at [pool(G) at cs]) >= 3]
+
+hny_chk_code_p(G, fi, lno, cs, p, ce) = [0, [hny_chk_def(G, fi, lno, cs, ce), rec_ask(G, fi, lno, skip_sp(pool(G), p + 3, ce), ce, gg(G, 4) + 1)] at [((p + 4) <= ce) * ((pool(G) at p) == 97) * sl_eq(pool(G), p, p + 3, "ask") * is_sp(pool(G) at (p + 3))]] at [p < ce]
+hny_proc_stripped(G, fi, lno, cs, ce) = [0, hny_chk_code_p(G, fi, lno, cs, skip_sp(pool(G), cs, ce), ce)] at [ce > cs]
+hny_proc_line_go(G, fi, lno, src, ls, le, p0) = hny_proc_stripped(G, fi, lno, p0, strip_to_pool(pool(G), src, ls, le))
+hny_proc_ws(G, fi, lno, src, ls, p, le) = [0, hny_proc_line_go(G, fi, lno, src, ls, le, length(pool(G)))] at [(p < le) * (((src at p) == 97) + ((src at p) == 34)) > 0]
+hny_proc_c0(G, fi, lno, src, ls, le, b0) = [0, [hny_proc_ws(G, fi, lno, src, ls, skip_sp(src, ls, le), le), [0, hny_proc_line_go(G, fi, lno, src, ls, le, length(pool(G)))] at [((b0 == 97) + (b0 == 34) + (str_find_byte(src, ls, le, 61) < le)) > 0]] at [((lut(G) at [b0]) >= 3) + (b0 == 34) > 0]] at [(((lut(G) at [b0]) >= 3) + is_sp(b0) + (b0 == 34)) > 0]
+hny_proc_line(G, fi, lno, src, ls, le) = [0, hny_proc_c0(G, fi, lno, src, ls, le, src at ls)] at [le > ls]
+
+-- Bash function & Honey-symbol-reference extractor
+sh_is_hs_c(b) = ((b == 99) + (b == 101) + (b == 102) + (b == 103) + (b == 105) + (b == 106) + (b == 107) + (b == 109) + (b == 110) + (b == 112) + (b == 115) + (b == 116) + (b == 118) + (b == 119) + (b == 120)) > 0
+sh_pfx3_hs(t, p) = ((t at (p - 3)) == 104) * ((t at (p - 2)) == 115) * sh_is_hs_c(t at (p - 1))
+sh_pfx3_ot(t, p) = (sl_eq(t, p - 3, p, "hlc") + sl_eq(t, p - 3, p, "hws") + sl_eq(t, p - 3, p, "hil") + sl_eq(t, p - 3, p, "gwk") + sl_eq(t, p - 3, p, "hsy") + sl_eq(t, p - 3, p, "hin") + sl_eq(t, p - 3, p, "hft") + sl_eq(t, p - 3, p, "hcr") + sl_eq(t, p - 3, p, "hdr") + sl_eq(t, p - 3, p, "htr") + sl_eq(t, p - 3, p, "hre") + sl_eq(t, p - 3, p, "nsa")) > 0
+sh_pfx_at(t, ls, p) = ((((p - ls) >= 3) * (sh_pfx3_hs(t, p) + sh_pfx3_ot(t, p))) + (((p - ls) >= 5) * sl_eq(t, p - 5, p, "vkvak")) + (((p - ls) >= 6) * sl_eq(t, p - 6, p, "todeva")) + (((p - ls) >= 7) * sl_eq(t, p - 7, p, "fromany"))) > 0
+
+sh_rf_p(t, ls, p, le, hit) = [[t, ls, le, le, hit], [t, ls, p + 1, le, sh_pfx_at(t, ls, p)]] at [p < le]
+sh_rf_s(t, ls, p, le, hit) = sh_rf_p(t, ls, str_find_byte(t, p, le, 95), le, hit)
+sh_rf_d(t, ls, p, le, hit) = (hit + (p >= le)) > 0
+-- choice sh_has_ref: scan underscores in bash line for Honey symbol prefixes
+sh_has_ref(t, ls, le) = until(sh_rf_s(t, ls, ls, le, 0), sh_rf_d) at 4
+
+rec_bash_do(G, fi, lno, ps, pe, bi) = (buf_set(G at [43], bi, fi) * 0) + (buf_set(G at [44], bi, lno) * 0) + (buf_set(G at [45], bi, ps) * 0) + (buf_set(G at [46], bi, pe) * 0) + gs(G, 5, bi)
+rec_bash_ref(G, fi, lno, src, ls, le, p0) = [0, rec_bash_do(G, fi, lno, p0, length(bcat_push(pool(G), src, ls, le)), gg(G, 5) + 1)] at [sh_has_ref(src, ls, le)]
+
+sh_ins_fn_sl(G, sl, id_s, id_e, src, fs, fe, fi, lno, nid) = [0, emit_sym_node_j(G, id_s, id_e, src, fs, fe, 1, "bash_function", "bash", fi, lno) + (nd_ins(G, sl, id_s, id_e, nid) * 0) + add_edge(G, (G at [17]) at [fi], nid, 1, "bash_def", fi, lno)] at [((G at [18]) at [sl]) == 0]
+sh_ins_fn(G, id_s, id_e, src, fs, fe, fi, lno) = sh_ins_fn_sl(G, nd_probe(G, pool(G), id_s, id_e), id_s, id_e, src, fs, fe, fi, lno, gg(G, 1) + 1)
+sh_mk_fn(G, src, fs, fe, fi, lno, p0) = sh_ins_fn(G, p0, length(bcat_push(bcat_byte(pool_push_clean(bc_lit(pool(G), "sh_fn_"), G at [0], (G at [9]) at [fi], (G at [10]) at [fi], lut(G)), 95), src, fs, fe)), src, fs, fe, fi, lno)
+
+sh_fn_lb(G, src, fs, fe, r, le, fi, lno) = [0, sh_mk_fn(G, src, fs, fe, fi, lno, length(pool(G)))] at [(r < le) * ((src at r) == 123)]
+sh_fn_par(G, src, fs, fe, q, le, fi, lno) = [0, sh_fn_lb(G, src, fs, fe, skip_sp(src, q + 2, le), le, fi, lno)] at [((q + 1) < le) * ((src at q) == 40) * ((src at (q + 1)) == 41)]
+sh_chk_fn_fe(G, src, fs, fe, le, fi, lno) = sh_fn_par(G, src, fs, fe, skip_sp(src, fe, le), le, fi, lno)
+sh_chk_fn(G, src, p, le, fi, lno) = [0, sh_chk_fn_fe(G, src, p, scan_id_1(src, p, le, lut(G)), le, fi, lno)] at [(p < le) * ((lut(G) at [src at p]) >= 2)]
+sh_proc_line(G, fi, lno, src, ls, le) = [0, sh_chk_fn(G, src, skip_sp(src, ls, le), le, fi, lno) + rec_bash_ref(G, fi, lno, src, ls, le, length(pool(G)))] at [le > ls]
+
+-- Per-file line scanner (Pass 1)
+p1f_j(G, fi, is_h, src, i, j, n, lno) = [G, fi, is_h, src, ([sh_proc_line(G, fi, lno + 1, src, i, j - ((j > i) * ((src at (j - 1)) == 13))), hny_proc_line(G, fi, lno + 1, src, i, j - ((j > i) * ((src at (j - 1)) == 13)))] at [is_h] * 0) + j + 1, n, lno + 1]
+p1f_s(G, fi, is_h, src, i, n, lno) = p1f_j(G, fi, is_h, src, i, str_find_byte(src, i, n, 10), n, lno)
+p1f_d(G, fi, is_h, src, i, n, lno) = i >= n
+-- choice pass1_one_file: line-by-line extraction for one source file
+pass1_one_file(G, fi, src) = until(p1f_s(G, fi, (G at [16]) at [fi], src, 0, length(src), 0), p1f_d) at 4 * 0
+
+p1_s(G, fi, nf) = [G, (pass1_one_file(G, fi, read_file((G at [0]) at [(G at [5]) at [fi], (G at [6]) at [fi]])) * 0) + fi + 1, nf]
+p1_d(G, fi, nf) = fi > nf
+-- choice pass1_all: extract nodes, defines edges, defs, asks and bash refs across all files
+pass1_all(G) = until(p1_s(G, 1, gg(G, 0)), p1_d) at 1 * 0
+
+-- =============================================================================
+-- SECTION 6: PASSES 2, 3 & 4 — LUT-ACCELERATED CALL & IMPORT EDGE EXTRACTION
+-- =============================================================================
+-- Check if token `p[ts..te]` matches any local parameter inside `p[ps..pe]`
+lp_w(p, L, i, we, pe, ts, te) = [p, L, skip_noid(p, we + 1, pe, L), pe, ts, te, str_slice_eq(p, i, we, p, ts, te)]
+lp_s(p, L, i, pe, ts, te, hit) = lp_w(p, L, i, scan_id_1(p, i, pe, L), pe, ts, te)
+lp_d(p, L, i, pe, ts, te, hit) = (hit + (i >= pe)) > 0
+-- choice in_params_go: check whether identifier is shadowed by LHS parameter list
+in_params_go(p, L, i0, pe, ts, te) = [0, until(lp_s(p, L, i0, pe, ts, te, 0), lp_d) at 6] at [i0 < pe]
+in_params(p, L, ps, pe, ts, te) = [0, in_params_go(p, L, skip_noid(p, ps, pe, L), pe, ts, te)] at [pe > ps]
+
+-- Emit call + optional cross-file import edge for symbol table entry `sy_idx`
+emit_ref_sy(G, src_nid, fnid, fi, lno, ctx_c, ctx_i, sy_idx) = [0, add_edge(G, src_nid, (G at [24]) at [sy_idx], 2, ctx_c, fi, lno) + ([0, add_edge(G, fnid, (G at [25]) at [sy_idx], 3, ctx_i, fi, lno)] at [((G at [25]) at [sy_idx]) != fnid])] at [sy_idx > 0]
+
+-- Pass 2 token scanner over `rhs = p[rs..re]` (hoisted tables, skip digits, sy_lookup before in_params!)
+p2t_chk(G, p, L, di, snid, fnid, fi, lno, ts, te, sy_idx) = [0, [0, emit_ref_sy(G, snid, fnid, fi, lno, "call", "import", sy_idx)] at [(1 - str_slice_eq(p, ts, te, p, (G at [33]) at [di], (G at [34]) at [di])) * (1 - in_params(p, L, (G at [35]) at [di], (G at [36]) at [di], ts, te))]] at [sy_idx > 0]
+p2t_tok(G, p, L, sy_ht, sy_s, sy_e, di, snid, fnid, fi, lno, ts, te) = [0, p2t_chk(G, p, L, di, snid, fnid, fi, lno, ts, te, sy_lookup(p, sy_ht, sy_s, sy_e, ts, te))] at [(L at [p at ts]) >= 3]
+p2t_w(G, p, L, sy_ht, sy_s, sy_e, di, snid, fnid, fi, lno, i, we, re) = [G, p, L, sy_ht, sy_s, sy_e, di, snid, fnid, fi, lno, (p2t_tok(G, p, L, sy_ht, sy_s, sy_e, di, snid, fnid, fi, lno, i, we) * 0) + skip_noid(p, we + 1, re, L), re]
+p2t_s(G, p, L, sy_ht, sy_s, sy_e, di, snid, fnid, fi, lno, i, re) = p2t_w(G, p, L, sy_ht, sy_s, sy_e, di, snid, fnid, fi, lno, i, scan_id_1(p, i, re, L), re)
+p2t_d(G, p, L, sy_ht, sy_s, sy_e, di, snid, fnid, fi, lno, i, re) = i >= re
+-- choice p2_scan_rhs_go: scan identifiers in Honey definition RHS via LUT jump
+p2_scan_rhs_go(G, p, L, sy_ht, sy_s, sy_e, di, snid, fnid, fi, lno, i0, re) = [0, until(p2t_s(G, p, L, sy_ht, sy_s, sy_e, di, snid, fnid, fi, lno, i0, re), p2t_d) at 11 * 0] at [i0 < re]
+p2_scan_rhs(G, p, L, sy_ht, sy_s, sy_e, di, fi) = p2_scan_rhs_go(G, p, L, sy_ht, sy_s, sy_e, di, (G at [30]) at [di], (G at [17]) at [fi], fi, (G at [32]) at [di], skip_noid(p, (G at [37]) at [di], (G at [38]) at [di], L), (G at [38]) at [di])
+
+p2_s(G, p, L, sy_ht, sy_s, sy_e, di, nd) = [G, p, L, sy_ht, sy_s, sy_e, (p2_scan_rhs(G, p, L, sy_ht, sy_s, sy_e, di, (G at [31]) at [di]) * 0) + di + 1, nd]
+p2_d(G, p, L, sy_ht, sy_s, sy_e, di, nd) = di > nd
+-- choice pass2_defs: emit calls and imports_from edges for all Honey definitions
+pass2_defs(G) = until(p2_s(G, pool(G), lut(G), G at [21], G at [22], G at [23], 1, gg(G, 3)), p2_d) at 6 * 0
+
+-- Pass 3 & Pass 4 generic token scanner (`min_len` = 1 for asks, 5 for bash)
+p34_tok(G, p, L, sy_ht, sy_s, sy_e, fnid, fi, lno, ctx_c, ctx_i, ml, ts, te) = [0, emit_ref_sy(G, fnid, fnid, fi, lno, ctx_c, ctx_i, sy_lookup(p, sy_ht, sy_s, sy_e, ts, te))] at [((te - ts) >= ml) * ((L at [p at ts]) >= 3)]
+p34_w(G, p, L, sy_ht, sy_s, sy_e, fnid, fi, lno, ctx_c, ctx_i, ml, i, we, ee) = [G, p, L, sy_ht, sy_s, sy_e, fnid, fi, lno, ctx_c, ctx_i, ml, (p34_tok(G, p, L, sy_ht, sy_s, sy_e, fnid, fi, lno, ctx_c, ctx_i, ml, i, we) * 0) + skip_noid(p, we + 1, ee, L), ee]
+p34_s(G, p, L, sy_ht, sy_s, sy_e, fnid, fi, lno, ctx_c, ctx_i, ml, i, ee) = p34_w(G, p, L, sy_ht, sy_s, sy_e, fnid, fi, lno, ctx_c, ctx_i, ml, i, scan_id_1(p, i, ee, L), ee)
+p34_d(G, p, L, sy_ht, sy_s, sy_e, fnid, fi, lno, ctx_c, ctx_i, ml, i, ee) = i >= ee
+-- choice scan_refs_go: scan identifiers in ask expression or bash CLI line via LUT jump
+scan_refs_go(G, p, L, sy_ht, sy_s, sy_e, fnid, fi, lno, ctx_c, ctx_i, ml, i0, ee) = [0, until(p34_s(G, p, L, sy_ht, sy_s, sy_e, fnid, fi, lno, ctx_c, ctx_i, ml, i0, ee), p34_d) at 12 * 0] at [i0 < ee]
+scan_refs_gen(G, p, L, sy_ht, sy_s, sy_e, fi, lno, s, e, ctx_c, ctx_i, ml) = scan_refs_go(G, p, L, sy_ht, sy_s, sy_e, (G at [17]) at [fi], fi, lno, ctx_c, ctx_i, ml, skip_noid(p, s, e, L), e)
+
+p3_s(G, p, L, sy_ht, sy_s, sy_e, ai, na) = [G, p, L, sy_ht, sy_s, sy_e, (scan_refs_gen(G, p, L, sy_ht, sy_s, sy_e, (G at [39]) at [ai], (G at [40]) at [ai], (G at [41]) at [ai], (G at [42]) at [ai], "ask", "import", 1) * 0) + ai + 1, na]
+p3_d(G, p, L, sy_ht, sy_s, sy_e, ai, na) = ai > na
+-- choice pass3_asks: emit calls and imports_from edges for all ask statements
+pass3_asks(G) = until(p3_s(G, pool(G), lut(G), G at [21], G at [22], G at [23], 1, gg(G, 4)), p3_d) at 6 * 0
+
+p4_s(G, p, L, sy_ht, sy_s, sy_e, bi, nb) = [G, p, L, sy_ht, sy_s, sy_e, (scan_refs_gen(G, p, L, sy_ht, sy_s, sy_e, (G at [43]) at [bi], (G at [44]) at [bi], (G at [45]) at [bi], (G at [46]) at [bi], "cli_dispatch", "cli_uses", 5) * 0) + bi + 1, nb]
+p4_d(G, p, L, sy_ht, sy_s, sy_e, bi, nb) = bi > nb
+-- choice pass4_bash: bridge bash CLI/MCP wrappers to Honey symbols
+pass4_bash(G) = until(p4_s(G, pool(G), lut(G), G at [21], G at [22], G at [23], 1, gg(G, 5)), p4_d) at 6 * 0
+
+-- =============================================================================
+-- SECTION 7: TOP-LEVEL DRIVER & FINAL JSON ASSEMBLY
+-- =============================================================================
+mk_ctx(mtxt) = [mtxt, buf_new(16), bcat_new(8388608), bcat_new(33554432), bcat_new(25165824), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(MAX_FILES), buf_new(NODE_HT_SZ), buf_new(MAX_NODES), buf_new(MAX_NODES), buf_new(SYM_HT_SZ), buf_new(MAX_NODES), buf_new(MAX_NODES), buf_new(MAX_NODES), buf_new(MAX_NODES), buf_new(EDGE_HT_SZ), buf_new(BI_HT_SZ), buf_new(128), buf_new(128), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_DEFS), buf_new(MAX_ASKS), buf_new(MAX_ASKS), buf_new(MAX_ASKS), buf_new(MAX_ASKS), buf_new(MAX_BASH), buf_new(MAX_BASH), buf_new(MAX_BASH), buf_new(MAX_BASH), buf_new(256), buf_new(MAX_FILES)]
+
+init_hdr(G, commit) = seq0(bc_lit(bc_jesc(bc_lit(nbc(G), JG_H0), commit, 0, length(commit)), JG_H1))
+finish_json(G) = bc_lit(bcat_push(bc_lit(nbc(G), JG_M0), lbc(G), 0, length(lbc(G))), JG_T0)
+
+fmt_summary(G, wr_sz) = [text(["GRAPHIFY_NATIVE_OK: files=", text(gg(G, 0), 10), " nodes=", text(gg(G, 1), 10), " edges=", text(gg(G, 2), 10), " defs=", text(gg(G, 3), 10), " asks=", text(gg(G, 4), 10), text([10])]), "GRAPHIFY_NATIVE_ERR: write_file failed"] at [wr_sz < 0]
+
+run_passes(G, commit, outp) = fmt_summary(G, write_file(outp, [finish_json(G), finish_json(G)] at [(init_lut(G) + init_builtins(G) + init_hdr(G, commit) + load_manifest(G) + pass1_all(G) + pass2_defs(G) + pass3_asks(G) + pass4_bash(G)) * 0]))
+
+ask bytes(run_passes(mk_ctx(read_file(arg_str(1))), arg_str(2), arg_str(3)))

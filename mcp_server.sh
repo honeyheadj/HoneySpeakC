@@ -8,14 +8,14 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HSC_CLI="$ROOT/honeyspeakc.sh"
 HSC_GATE="$ROOT/hsc_gate.sh"
 
-HSC_VER="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.8.0')"
+HSC_VER="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.9.0')"
 
-INSTRUCTIONS="HoneySpeakC v${HSC_VER} (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 15-layer (C1-C15) self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.). Use hsc_compile (powered directly by the true 3-stage self-hosted native v0.8.0 compiler out/hsc_compile.elf built from progs/hsc_compiler.hny with SHA-256(S2)==SHA-256(S3) and ZERO ~/bin/hny fallback, matching C14 वाक्यविन्यासः + C15 यन्त्रसंकलकः 47-routine HNY64 runtime with r13 0-arg constant memoization and dynamic growable SYS_mmap heap) to compile general multi-function HoneySpeak programs and unmodified Layers 1-12 (Devanagari/IAST/English, bump-allocated heap lists, UTF-8 texts, exact Tag-3 rationals ratio/ratio_num/ratio_den + Euclidean quotients/convergents, bare-metal FIPS 180-4 SHA-256 digest(), engine & modular ring holdings holding/holding_mod/read/after/total and O(w^2 log T) holding_jump, 2-arg read(text,base), HE-NLM-02 length(int), text()/at slicing & assoc-maps, structural ==/!=, compiled --choice/allow_until hardware loops, recursion, 128-bit pow_mod & O(log T) jump_affine, CLI args, Linux file I/O, buf_*, str_*, bcat_*, and raw bytes() stdout) in milliseconds directly into standalone bare-metal Linux x86-64 ELF-64 executables, hsc_compile_witness (C13 v0.4.2, 32 canonical families / 36 HoneySwarm kinds) for Law-L1 --orders 12 witnesses, hsc_treeshake (accelerated by self-hosted native out/hsc_treeshake.elf) to eliminate multi-MiB source concatenation (>99% reduction, bit-exact), hsc_parse for C7 IR parsing & linearity checks, hsc_audit_stepping (accelerated ~150x by self-hosted native out/hsc_audit_stepping.elf) for C7 stepping audits, hsc_jump/hsc_spirv/hsc_silicon/hsc_netlist for specialized GPU/SIMD/RTL kernels, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 17/17 Deva==IAST Sanskrit commands, hsc_self_host for Stage 1 == Stage 2 SHA-256 verification, and hsc_graphify to rebuild the zero-Python unified Graphify graph."
+INSTRUCTIONS="HoneySpeakC v${HSC_VER} (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 15-layer (C1-C15) self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.) backed by 5 self-hosted bare-metal Linux x86-64 executables: out/hsc_compile.elf (49-routine 1-to-1 parity with C14+C15, SHA-256(S2)==SHA-256(S3), ZERO ~/bin/hny fallback), out/hsc_treeshake.elf, out/hsc_audit_stepping.elf (~150x faster than AWK), out/hsc_witness.elf (native C13 32-family witness compiler, ~5x faster than hny), and out/hsc_graphify.elf (native 31x Graphify JSON builder, canonical SHA-256 identical to AWK+jq). Use hsc_compile to compile general multi-function HoneySpeak programs and unmodified Layers 1-12 (r13 0-arg constant memoization, growable SYS_mmap heap, exact ratio/quotients/convergents/gcd/lcm, bare-metal FIPS 180-4 SHA-256 digest(), holdings/after/O(w^2 log T) holding_jump, 2-arg read, HE-NLM-02 length(int), lists, UTF-8 texts, at, until, recursion, 128-bit pow_mod & 10^12 jump_affine, Linux file I/O, CLI args, buf_*/str_*/bcat_*, raw bytes()) in milliseconds into standalone x86-64 ELF-64 binaries, hsc_compile_witness (accelerated natively by out/hsc_witness.elf) for Law-L1 --orders 12 witnesses, hsc_treeshake (accelerated by out/hsc_treeshake.elf), hsc_parse for C7 IR parsing & linearity checks, hsc_audit_stepping (accelerated ~150x by out/hsc_audit_stepping.elf), hsc_jump/hsc_spirv/hsc_silicon/hsc_netlist for GPU/SIMD/RTL kernels, hsc_gate for Law L1 --orders 12 gating, hsc_dispatch for 17/17 Deva==IAST Sanskrit commands, hsc_self_host for Stage 1 == Stage 2 verification, and hsc_graphify (accelerated 31x by out/hsc_graphify.elf) to rebuild the unified Graphify graph."
 
 TOOLS_JSON='[
   {
     "name": "hsc_compile",
-    "description": "C14 (वाक्यविन्यासः) + C15 (यन्त्रसंकलकः) v0.8.0 Self-Hosted General-Purpose Native HoneySpeak-to-x86-64 HNY64 ELF-64 Compiler (0 Rust/C/LLVM/Assembler/Python, ZERO ~/bin/hny fallback): compiles multi-function HoneySpeak programs and unmodified Layers 1-12 in 5-60ms directly via self-hosted out/hsc_compile.elf (47-routine runtime: r13 0-arg constant memoization, growable SYS_mmap heap, exact ratio/quotients/convergents, bare-metal FIPS 180-4 SHA-256 digest(), holdings/after/O(w^2 log T) holding_jump(), 2-arg read, HE-NLM-02 length(int)) into standalone bare-metal Linux x86-64 executables.",
+    "description": "C14 (वाक्यविन्यासः) + C15 (यन्त्रसंकलकः) v0.9.0 Self-Hosted General-Purpose Native HoneySpeak-to-x86-64 HNY64 ELF-64 Compiler (0 Rust/C/LLVM/Assembler/Python, ZERO ~/bin/hny fallback): compiles multi-function HoneySpeak programs and unmodified Layers 1-12 in 5-65ms directly via self-hosted out/hsc_compile.elf (49-routine 1-to-1 parity runtime: r13 0-arg constant memoization, growable SYS_mmap heap, exact ratio/quotients/convergents/gcd/lcm, bare-metal FIPS 180-4 SHA-256 digest(), holdings/after/O(w^2 log T) holding_jump(), 2-arg read, HE-NLM-02 length(int)) into standalone bare-metal Linux x86-64 executables.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -42,7 +42,7 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_compile_witness",
-    "description": "C13 v0.4.2 Native HoneySpeak Witness Compiler (साक्ष्यसंकलकः / sākṣyasaṃkalakaḥ): compiles Natural-Language HoneySpeak Witness statements (Devanagari OR IAST, bit-exact Deva == IAST, all 32 canonical families / 36 HoneySwarm kinds) directly into minimal standalone Law-L1 --orders 12 executable Honey V1 witnesses with zero unlabelled until().",
+    "description": "C13 v0.4.2 Native HoneySpeak Witness Compiler (साक्ष्यसंकलकः / sākṣyasaṃkalakaḥ, accelerated natively by self-hosted out/hsc_witness.elf): compiles Natural-Language HoneySpeak Witness statements (Devanagari OR IAST, bit-exact Deva == IAST, all 32 canonical families / 36 HoneySwarm kinds) directly into minimal standalone Law-L1 --orders 12 executable Honey V1 witnesses with zero unlabelled until().",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -225,7 +225,7 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_graphify",
-    "description": "Rebuild the unified zero-Python HoneySpeak + HoneySpeakC + HoneySwarm Graphify AST & symbol call graph (build_graphify.sh -> graphify-out/graph.json).",
+    "description": "Rebuild the unified zero-Python HoneySpeak + HoneySpeakC + HoneySwarm Graphify AST & symbol call graph (accelerated 31x by self-hosted pure-HoneySpeak native out/hsc_graphify.elf -> graphify-out/graph.json).",
     "inputSchema": {
       "type": "object",
       "properties": {

@@ -1,0 +1,50 @@
+-- TEST 23: HONEYSPEAKC v0.9.0 49-ROUTINE HNY64 RUNTIME PARITY (`read/2`, `length(int)`, `gcd`, `lcm`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t23_v090_gcd_witness.hny
+-- Prediction Sheet: tests/27_v090_gcd_witness_graphify.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t23_v090_gcd_witness.hny --standalone --extra src/hsc_ir.hny --extra src/hsc_silicon.hny --extra src/hsc_ast_parser.hny --extra src/hsc_native_x86.hny --orders 12 --assert-pass
+-- Strict t23_ prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+-- =============================================================================
+-- 1. VERSION PRESERVATION & 49-ROUTINE v0.9.0 RUNTIME BLOCK (`HSB_R9_OFFS`)
+-- =============================================================================
+t23_meta_ok = (HSA_VERSION == "v0.5.0") * (HSA_V6_VERSION == "v0.6.0") * (HSA_V7_VERSION == "v0.7.0") * (HSA_V8_VERSION == "v0.8.0") * (HSA_V9_VERSION == "v0.9.0") * (HSB_VERSION == "v0.5.0") * (HSB_V6_VERSION == "v0.6.0") * (HSB_V7_VERSION == "v0.7.0") * (HSB_V8_VERSION == "v0.8.0") * (HSB_V9_VERSION == "v0.9.0") * (HSB_LB_RT_MAX == 27) * (length(HSB_R6_OFFS) == 28) * (HSB_LB_RT7_MAX == 44) * (length(HSB_R7_OFFS) == 45) * (HSB_LB_RT8_MAX == 46) * (length(HSB_R8_OFFS) == 47) * (HSB_LB_RT9_MAX == 49) * (length(HSB_R9_OFFS) == 50) * (hsi_len(HSB_R9_READ2) > 150) * (hsi_len(HSB_R9_GCD) > 50) * (hsi_len(HSB_R9_LCM) > 70)
+
+ask ["T23_META_RT9_PASS", t23_meta_ok]
+
+-- =============================================================================
+-- 2. `#47 read(text, base)` & `HE-NLM-02 length(non_neg_int)` COMPILATION
+-- =============================================================================
+t23_src_rl = text(["ask [read(", HSI_DQ, "12345", HSI_DQ, ", 10), read(", HSI_DQ, "-42", HSI_DQ, ", 10), read(", HSI_DQ, "ff", HSI_DQ, ", 16), read(", HSI_DQ, "FF", HSI_DQ, ", 16), read(", HSI_DQ, "0", HSI_DQ, ", 10)]", HSI_NL, "ask [length(0), length(255), length(256), length(65536)]"])
+t23_r_rl   = hsb_compile_src(t23_src_rl)
+t23_rl_ok  = hsb_compile_ok(t23_r_rl) * hsb_verify_native_elf(hsb_compile_elf(t23_r_rl))
+
+ask ["T23_READ2_LEN_INT_PASS", t23_rl_ok]
+
+-- =============================================================================
+-- 3. `#48 gcd(a, b)` & `#49 lcm(a, b)` COMPILATION + BILINGUAL BIT-EXACT IDENTITY
+-- =============================================================================
+t23_src_gl = text(["ask [gcd(0, 0), gcd(0, 7), gcd(7, 0), gcd(48, 18), gcd(0 - 48, 18), gcd(48, 0 - 18), gcd(0 - 48, 0 - 18)]", HSI_NL, "ask [lcm(0, 0), lcm(0, 7), lcm(7, 0), lcm(12, 18), lcm(0 - 12, 18), lcm(12, 0 - 18), lcm(0 - 12, 0 - 18)]", HSI_NL, "ask [lcm(1000000000000, 1000000000000), lcm(100000000000, 150000000000)]"])
+t23_r_gl   = hsb_compile_src(t23_src_gl)
+
+t23_src_dv = text(["कार्यम् gl(a, b) = [gcd(a, b), lcm(a, b)]", HSI_NL, "पृच्छ gl(48, 18)"])
+t23_src_ia = text(["kāryam gl(a, b) = [gcd(a, b), lcm(a, b)]", HSI_NL, "pṛccha gl(48, 18)"])
+t23_r_dv   = hsb_compile_src(t23_src_dv)
+t23_r_ia   = hsb_compile_src(t23_src_ia)
+
+t23_gl_ok = hsb_compile_ok(t23_r_gl) * hsb_verify_native_elf(hsb_compile_elf(t23_r_gl)) * hsb_compile_ok(t23_r_dv) * hsb_compile_ok(t23_r_ia) * hsi_bin_eq(hsb_compile_elf(t23_r_dv), hsb_compile_elf(t23_r_ia))
+
+ask ["T23_GCD_LCM_COMPILE_PASS", t23_gl_ok]
+
+-- =============================================================================
+-- 4. PLANTED FAULTS (ARITY VIOLATIONS REFUSED & CORRUPTED ELF CAUGHT!)
+-- =============================================================================
+t23_f_g1  = hsb_compile_src("ask gcd(5)")
+t23_f_g3  = hsb_compile_src("ask gcd(1, 2, 3)")
+t23_f_l1  = hsb_compile_src("ask lcm(5)")
+t23_f_l3  = hsb_compile_src("ask lcm(1, 2, 3)")
+t23_f_r1  = hsb_compile_src(text(["ask read(", HSI_DQ, "12", HSI_DQ, ")"]))
+t23_f_bad = hss_corrupt_byte(hsb_compile_elf(t23_r_gl), 0, 0)
+
+t23_faults_ok = (hsb_compile_ok(t23_f_g1) == 0) * (hsb_compile_err(t23_f_g1) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t23_f_g3) == 0) * (hsb_compile_err(t23_f_g3) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t23_f_l1) == 0) * (hsb_compile_err(t23_f_l1) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t23_f_l3) == 0) * (hsb_compile_err(t23_f_l3) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t23_f_r1) == 0) * (hsb_compile_err(t23_f_r1) == HSB_ERR_UNDEF_FN) * (hsb_verify_native_elf(t23_f_bad) == 0)
+
+ask ["T23_PLANTED_FAULTS_PASS", t23_faults_ok]

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# HoneySpeak Ecosystem Unified Graphify Builder (`build_graphify.sh`)
-# 100% Pure POSIX Bash + awk + jq — ZERO Python, ZERO Rust, ZERO Node.js.
+# HoneySpeak Ecosystem Unified Graphify Builder (`build_graphify.sh`, v0.9.0)
+# 100% Pure HoneySpeak (`out/hsc_graphify.elf`, ~31x faster than AWK+jq!) + POSIX Bash fallback.
+# ZERO Python, ZERO Rust, ZERO Node.js.
 # Builds a schema-exact Graphify v1 node-link graph (`graphify-out/graph.json`)
 # unifying:
 #   - AGDEV/honeyspeak   (45 unified libs L1..L12 + 22 examples + CLI scripts, read-only)
@@ -107,6 +108,20 @@ if [[ -d "$HSW_ROOT/src" ]]; then
   for sc in honeyswarm.sh swarm_improve.sh swarm_gate.sh curriculum_ingest.sh lib_manifest.sh lib_lock.sh gpu_talk_worker.sh carry_federate.sh inbox_audit.sh verify_all.sh; do
     add_entry "$HSW_ROOT/$sc" "HoneySwarm" "HoneySwarm/$sc" "cli" "HoneySwarm CLI & Engine" 47 "bash"
   done
+fi
+
+# Fast self-hosted pure-HoneySpeak native Graphify builder (`out/hsc_graphify.elf`, compiled from `progs/graphify.hny`).
+# Falls back cleanly to reference AWK+jq during bootstrap or when `HSC_GRAPHIFY_ENGINE=awk`.
+GRAPHIFY_BIN="${HSC_GRAPHIFY_BIN:-$ROOT/out/hsc_graphify.elf}"
+if [[ "${HSC_GRAPHIFY_ENGINE:-auto}" != "awk" && -x "$GRAPHIFY_BIN" ]]; then
+  if NAT_OUT="$("$GRAPHIFY_BIN" "$MANIFEST" "$COMMIT_SHA" "${OUT_JSON}.tmp" 2>/dev/null)" && [[ -s "${OUT_JSON}.tmp" ]]; then
+    mv "${OUT_JSON}.tmp" "$OUT_JSON"
+    SZ="$(stat -c '%s' "$OUT_JSON")"
+    ST="${NAT_OUT#GRAPHIFY_NATIVE_OK: }"
+    echo "GRAPHIFY_BUILT_OK: out=$OUT_JSON bytes=$SZ commit=${COMMIT_SHA:0:7} $ST"
+    exit 0
+  fi
+  rm -f "${OUT_JSON}.tmp"
 fi
 
 # Single-pass pure awk extractor -> emits NDJSON nodes and edges (ZERO Python!)

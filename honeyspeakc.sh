@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v0.8.0 — Sovereign Self-Hosted Compiler CLI
-# Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny`) + self-hosted native ELFs ONLY.
+# HoneySpeakC (`मधुवाक्संकलकः`) v0.9.0 — Sovereign Self-Hosted Compiler CLI
+# Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny`) + 5 self-hosted native ELFs ONLY.
 # ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JavaScript.
 
 set -euo pipefail
@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
 HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
-HSC_VER="v$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.8.0')"
+HSC_VER="v$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.9.0')"
 HSC_TMPD=""
 
 cleanup_tmp() {
@@ -35,6 +35,8 @@ Usage:
   honeyspeakc.sh build-compiler [--stage0] [--verify]
   honeyspeakc.sh build-treeshaker [-o <out/hsc_treeshake.elf>] [--verify]
   honeyspeakc.sh build-auditor [-o <out/hsc_audit_stepping.elf>] [--verify]
+  honeyspeakc.sh build-witness [-o <out/hsc_witness.elf>] [--verify]
+  honeyspeakc.sh build-graphify [-o <out/hsc_graphify.elf>] [--verify]
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
   honeyspeakc.sh parse "<source_or_sanskrit_directive>" [--emit ir|classify|jump|spirv|verilog] [-o out]
   honeyspeakc.sh compile-witness <hsk_str_or_file> [-o out.hny] [--emit-hsk out.hsk] [--verify]
@@ -282,6 +284,64 @@ cmd_build_treeshaker() {
     cmp -s "$tmpd/awk.hny" "$tmpd/nat.hny" || die "build-treeshaker: native output differs from reference AWK!"
     cmp -s "$tmpd/awk.st" "$tmpd/nat.st"   || die "build-treeshaker: native stats differ from reference AWK!"
     printf 'TREESHAKER_SELF_HOST_OK: bin=%s sha256_match_awk=1 stats=(%s)\n' "$out_bin" "$(tr -d '\n' < "$tmpd/nat.st")"
+  fi
+}
+
+cmd_build_witness() {
+  local out_bin="$ROOT/out/hsc_witness.elf" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_bin="${2:?missing path after $1}"; shift 2 ;;
+      --verify) verify=1; shift ;;
+      *) die "build-witness: unknown option $1" ;;
+    esac
+  done
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_parser.hny"
+  require_lib "$ROOT/src/hsc_witness_compiler.hny"
+  local tmpd
+  tmpd="$(make_tmpd hsc_bwit)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_witness_compiler.hny" > "$tmpd/c13_b.hny"
+  local entry='bytes(hsx_compile_bundle([arg_str(1), read_file(arg_str(2))] at [(argc() >= 2) * (arg_str(1) == "--file")]))'
+  run_treeshake_fast "$tmpd/c13_b.hny" "$entry" "$tmpd/c13_min.hny" "$tmpd/c13.st"
+  cmd_compile "$tmpd/c13_min.hny" --allow-until -o "$out_bin"
+  if (( verify == 1 )); then
+    local w_deva='प्रमेयम् द्विमूलयोगः 100000 11 99989 सिद्धम् ।'
+    local w_iast='prameyam dvimūlayogaḥ 100000 11 99989 siddham |'
+    "$out_bin" "$w_deva" > "$tmpd/nat_d.txt"
+    "$out_bin" "$w_iast" > "$tmpd/nat_i.txt"
+    cat "$tmpd/c13_b.hny" > "$tmpd/ref.hny"
+    printf '\nask bytes(hsx_compile_bundle("%s"))\n' "$w_deva" >> "$tmpd/ref.hny"
+    "$HNY" run "$tmpd/ref.hny" --bytes > "$tmpd/hny_d.txt"
+    cmp -s "$tmpd/nat_d.txt" "$tmpd/hny_d.txt" || die "build-witness: native output != hny!"
+    cmp -s "$tmpd/nat_d.txt" "$tmpd/nat_i.txt" || die "build-witness: native Deva != IAST!"
+    printf 'WITNESS_SELF_HOST_OK: bin=%s parity_hny=1 deva_eq_iast=1 sha256=%s\n' "$out_bin" "$(sha256sum "$tmpd/nat_d.txt" | awk '{print $1}')"
+  fi
+}
+
+cmd_build_graphify() {
+  local out_bin="$ROOT/out/hsc_graphify.elf" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_bin="${2:?missing path after $1}"; shift 2 ;;
+      --verify) verify=1; shift ;;
+      *) die "build-graphify: unknown option $1" ;;
+    esac
+  done
+  local prog="$ROOT/progs/graphify.hny"
+  [[ -f "$prog" ]] || die "missing pure-HoneySpeak Graphify source: $prog"
+  cmd_compile "$prog" -o "$out_bin"
+  if (( verify == 1 )); then
+    local tmpd
+    tmpd="$(make_tmpd hsc_bgf)"
+    local g_nat g_awk
+    g_nat="$(HSC_GRAPHIFY_ENGINE=native HSC_GRAPHIFY_BIN="$out_bin" "$ROOT/build_graphify.sh" "$tmpd/nat.json")"
+    g_awk="$(HSC_GRAPHIFY_ENGINE=awk "$ROOT/build_graphify.sh" "$tmpd/awk.json")"
+    local sha_nat sha_awk
+    sha_nat="$(jq -c . "$tmpd/nat.json" | sha256sum | awk '{print $1}')"
+    sha_awk="$(jq -c . "$tmpd/awk.json" | sha256sum | awk '{print $1}')"
+    [[ "$sha_nat" == "$sha_awk" ]] || die "build-graphify: canonical jq SHA-256 mismatch ($sha_nat != $sha_awk)!"
+    printf 'GRAPHIFY_SELF_HOST_OK: bin=%s canonical_sha256_match_awk=1 sha256=%s info=(%s)\n' "$out_bin" "$sha_nat" "$g_nat"
   fi
 }
 
@@ -1047,14 +1107,24 @@ cmd_compile_witness() {
   local tmpd
   tmpd="$(make_tmpd hsc_wit)"
 
-  # Fast minimal C1 + C7 + C13 compile stack (zero dependency on C2..C6/C8..C12!)
-  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_witness_compiler.hny" > "$tmpd/prog.hny"
-  printf '\nask bytes(hsx_compile_bundle("%s"))\n' "$src" >> "$tmpd/prog.hny"
+  # Fast self-hosted native C13 witness compiler (`out/hsc_witness.elf`, ~5x faster than ~/bin/hny, 100% SHA-256 identical).
+  # Falls back cleanly to C1 + C7 + C13 under ~/bin/hny during bootstrap or when `HSC_WITNESS_ENGINE=hny`.
+  local wit_bin="${HSC_WITNESS_BIN:-$ROOT/out/hsc_witness.elf}"
+  if [[ "${HSC_WITNESS_ENGINE:-auto}" != "hny" && -x "$wit_bin" ]]; then
+    "$wit_bin" "$src" > "$tmpd/bundle.txt" 2>"$tmpd/run.err" || {
+      cat "$tmpd/run.err" >&2
+      die "compile-witness: native witness compiler execution failed"
+    }
+  else
+    # Minimal C1 + C7 + C13 compile stack under ~/bin/hny (zero dependency on C2..C6/C8..C12!)
+    cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_witness_compiler.hny" > "$tmpd/prog.hny"
+    printf '\nask bytes(hsx_compile_bundle("%s"))\n' "$src" >> "$tmpd/prog.hny"
 
-  "$HNY" run "$tmpd/prog.hny" --bytes > "$tmpd/bundle.txt" 2>"$tmpd/run.err" || {
-    cat "$tmpd/run.err" >&2
-    die "compile-witness: compiler execution failed"
-  }
+    "$HNY" run "$tmpd/prog.hny" --bytes > "$tmpd/bundle.txt" 2>"$tmpd/run.err" || {
+      cat "$tmpd/run.err" >&2
+      die "compile-witness: compiler execution failed"
+    }
+  fi
 
   local meta_line deva_line iast_line hny_file="$tmpd/compiled.hny"
   meta_line="$(LC_ALL=C awk '/^===HSX_META===$/{getline; print; exit}' "$tmpd/bundle.txt")"
@@ -1832,6 +1902,8 @@ main() {
     build-compiler)       cmd_build_compiler "$@" ;;
     build-treeshaker)     cmd_build_treeshaker "$@" ;;
     build-auditor)        cmd_build_auditor "$@" ;;
+    build-witness)        cmd_build_witness "$@" ;;
+    build-graphify)       cmd_build_graphify "$@" ;;
     treeshake)            cmd_treeshake "$@" ;;
     parse)                cmd_parse "$@" ;;
     compile-witness)      cmd_compile_witness "$@" ;;

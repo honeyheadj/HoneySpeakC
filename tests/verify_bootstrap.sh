@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HoneySpeakC v0.8.0 Self-Hosting 3-Stage Bootstrap & Layers 1-12 Production Target Verifier
+# HoneySpeakC v0.9.0 Self-Hosting 3-Stage Bootstrap, Native Witness, Native Graphify & Layers 1-12 Verifier
 # File: /home/kingchipo/AGDEV/honeyspeakc/tests/verify_bootstrap.sh
 # 100% Pure Bash + POSIX awk + Pure-HoneySpeak native ELFs (0 Rust/C/C++/LLVM/Python/JS).
 # Usage: ./tests/verify_bootstrap.sh [--rebuild-stage0]
@@ -11,14 +11,14 @@ HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
 HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
 SNAP_CLI="${HSC_STAGE0_CLI:-$ROOT/honeyspeakc.sh}"
-SEED_ELF="${HSC_STAGE0_ELF:-/tmp/hsc_v070_seed.elf}"
+SEED_ELF="${HSC_STAGE0_ELF:-/tmp/hsc_v080_seed.elf}"
 
 REBUILD_S0=0
 if [[ "${1:-}" == "--rebuild-stage0" ]]; then
   REBUILD_S0=1
 fi
 
-TMPD="$(mktemp -d "/tmp/hsc_v8_agent1_verify_${$}_XXXXXX")"
+TMPD="$(mktemp -d "/tmp/hsc_v9_agent1_verify_${$}_XXXXXX")"
 trap 'rm -rf "${TMPD:-}"' EXIT
 
 die() { echo "BOOTSTRAP_VERIFY_FAIL: $*" >&2; exit 1; }
@@ -30,14 +30,17 @@ S3="$ROOT/out/hsc_compile_s3.elf"
 FINAL="$ROOT/out/hsc_compile.elf"
 PROG="$ROOT/progs/hsc_compiler.hny"
 
-echo "=== [1/12] Pre-Run Prediction Sheets (23 & 25) & Zero-Slow-Stepping Audit ==="
+echo "=== [1/14] Pre-Run Prediction Sheets (23, 25, 27) & Zero-Slow-Stepping Audit ==="
 (cd "$ROOT" && sha256sum -c tests/23_self_host_bootstrap.pred.sha256)
 (cd "$ROOT" && sha256sum -c tests/25_self_host_v080_full.pred.sha256)
-SA_OUT="$("$ROOT/audit_stepping.sh" --strict --c7-check "$PROG")"
-echo "$SA_OUT"
-grep -q 'unlabelled_until=0 c7_verified=1 status=CLEAN' <<< "$SA_OUT" || die "stepping audit not CLEAN"
+(cd "$ROOT" && sha256sum -c tests/27_v090_gcd_witness_graphify.pred.sha256)
+for sp in "$PROG" "$ROOT/progs/treeshaker.hny" "$ROOT/progs/graphify.hny"; do
+  SA_OUT="$("$ROOT/audit_stepping.sh" --strict --c7-check "$sp")"
+  echo "$SA_OUT"
+  grep -q 'unlabelled_until=0 c7_verified=1 status=CLEAN' <<< "$SA_OUT" || die "stepping audit not CLEAN: $sp"
+done
 
-echo "=== [2/12] Stage 0 -> Stage 1 -> Stage 2 -> Stage 3 Fixed-Point Bootstrap ==="
+echo "=== [2/14] Stage 0 -> Stage 1 -> Stage 2 -> Stage 3 Fixed-Point Bootstrap ==="
 mkdir -p "$ROOT/out"
 if (( REBUILD_S0 == 1 )) || [[ ! -x "$S1" ]]; then
   t0="$(now_ms)"
@@ -89,7 +92,7 @@ readelf -h -l "$FINAL" | grep -q 'X86-64' || die "readelf X86-64 check failed"
 readelf -h "$FINAL" | grep -q '0x400078' || die "readelf entry point 0x400078 check failed"
 echo "[OK] TRUE 3-STAGE BOOTSTRAP FIXED POINT PROVEN: SHA-256(S2) == SHA-256(S3) == $SHA2 ($SZ2 B, S1->S2=${S1_TO_2_MS}ms, S2->S3=${S2_TO_3_MS}ms)"
 
-echo "=== [3/12] Target 1: Native Compilation of progs/treeshaker.hny & 5 MiB Unified Bundle SHA-256 ==="
+echo "=== [3/14] Target 1: Native Compilation of progs/treeshaker.hny & 5 MiB Unified Bundle SHA-256 ==="
 t0="$(now_ms)"
 TS_CMSG="$("$FINAL" "$ROOT/progs/treeshaker.hny" "$TMPD/ts_nat.elf" 0)"
 t1="$(now_ms)"
@@ -181,7 +184,7 @@ while IFS= read -r _l; do
 done < "$HS_ROOT/libs.list"
 cat "${HS46_LIST[@]}" > "$TMPD/hs46.hny"
 
-echo "=== [4/12] Target 2: Layer 1 Unmodified core.hny External Sandhi (78 defs, 5 families + chk64 wall=3) ==="
+echo "=== [4/14] Target 2: Layer 1 Unmodified core.hny External Sandhi (78 defs, 5 families + chk64 wall=3) ==="
 SANDHI_ENTRY='text([todeva(jn(fromany(arg_str(1)), fromany(arg_str(2)), 1)), text(9), toiast(jn(fromany(arg_str(1)), fromany(arg_str(2)), 1))])'
 "$TMPD/ts_nat.elf" "$HS_ROOT/src/unified/core.hny" "$SANDHI_ENTRY" "$TMPD/sandhi.hny" "$TMPD/sandhi.st" >/dev/null
 t0="$(now_ms)"
@@ -213,7 +216,7 @@ W_RC=0; "$TMPD/sandhi.elf" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 [[ "$W_RC" -eq 3 ]] || die "Sandhi chk64 wall failed (rc=$W_RC)"
 echo "[OK] Target 2 core.hny sandhi compiled in ${SANDHI_CMP_MS}ms; 5/5 families Deva==IAST==hny + chk64 wall=3"
 
-echo "=== [5/12] Target 3: Layer 2 Unmodified Anustubh Meter (58 defs, allow_until=1) ==="
+echo "=== [5/14] Target 3: Layer 2 Unmodified Anustubh Meter (58 defs, allow_until=1) ==="
 cat "$HS_ROOT/src/unified/core.hny" "$HS_ROOT/src/unified/native_sound_agent.hny" "$HS_ROOT/src/unified/snd_pcm_dict.hny" > "$TMPD/meter_b.hny"
 METER_ENTRY='[sd_anustubh_count(arg_str(1)), sd_anustubh_ok(arg_str(1)), sd_anustubh_wall(arg_str(1)), nsa_chandas_pattern(arg_str(1))]'
 "$TMPD/ts_nat.elf" "$TMPD/meter_b.hny" "$METER_ENTRY" "$TMPD/meter.hny" "$TMPD/meter.st" >/dev/null
@@ -229,7 +232,7 @@ MB="$("$TMPD/meter.elf" "धर्मक्षेत्रे कुरुक्
 [[ "$MD" == "$MI" && "$MD" == "[16, 1, 0, GGGGLGGGLLGGLGLG]" && "$MB" == "[8, 0, 1, GGGGLGGG]" ]] || die "Meter failed: md=($MD) mi=($MI) mb=($MB)"
 echo "[OK] Target 3 Anustubh meter compiled in ${METER_CMP_MS}ms; BG 1.1=$MD (Deva==IAST) + broken=$MB"
 
-echo "=== [6/12] Target 4: Layer 3 Unmodified rupa_engine.hny (lat/noun/form/passive, Deva==IAST) ==="
+echo "=== [6/14] Target 4: Layer 3 Unmodified rupa_engine.hny (lat/noun/form/passive, Deva==IAST) ==="
 cat "$HS_ROOT/src/unified/core.hny" "$HS_ROOT/src/unified/rupa_engine.hny" > "$TMPD/rupa_b.hny"
 RUPA_ENTRY='[todeva(lat(fromany(arg_str(1)), 0)), toiast(lat(fromany(arg_str(1)), 0)), todeva(noun(fromany(arg_str(2)), 0)), toiast(noun(fromany(arg_str(2)), 0)), todeva(form(fromany(arg_str(3)), 1, 0, 0)), toiast(form(fromany(arg_str(3)), 1, 0, 0)), todeva(passive(fromany(arg_str(1)), 0, 0)), toiast(passive(fromany(arg_str(1)), 0, 0))]'
 "$TMPD/ts_nat.elf" "$TMPD/rupa_b.hny" "$RUPA_ENTRY" "$TMPD/rupa.hny" "$TMPD/rupa.st" >/dev/null
@@ -245,7 +248,7 @@ t3="$(now_ms)"
 [[ "$RD" == "$RI" && "$RD" == "[भवति, bhavati, देवः, devaḥ, भवति, bhavati, भूयते, bhūyate]" ]] || die "Rupa failed: rd=($RD) ri=($RI)"
 echo "[OK] Target 4 Layer 3 rupa_engine compiled in ${RUPA_CMP_MS}ms ($RP_CMSG, stats=$(tr -d '\n' < "$TMPD/rupa.st")), ran in $((t3-t2))ms: $RD"
 
-echo "=== [7/12] Target 5: Layer 4 Unmodified paricaya_any (743 defs, 0-arg memo + growable heap, bit-exact vs honeyspeak.sh word) ==="
+echo "=== [7/14] Target 5: Layer 4 Unmodified paricaya_any (743 defs, 0-arg memo + growable heap, bit-exact vs honeyspeak.sh word) ==="
 L4_ENTRY='bytes(text([paricaya_any(arg_str(1)), text(10)]))'
 "$TMPD/ts_nat.elf" "$TMPD/hs46.hny" "$L4_ENTRY" "$TMPD/l4.hny" "$TMPD/l4.st" >/dev/null
 t0="$(now_ms)"
@@ -265,7 +268,7 @@ cmp -s "$TMPD/l4_deva.out" "$TMPD/l4_ref_deva.out" || die "Layer 4 paricaya_any 
 cmp -s "$TMPD/l4_iast.out" "$TMPD/l4_ref_iast.out" || die "Layer 4 paricaya_any IAST != honeyspeak.sh word!"
 echo "[OK] Target 5 Layer 4 paricaya_any compiled in ${L4_CMP_MS}ms ($L4_CMSG, stats=$(tr -d '\n' < "$TMPD/l4.st")), ran in ${L4_RUN_MS}ms / $((t4-t3))ms; Deva==IAST==honeyspeak.sh word SHA-256=$(sha256sum "$TMPD/l4_deva.out" | awk '{print $1}')"
 
-echo "=== [8/12] Target 6: Layer 10 Unmodified nsa_msg_digest_hex/agree AND snd_pcm_dict (sd_dial_c2 + sd_anustubh_weights) ==="
+echo "=== [8/14] Target 6: Layer 10 Unmodified nsa_msg_digest_hex/agree AND snd_pcm_dict (sd_dial_c2 + sd_anustubh_weights) ==="
 cat "$HS_ROOT/src/unified/core.hny" "$HS_ROOT/src/unified/native_sound_agent.hny" > "$TMPD/l10a_b.hny"
 L10A_ENTRY='[nsa_msg_digest_hex(arg_str(1)), nsa_msg_digest_hex(arg_str(2)), nsa_msg_agree(arg_str(1), arg_str(2)), nsa_msg_agree(arg_str(1), "अन्यत्")]'
 "$TMPD/ts_nat.elf" "$TMPD/l10a_b.hny" "$L10A_ENTRY" "$TMPD/l10a.hny" "$TMPD/l10a.st" >/dev/null
@@ -295,7 +298,7 @@ printf '\nask [sd_dial_c2(6, ratio(1, 2), ratio(1, 3)), sd_dial_c2(4, ratio(3, 4
 "$HNY" run "$TMPD/l10b_ref.hny" | grep -qF "$L10B_D" || die "Layer 10b snd_pcm_dict != hny!"
 echo "[OK] Target 6 Layer 10 digest (${L10A_CMP_MS}ms) & snd_pcm_dict (${L10B_CMP_MS}ms) both bit-exact vs hny!"
 
-echo "=== [9/12] Target 7: Layer 11 world_export.hny (WGSL/GLSL/USDA) & Layer 12 world_esfr.hny (4D-ESFR WGSL) ==="
+echo "=== [9/14] Target 7: Layer 11 world_export.hny (WGSL/GLSL/USDA) & Layer 12 world_esfr.hny (4D-ESFR WGSL) ==="
 L11_ENTRY='bytes(we_export_word(arg_str(1), sg_add_op_sanskrit(sg_add_op_sanskrit(sg_add_inst_sanskrit(sg_add_prim(sg_empty, sg_prim_sanskrit("गोलः", "सुवर्णेन", 14, 14, 14)), 0, "काचेन", 28, 18, 0), "न्यासः", 0, 0 - 1, 0 - 16, 18, 0), "सन्धिः", 1, 2, 6, 0, 0), 3, cm_lens_preset("चित्रपटः", [0, 38, 0 - 104], [6, 18, 0]), [120, 190, 0 - 110], [255, 244, 224], [1, 36, 40, 0 - 30, 255, 190, 110, 220], 0))'
 "$TMPD/ts_nat.elf" "$TMPD/hs46.hny" "$L11_ENTRY" "$TMPD/l11.hny" "$TMPD/l11.st" >/dev/null
 t0="$(now_ms)"
@@ -332,17 +335,17 @@ L12_RUN_MS=$((t3 - t2))
 cmp -s "$TMPD/nat_esfr.wgsl" "$TMPD/ref_esfr.wgsl" || die "Layer 12 4D-ESFR WGSL != honeyspeak.sh esfr!"
 echo "[OK] Target 7b Layer 12 world_esfr compiled in ${L12_CMP_MS}ms ($L12_CMSG, stats=$(tr -d '\n' < "$TMPD/l12.st")), ran in ${L12_RUN_MS}ms: 4D-ESFR=$(stat -c '%s' "$TMPD/nat_esfr.wgsl")B SHA-256==honeyspeak.sh"
 
-echo "=== [10/12] Target 8a: Phase 1 + Phase 2 General Programs & Bilingual Deva == IAST ==="
+echo "=== [10/14] Target 8a: Phase 1 + Phase 2 General Programs & Bilingual Deva == IAST ==="
 cat > "$TMPD/p1.hny" <<'EOF'
 fact(n) = [n * fact(n - 1), 1] at [n <= 1]
 fib(n) = [fib(n - 1) + fib(n - 2), n] at [n <= 1]
-gcd(a, b) = [gcd(b, a mod b), a] at [b == 0]
+euclid(a, b) = [euclid(b, a mod b), a] at [b == 0]
 is_even(n) = [is_odd(n - 1), 1] at [n == 0]
 is_odd(n) = [is_even(n - 1), 0] at [n == 0]
 पृच्छ "इत्यपि"
 पृच्छ fact(12)
 पृच्छ fib(28)
-पृच्छ gcd(1071, 462)
+पृच्छ euclid(1071, 462)
 पृच्छ is_even(100) * 10 + is_odd(100)
 पृच्छ jump_affine(3, 5, 7, 1000000000000, 1000003)
 पृच्छ pow_mod(2, 100, 1000000007)
@@ -400,7 +403,7 @@ P2_EXP=$(printf '[1, 2, [3, 4]]\nHello इत्यपि!\n-12345\nff\nWorld\n�
 [[ "$(cat "$TMPD/p2_out.txt")" == "Hello-World!" ]] || die "p2 file I/O mismatch"
 echo "[OK] Target 8a Phase 1 & Phase 2 general programs + bilingual ELF verified"
 
-echo "=== [11/12] Target 8b: Tag-3 v0.8.0 Unit Suite, Growable-Heap Stress, Bilingual After & Runtime Walls ==="
+echo "=== [11/14] Target 8b: Tag-3 v0.8.0/v0.9.0 Unit Suite (incl. #48 gcd & #49 lcm), Growable-Heap Stress & Runtime Walls ==="
 cat > "$TMPD/p3.hny" <<'EOF'
 H1 = holding(4, [1, 2, 3])
 H2 = holding_mod(1000003, [7, 11, 13, 17])
@@ -414,6 +417,8 @@ ask [(ratio(2, 1) == 2), (2 == ratio(2, 1)), (ratio(1, 3) < ratio(1, 2)), (ratio
 ask [quotients(5), quotients(0), quotients(-5), quotients(ratio(7, 3)), quotients(ratio(-7, 3)), quotients(ratio(3, 7)), quotients(ratio(-1, 2)), quotients(ratio(355, 113))]
 ask [convergents(5), convergents(ratio(7, 3)), convergents(ratio(-7, 3)), convergents(ratio(3, 7)), convergents(ratio(355, 113))]
 ask [read("12345", 10), read("-42", 10), read("ff", 16), read("FF", 16), read("0", 10), length(0), length(255), length(256), length(65536)]
+ask [gcd(0, 0), gcd(0, 7), gcd(7, 0), gcd(48, 18), gcd(-48, 18), gcd(48, -18), gcd(-48, -18)]
+ask [lcm(0, 0), lcm(0, 7), lcm(7, 0), lcm(12, 18), lcm(-12, 18), lcm(12, -18), lcm(-12, -18), lcm(1000000000000, 1000000000000), lcm(100000000000, 150000000000)]
 ask digest("")
 ask text(digest("abc"), 16)
 ask [H1, H1 at "steps", H1 at 0, H1 at [2], H1 at -1, length(H1), total(H1)]
@@ -426,8 +431,8 @@ chmod +x "$TMPD/p3.elf"
 P3_OUT="$("$TMPD/p3.elf")"
 SHA_EMP="$(printf '' | sha256sum | awk '{print $1}')"
 SHA_ABC="$(printf 'abc' | sha256sum | awk '{print $1}')"
-P3_EXP=$(printf '[2/3, -7/3, -5/2, 2, 3, 5, 1]\n[5/6, 2/3, 3/2, -3/5]\n[1, 1, 1, 1, 1, 1]\n[[5], [0], [-5], [2, 3], [-3, 1, 2], [0, 2, 3], [-1, 2], [3, 7, 16]]\n[[5], [2, 7/3], [-3, -2, -7/3], [0, 1/2, 3/7], [3, 22/7, 355/113]]\n[12345, -42, 255, 255, 0, 0, 1, 2, 3]\n%s\n%s\n[[1, 2, 3, 0], [1, 2, 3, 0], 1, 3, 0, 4, 6]\n[[0, 1, 2, 3], [2, 3, 0, 1], [1, 3, 5, 3], [2, 4, 6, 0], [-1, -2, -3, 0], [1, 2, 3, 0]]\n[119627, 120651, 121571, 122595]\n66' "$SHA_EMP" "$SHA_ABC")
-[[ "$P3_OUT" == "$P3_EXP" ]] || { echo "P3 GOT:"; printf '%s\n' "$P3_OUT"; echo "P3 EXP:"; printf '%s\n' "$P3_EXP"; die "p3 Tag-3 output mismatch"; }
+P3_EXP=$(printf '[2/3, -7/3, -5/2, 2, 3, 5, 1]\n[5/6, 2/3, 3/2, -3/5]\n[1, 1, 1, 1, 1, 1]\n[[5], [0], [-5], [2, 3], [-3, 1, 2], [0, 2, 3], [-1, 2], [3, 7, 16]]\n[[5], [2, 7/3], [-3, -2, -7/3], [0, 1/2, 3/7], [3, 22/7, 355/113]]\n[12345, -42, 255, 255, 0, 0, 1, 2, 3]\n[0, 7, 7, 6, 6, 6, 6]\n[0, 0, 0, 36, 36, 36, 36, 1000000000000, 300000000000]\n%s\n%s\n[[1, 2, 3, 0], [1, 2, 3, 0], 1, 3, 0, 4, 6]\n[[0, 1, 2, 3], [2, 3, 0, 1], [1, 3, 5, 3], [2, 4, 6, 0], [-1, -2, -3, 0], [1, 2, 3, 0]]\n[119627, 120651, 121571, 122595]\n66' "$SHA_EMP" "$SHA_ABC")
+[[ "$P3_OUT" == "$P3_EXP" ]] || { echo "P3 GOT:"; printf '%s\n' "$P3_OUT"; echo "P3 EXP:"; printf '%s\n' "$P3_EXP"; die "p3 Tag-3/v0.9.0 output mismatch"; }
 
 # Dedicated timing check for holding_jump(..., 10^12)
 printf 'H2 = holding_mod(1000003, [7, 11, 13, 17])\nask holding_jump(H2, 3, 5, 2, 1, 1000000000000)\n' > "$TMPD/hj12.hny"
@@ -459,9 +464,87 @@ check_rwall "ratio_div0"    "ask ratio(1, 0)"
 check_rwall "hold_oversize" "ask holding(2, [1, 2, 3])"
 check_rwall "read2_bad"     'ask read("bad", 10)'
 check_rwall "len_neg"       "ask length(-1)"
-echo "[OK] Target 8b Tag-3 v0.8.0 (ratio/quotients/convergents/read2/digest/holding/after/holding_jump 10^12 in ${HJ_MS}ms, 384 MiB growable heap, bilingual अनन्तरम्==anantaram, 5/5 runtime walls=3)"
+check_rwall "gcd_str"       'ask gcd("a", 2)'
+check_rwall "gcd_list"      "ask gcd([1], 2)"
+check_rwall "gcd_rat"       "ask gcd(ratio(1, 2), 2)"
+check_rwall "lcm_str"       'ask lcm(2, "b")'
+check_rwall "lcm_list"      "ask lcm(2, [1])"
+check_rwall "lcm_rat"       "ask lcm(2, ratio(1, 2))"
+echo "[OK] Target 8b v0.9.0 49-routine runtime (ratio/quotients/convergents/read2/gcd/lcm/digest/holding/after/holding_jump 10^12 in ${HJ_MS}ms, 384 MiB growable heap, bilingual अनन्तरम्==anantaram, 11/11 runtime walls=3)"
 
-echo "=== [12/12] Planted-Fault Refusal (6 Compile-Time Negative Tests) ==="
+echo "=== [12/14] Target 9: Unmodified C13 32-Family Witness Compiler (out/hsc_witness.elf) ==="
+cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_witness_compiler.hny" > "$TMPD/wit_base.hny"
+cat >> "$TMPD/wit_base.hny" <<'EOF'
+hsx_w_sp(b) = ((b == 32) + (b == 9) + (b == 13)) > 0
+hsx_w_sk_s(t, i, e) = [t, i + 1, e]
+hsx_w_sk_d(t, i, e) = ((i >= e) + (1 - hsx_w_sp(t at i))) > 0
+-- choice hsx_w_sk: skip leading whitespace in .hsk line
+hsx_w_sk(t, i, e) = until(hsx_w_sk_s(t, i, e), hsx_w_sk_d) at 1
+hsx_w_tr_s(t, s, e) = [t, s, e - 1]
+hsx_w_tr_d(t, s, e) = ((e <= s) + (1 - hsx_w_sp(t at (e - 1)))) > 0
+-- choice hsx_w_tr: trim trailing whitespace in .hsk line
+hsx_w_tr(t, s, e) = until(hsx_w_tr_s(t, s, e), hsx_w_tr_d) at 2
+hsx_w_is_cmt(t, p, e) = [0, (((t at p) == 35) + (((p + 1) < e) * ((t at p) == 45) * ((t at (p + 1)) == 45))) > 0] at [p < e]
+hsx_w_ln_chk(t, n, p, j, e) = [[t, n, j + 1, "", 0], [t, n, n, t at [p, e], 1]] at [(p < e) * (1 - hsx_w_is_cmt(t, p, e))]
+hsx_w_ln_j(t, n, i, j) = hsx_w_ln_chk(t, n, hsx_w_sk(t, i, j), j, hsx_w_tr(t, i, j))
+hsx_w_ln_s(t, n, i, res, ok) = hsx_w_ln_j(t, n, i, str_find_byte(t, i, n, 10))
+hsx_w_ln_d(t, n, i, res, ok) = (ok + (i >= n)) > 0
+-- choice hsx_w_first: extract first witness statement line from .hsk file
+hsx_w_first(t) = until(hsx_w_ln_s(t, length(t), 0, "", 0), hsx_w_ln_d) at 3
+hsx_w_src() = [arg_str(1), hsx_w_first(read_file(arg_str(2)))] at [(argc() == 2) * (arg_str(1) == "--file")]
+EOF
+WIT_ELF="$ROOT/out/hsc_witness.elf"
+"$TMPD/ts_nat.elf" "$TMPD/wit_base.hny" 'bytes(hsx_compile_bundle(hsx_w_src()))' "$TMPD/wit_shaken.hny" "$TMPD/wit_shaken.st" >/dev/null
+t0="$(now_ms)"
+WIT_CMSG="$("$FINAL" "$TMPD/wit_shaken.hny" "$WIT_ELF" 1)"
+t1="$(now_ms)"
+chmod +x "$WIT_ELF"
+WIT_CMP_MS=$((t1 - t0))
+
+WIT_D1="प्रमेयम् द्विमूलयोगः 100000 11 99989 सिद्धम् ।"
+WIT_I1="prameyam dvimūlayogaḥ 100000 11 99989 siddham |"
+WIT_D2="प्रमेयम् चक्रन्यूनम् 97 2 सिद्धम् ।"
+WIT_I2="prameyam cakranyūnam 97 2 siddham |"
+"$WIT_ELF" "$WIT_D1" > "$TMPD/w_d1.out"
+"$WIT_ELF" "$WIT_I1" > "$TMPD/w_i1.out"
+"$WIT_ELF" "$WIT_D2" > "$TMPD/w_d2.out"
+"$WIT_ELF" "$WIT_I2" > "$TMPD/w_i2.out"
+cmp -s "$TMPD/w_d1.out" "$TMPD/w_i1.out" || die "hsc_witness.elf Deva != IAST (Goldbach)"
+cmp -s "$TMPD/w_d2.out" "$TMPD/w_i2.out" || die "hsc_witness.elf Deva != IAST (Carmichael/DWH)"
+printf '%s\n-- IAST: %s\n' "$WIT_D1" "$WIT_I1" > "$TMPD/w_d1.hsk"
+"$WIT_ELF" --file "$TMPD/w_d1.hsk" > "$TMPD/w_f1.out"
+cmp -s "$TMPD/w_d1.out" "$TMPD/w_f1.out" || die "hsc_witness.elf --file mismatch"
+cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_witness_compiler.hny" > "$TMPD/w_hny.hny"
+printf '\nw_b = hsx_compile_bundle("%s")\nask bytes(w_b, length(w_b))\n' "$WIT_D1" >> "$TMPD/w_hny.hny"
+"$HNY" run "$TMPD/w_hny.hny" --bytes > "$TMPD/w_hny.out"
+cmp -s "$TMPD/w_d1.out" "$TMPD/w_hny.out" || die "hsc_witness.elf != ~/bin/hny!"
+WIT_BAD="$("$WIT_ELF" "अमान्यम् 123 ।")"
+grep -q $'^0\t0\t0\t0$' <<< "$WIT_BAD" || die "hsc_witness.elf did not refuse malformed witness"
+echo "[OK] Target 9 out/hsc_witness.elf compiled in ${WIT_CMP_MS}ms ($WIT_CMSG, stats=$(tr -d '\n' < "$TMPD/wit_shaken.st")); Deva==IAST==--file==hny + fault refused"
+
+echo "=== [13/14] Target 10: Self-Hosted Native Unified Graphify Builder (progs/graphify.hny -> out/hsc_graphify.elf) ==="
+GR_ELF="$ROOT/out/hsc_graphify.elf"
+t0="$(now_ms)"
+GR_CMSG="$("$FINAL" "$ROOT/progs/graphify.hny" "$GR_ELF" 0)"
+t1="$(now_ms)"
+chmod +x "$GR_ELF"
+GR_CMP_MS=$((t1 - t0))
+cat > "$TMPD/gr_mini.tsv" <<EOF
+$ROOT/src/hsc_ir.hny	honeyspeakc	honeyspeakc/src/hsc_ir.hny	library	HSC C1	30	honey
+$ROOT/src/hsc_parser.hny	honeyspeakc	honeyspeakc/src/hsc_parser.hny	library	HSC C7	36	honey
+$ROOT/src/hsc_witness_compiler.hny	honeyspeakc	honeyspeakc/src/hsc_witness_compiler.hny	library	HSC C13	42	honey
+$ROOT/honeyspeakc.sh	honeyspeakc	honeyspeakc/honeyspeakc.sh	cli	HSC CLI	44	bash
+EOF
+COMMIT_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo 'unknown')"
+t2="$(now_ms)"
+GR_OUT="$("$GR_ELF" "$TMPD/gr_mini.tsv" "$COMMIT_SHA" "$TMPD/gr_mini.json")"
+t3="$(now_ms)"
+GR_RUN_MS=$((t3 - t2))
+grep -q '^GRAPHIFY_NATIVE_OK: files=4 ' <<< "$GR_OUT" || die "hsc_graphify.elf bad output: $GR_OUT"
+jq -e '.directed == false and .multigraph == false and .graph.schema_version == 1 and (.nodes|length) > 500 and (.links|length) > 1000 and ([.links[] | select(.source == .target)] | length) == 0' "$TMPD/gr_mini.json" >/dev/null || die "hsc_graphify.elf JSON schema check failed"
+echo "[OK] Target 10 out/hsc_graphify.elf compiled in ${GR_CMP_MS}ms ($GR_CMSG), mini-graph in ${GR_RUN_MS}ms: $GR_OUT (jq valid, 0 self-loops)"
+
+echo "=== [14/14] Planted-Fault Refusal (6 Compile-Time Negative Tests) ==="
 check_fault() {
   local name="$1" code="$2" src="$3"
   printf '%s\n' "$src" > "$TMPD/flt_${name}.hny"
@@ -483,5 +566,5 @@ check_fault "dup_fn"            3 "f(x) = x; f(x) = x + 1; ask f(1)"
 check_fault "syntax_err"        1 "ask 1 + * 2"
 
 echo "================================================================="
-echo "ALL_BOOTSTRAP_V080_CHECKS_PASSED: S2==S3=$SHA2 (${SZ2}B) S1->S2=${S1_TO_2_MS}ms S2->S3=${S2_TO_3_MS}ms ts=${TS_CMP_MS}ms sandhi=${SANDHI_CMP_MS}ms meter=${METER_CMP_MS}ms rupa=${RUPA_CMP_MS}ms L4=${L4_CMP_MS}ms/${L4_RUN_MS}ms L10=${L10A_CMP_MS}ms/${L10B_CMP_MS}ms L11=${L11_CMP_MS}ms/${L11_RUN_MS}ms L12=${L12_CMP_MS}ms/${L12_RUN_MS}ms hj12=${HJ_MS}ms faults=6/6"
+echo "ALL_BOOTSTRAP_V090_CHECKS_PASSED: S2==S3=$SHA2 (${SZ2}B) S1->S2=${S1_TO_2_MS}ms S2->S3=${S2_TO_3_MS}ms ts=${TS_CMP_MS}ms sandhi=${SANDHI_CMP_MS}ms meter=${METER_CMP_MS}ms rupa=${RUPA_CMP_MS}ms L4=${L4_CMP_MS}ms/${L4_RUN_MS}ms L10=${L10A_CMP_MS}ms/${L10B_CMP_MS}ms L11=${L11_CMP_MS}ms/${L11_RUN_MS}ms L12=${L12_CMP_MS}ms/${L12_RUN_MS}ms hj12=${HJ_MS}ms wit=${WIT_CMP_MS}ms graphify=${GR_CMP_MS}ms/${GR_RUN_MS}ms faults=6/6"
 echo "================================================================="
