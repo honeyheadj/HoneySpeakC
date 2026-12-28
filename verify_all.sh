@@ -101,11 +101,11 @@ if [[ -f "$SWARM_BUNDLE" ]]; then
   echo "[OK] 0 symbol collisions across Unified Ecosystem ($(basename "$SWARM_BUNDLE") + 15 HoneySpeakC = $E_UNIQ unique symbols)"
 fi
 
-# 4. Pre-run prediction SHA-256 integrity check (all 28 sheets!)
+# 4. Pre-run prediction SHA-256 integrity check (all 29 sheets!)
 PRED_CNT=$(ls -1 "$ROOT"/tests/*.pred.sha256 | wc -l)
-(( PRED_CNT == 28 )) || { echo "FAIL: expected 28 prediction sheets, found $PRED_CNT"; exit 1; }
+(( PRED_CNT == 29 )) || { echo "FAIL: expected 29 prediction sheets, found $PRED_CNT"; exit 1; }
 ( cd "$ROOT" && sha256sum -c tests/*.pred.sha256 )
-echo "[OK] All 28/28 pre-run prediction SHA-256 sheets verified"
+echo "[OK] All 29/29 pre-run prediction SHA-256 sheets verified"
 
 # 5. Pure-library Law L1 gates (C1..C13 at --orders 12, including C13 standalone C1+C7+C13!)
 "$ROOT/hsc_gate.sh" "$ROOT/src/hsc_ir.hny"               --standalone --pure-lib --orders "$ORDERS"
@@ -162,6 +162,8 @@ echo "[OK] All 28/28 pre-run prediction SHA-256 sheets verified"
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t23_v090_gcd_witness.hny" --libs 15 --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t24_v100_bigint_silicon.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
 "$ROOT/hsc_gate.sh" "$ROOT/tests/t24_v100_bigint_silicon.hny" --libs 15 --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t25_v110_single_source_2d_holdings.hny" --standalone --extra "$ROOT/src/hsc_ir.hny" --extra "$ROOT/src/hsc_silicon.hny" --extra "$ROOT/src/hsc_ast_parser.hny" --extra "$ROOT/src/hsc_native_x86.hny" --orders "$ORDERS" --assert-pass
+"$ROOT/hsc_gate.sh" "$ROOT/tests/t25_v110_single_source_2d_holdings.hny" --libs 15 --orders "$ORDERS" --assert-pass
 
 # 7. Real Silicon & End-to-End CLI Pipeline Verification
 _VT="$(mktemp -d "/tmp/hsc_verify_${$}_XXXXXX")"
@@ -321,9 +323,9 @@ if [[ -f "$HS_ROOT/src/unified/core.hny" ]]; then
   echo "[OK] Unmodified HoneySpeak Layers 1-12 compiled natively to bare-metal x86-64 ELFs & verified bit-exact (sandhi, meter, Layer 3 rupa, Layer 4 word 743 defs, Layer 10 SHA-256 digest & PCM WAV, Layer 11 WGSL/GLSL/USDA export, Layer 12 4D-ESFR WGSL)"
 fi
 
-# 7a1e. All 6 Sovereign Self-Hosted Bare-Metal v1.0.0 Native ELFs (Compiler S2==S3, Treeshaker, Auditor, Witness, Graphify & Unified C1..C12 Silicon Emitter)
-"$ROOT/honeyspeakc.sh" build-compiler | grep -q 'BUILD_COMPILER_OK:.*fixed_point=1'
-"$ROOT/tests/verify_bootstrap.sh" | grep -qE 'ALL_BOOTSTRAP_(V080_|V090_|V100_)?CHECKS_PASSED:'
+# 7a1e. All 6 Sovereign Self-Hosted Bare-Metal v1.1.0 Native ELFs (Single-Source Compiler S2==S3, Treeshaker, Auditor, Witness, Graphify & Unified C1..C12 Silicon Emitter)
+"$ROOT/honeyspeakc.sh" build-compiler | grep -q 'BUILD_COMPILER_OK:.*single_source=1 fixed_point=1'
+"$ROOT/tests/verify_bootstrap.sh" | grep -qE 'ALL_BOOTSTRAP_(V080_|V090_|V100_|V110_)?CHECKS_PASSED:'
 "$ROOT/honeyspeakc.sh" build-auditor --verify | grep -q 'AUDITOR_SELF_HOST_OK:'
 "$ROOT/honeyspeakc.sh" build-witness --verify | grep -q 'WITNESS_SELF_HOST_OK:'
 "$ROOT/honeyspeakc.sh" build-graphify --verify | grep -q 'GRAPHIFY_SELF_HOST_OK:'
@@ -331,7 +333,7 @@ fi
 AUD_ECO_NAT="$(HSC_AUDIT_ENGINE=native "$ROOT/audit_stepping.sh" --no-c7-check --ecosystem)"
 AUD_ECO_AWK="$(HSC_AUDIT_ENGINE=awk "$ROOT/audit_stepping.sh" --no-c7-check --ecosystem)"
 [[ "$AUD_ECO_NAT" == "$AUD_ECO_AWK" ]] || { echo "FAIL: native stepping auditor != AWK on --ecosystem!"; exit 1; }
-echo "[OK] All 6 sovereign self-hosted native v1.0.0 ELFs verified: compiler (S2==S3, 16/16 checks), silicon (C1..C12 SHA-256==hny), treeshaker, stepping auditor (100% ecosystem parity), native C13 witness compiler & native Graphify builder"
+echo "[OK] All 6 sovereign self-hosted native v1.1.0 ELFs verified: single-source compiler (C1+C5+C14+C15 S2==S3, 17/17 checks), silicon (C1..C12 SHA-256==hny), treeshaker, stepping auditor (100% ecosystem parity), native C13 witness compiler & native Graphify builder"
 
 # 7a1f. C14+C15 v1.0.0 Live 65-Routine Runtime (BigInt Tag-3 kind=4 + 2-arg bytes(val,n) + ALL Tag-3 natively compiled via out/hsc_compile.elf + C14+C15 hny parity!)
 cat > "$_VT/prog_v10.hny" <<'EOF'
@@ -360,7 +362,7 @@ SHA_ITY="$(printf 'इत्यपि' | sha256sum | awk '{print $1}')"
 V10_EXP=$(printf '[2/3, 2, 2/3, -2/3, 0]\n[2, 3, 1, 5/6, 1]\n[[5], [2, 3], [-3, 1, 2], [2, 7/3], [-3, -2, -7/3]]\n[0, 6, 6, 0, 36, 36, 42, -255, 0, 1, 2]\n[1000000000000000000000000000000, 51449972667863334913, 1609, -33333333333333333334, 2, 100000000000000000000]\n1/5\n%s\n%s\n%s\n[1, 0]\n[0, 0, 0, 1]\n[0, 1, 2, 0]\n[4, 12, 60, 30]\n[544, 657, 86, 247, 36, 520, 658, 930]' "$SHA_EMPTY" "$SHA_ABC" "$SHA_ITY")
 [[ "$V10_OUT" == "$V10_EXP" ]] || { echo "FAIL: prog_v10.elf mismatch:"; printf '%s\n' "$V10_OUT"; exit 1; }
 # Tag-3 / BigInt / domain walls must exit 3
-for wsrc in "ask ratio(1, 0)" "ask holding(2, [1, 2, 3])" 'ask quotients("abc")' 'ask gcd("a", 1)' 'ask lcm(1, [2])' 'ask bytes(0 - 1, 4)' 'ask length(0 - (10 ^ 25))'; do
+for wsrc in "ask ratio(1, 0)" "ask holding(2, [1, 2, 3])" 'ask quotients("abc")' 'ask gcd(holding(2, [1, 2]), 1)' 'ask lcm(1, [2])' 'ask bytes(0 - 1, 4)' 'ask length(0 - (10 ^ 25))'; do
   "$ROOT/honeyspeakc.sh" compile "$wsrc" -o "$_VT/v10_w.elf" >/dev/null
   W10=0; "$_VT/v10_w.elf" >/dev/null 2>&1 || W10=$?
   [[ "$W10" -eq 3 ]] || { echo "FAIL: wall '$wsrc' expected exit 3, got $W10"; exit 1; }
@@ -374,7 +376,7 @@ cmp -s "$_VT/v10_bi_d.elf" "$_VT/v10_bi_i.elf" || { echo "FAIL: v1.0.0 Deva != I
 [[ "$("$_VT/v10_bi_d.elf")" == "[0, 0, 1, 0]" ]] || { echo "FAIL: v10_bi_d.elf output mismatch"; exit 1; }
 HNY_ENG="$(HSC_COMPILE_ENGINE=hny "$ROOT/honeyspeakc.sh" compile "ask [10 ^ 30, 65537 * 786433 * 998244353, gcd(-48, 18), lcm(12, 18), quotients(ratio(-7, 3))]" -o "$_VT/v10_hny_eng.elf" --verify)"
 grep -q 'engine=hny' <<< "$HNY_ENG" && grep -q 'COMPILE_VERIFY_OK: bit_exact=1' <<< "$HNY_ENG"
-echo "[OK] C14+C15 v1.0.0 live 65-routine runtime verified natively via out/hsc_compile.elf (engine=native): BigInt 10^30 & 256^1608, 2-arg bytes(val,n), exact ratio/quotients/convergents/gcd/lcm/read2/length + 7 walls=3, bare-metal FIPS 180-4 SHA-256 == sha256sum, holding + after + O(w^2 log T) 10^12 holding_jump, Deva==IAST अनन्तरम्/anantaram ELF & HSC_COMPILE_ENGINE=hny parity"
+echo "[OK] C14+C15 v1.1.0 live 77-routine runtime verified natively via out/hsc_compile.elf (engine=native): BigInt 10^30 & 256^1608, 2-arg bytes(val,n), exact ratio/quotients/convergents/gcd/lcm/read2/length + 7 walls=3, bare-metal FIPS 180-4 SHA-256 == sha256sum, holding + after + O(w^2 log T) 10^12 holding_jump, Deva==IAST अनन्तरम्/anantaram ELF & HSC_COMPILE_ENGINE=hny parity"
 
 # 7a2. C13 Live `compile-witness --verify` (Deva == IAST SHA-256 byte-for-byte identity + planted-fault refusal!)
 WIT_PAIRS=(

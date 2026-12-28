@@ -1,0 +1,61 @@
+-- TEST 25: HONEYSPEAKC v1.1.0 SINGLE-SOURCE COMPILER & FULL 2D PLACED HOLDINGS (`C14 + C15 v1.1.0`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t25_v110_single_source_2d_holdings.hny
+-- Prediction Sheet: tests/29_v110_single_source_2d_holdings.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t25_v110_single_source_2d_holdings.hny --libs 15 --orders 12 --assert-pass
+-- Strict t25_ prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+-- =============================================================================
+-- 1. VERSION PRESERVATION, 77-ROUTINE v1.1.0 RUNTIME BLOCK & EXACT OFFSET SUM
+-- =============================================================================
+t25_meta_ok = (HSA_VERSION == "v0.5.0") * (HSA_V6_VERSION == "v0.6.0") * (HSA_V7_VERSION == "v0.7.0") * (HSA_V8_VERSION == "v0.8.0") * (HSA_V9_VERSION == "v0.9.0") * (HSA_V10_VERSION == "v1.0.0") * (HSA_V11_VERSION == "v1.1.0") * (HSB_VERSION == "v0.5.0") * (HSB_V6_VERSION == "v0.6.0") * (HSB_V7_VERSION == "v0.7.0") * (HSB_V8_VERSION == "v0.8.0") * (HSB_V9_VERSION == "v0.9.0") * (HSB_V10_VERSION == "v1.0.0") * (HSB_V11_VERSION == "v1.1.0") * (HSA_TK_DOTDOT == 30) * (HSA_ND_RANGE == 11) * (HSB_LB_RT_MAX == 27) * (length(HSB_R6_OFFS) == 28) * (HSB_LB_RT7_MAX == 44) * (length(HSB_R7_OFFS) == 45) * (HSB_LB_RT8_MAX == 46) * (length(HSB_R8_OFFS) == 47) * (HSB_LB_RT9_MAX == 49) * (length(HSB_R9_OFFS) == 50) * (HSB_LB_RT10_MAX == 65) * (length(HSB_R10_OFFS) == 66) * (HSB_LB_RT11_MAX == 77) * (length(HSB_R11_OFFS) == 78) * (hsi_len(HSB_RT_BLOCK) == (HSB_R9_OFF_LCM + hsi_len(HSB_R9_LCM))) * (hsi_len(HSB_R11_TOTUP) > 40) * (hsi_len(HSB_R11_RANGE) > 80) * (hsi_len(HSB_R11_BLOCK_MK) > 30) * (hsi_len(HSB_R11_HOLDING3) > 200) * (hsi_len(HSB_R11_FILE_HOLD) > 200) * (hsi_len(HSB_R11_DEREF_CELL) > 80) * (hsi_len(HSB_R11_STAGED_MK) > 40) * (hsi_len(HSB_R11_ALONG) > 200) * (hsi_len(HSB_R11_HERE) > 40) * (hsi_len(HSB_R11_ZERO) > 60) * (hsi_len(HSB_R11_LIFT) > 200) * (hsi_len(HSB_R11_RULE_AFTER) > 500)
+
+ask ["T25_META_RT11_PASS", t25_meta_ok]
+
+-- =============================================================================
+-- 2. C14 `[a..b]` RANGE PARSING & C15 SOUND AFFINE LINEARITY DETECTOR
+-- =============================================================================
+t25_pg_rng = hsa_parse_program("ask [0..5]")
+t25_nd_rng = hsa_top(hsa_prog_asks(t25_pg_rng))
+t25_rng_ok = hsa_prog_ok(t25_pg_rng) * ((t25_nd_rng at [0]) == HSA_ND_RANGE) * (hsa_prog_ok(hsa_parse_program("ask [..5]")) == 0) * (hsa_prog_ok(hsa_parse_program("ask [0..]")) == 0) * (hsa_prog_ok(hsa_parse_program("ask [0, 1..5]")) == 0) * (hsa_prog_ok(hsa_parse_program("ask [0..5, 6]")) == 0) * (hsa_prog_ok(hsa_parse_program("ask [0..5..9]")) == 0)
+
+t25_pg_lin = hsa_parse_program(text(["lin2(u) = 3 * u + 2 * along(u, 0) + 5 * along(u, 2)", HSI_NL, "hlin(u) = 3 * u + 2 * along(u, 0) + 2 * along(u, 5) + 7", HSI_NL, "nest(u) = along(along(u, 0), 1) - u", HSI_NL, "nlin1(u) = u * u + 1", HSI_NL, "nlin2(u) = zero(u)", HSI_NL, "nlin3(u) = here at [0]", HSI_NL, "nlin4(u) = lift(u)", HSI_NL, "ask 1"]))
+t25_ft_lin = hsb_build_ftab(hsa_prog_funcs(t25_pg_lin))
+t25_lin_ok = hsa_prog_ok(t25_pg_lin) * ((hsb_find_fn(t25_ft_lin, "lin2") at [3]) == 1) * ((hsb_find_fn(t25_ft_lin, "hlin") at [3]) == 1) * ((hsb_find_fn(t25_ft_lin, "nest") at [3]) == 1) * ((hsb_find_fn(t25_ft_lin, "nlin1") at [3]) == 0) * ((hsb_find_fn(t25_ft_lin, "nlin2") at [3]) == 0) * ((hsb_find_fn(t25_ft_lin, "nlin3") at [3]) == 0) * ((hsb_find_fn(t25_ft_lin, "nlin4") at [3]) == 0)
+
+ask ["T25_C14_RANGE_LINEAR_PASS", t25_rng_ok * t25_lin_ok]
+
+-- =============================================================================
+-- 3. FULL 2D PLACED HOLDINGS, `along`, `here`, `zero`, `lift`, `file` & 2D JUMPS
+-- =============================================================================
+t25_src_2d = text(["sq = square(2)", HSI_NL, "hx = hexagonal(2)", HSI_NL, "h1 = read(holding(sq, [4, 3], [0..11]), 997, 1)", HSI_NL, "hh = read(holding(hx, [4, 4], [0..15]), 997, 1)", HSI_NL, "lin2(u) = 3 * u + 2 * along(u, 0) + 5 * along(u, 2)", HSI_NL, "hlin(u) = 3 * u + 2 * along(u, 0) + 2 * along(u, 1) + 2 * along(u, 2) + 2 * along(u, 3) + 2 * along(u, 4) + 2 * along(u, 5)", HSI_NL, "xr(u) = here at [0]", HSI_NL, "yr(u) = here at [1]", HSI_NL, "eq2(x, y) = [zero(x * x + y * y - 1), y]", HSI_NL, "fh = read(file(", HSI_DQ, "/tmp/x", HSI_DQ, ", [4, 1], 0), 2, 8)", HSI_NL, "r = read(2, 7, 1)", HSI_NL, "ask [lift(r), lift(r, 2), [10, 20] at [r == 2], (lin2(h1) after 1000000000000) at [1, 1], (hlin(hh) after 1000000000000) at [1, 1], total(lift((eq2(xr(h1) after 1, yr(h1) after 1) after 1) at 0, 2)), total(lift(fh, 8))]"])
+t25_r_2d   = hsb_compile_src(t25_src_2d)
+t25_2d_ok  = hsb_compile_ok(t25_r_2d) * hsb_verify_native_elf(hsb_compile_elf(t25_r_2d))
+
+ask ["T25_2D_HOLDINGS_COMPILE_PASS", t25_2d_ok]
+
+-- =============================================================================
+-- 4. BILINGUAL DEVA == IAST BIT-EXACT 2D PLACED-HOLDING ELF
+-- =============================================================================
+t25_src_dv = text(["कार्यम् lin2(u) = 3 * u + 2 * along(u, 0) + 5 * along(u, 2)", HSI_NL, "पृच्छ (lin2(read(holding(square(2), [4, 3], [0..11]), 997, 1)) after 1000000000000) at [1, 1]"])
+t25_src_ia = text(["kāryam lin2(u) = 3 * u + 2 * along(u, 0) + 5 * along(u, 2)", HSI_NL, "pṛccha (lin2(read(holding(square(2), [4, 3], [0..11]), 997, 1)) after 1000000000000) at [1, 1]"])
+t25_r_dv   = hsb_compile_src(t25_src_dv)
+t25_r_ia   = hsb_compile_src(t25_src_ia)
+t25_bi_ok  = hsb_compile_ok(t25_r_dv) * hsb_compile_ok(t25_r_ia) * hsb_verify_native_elf(hsb_compile_elf(t25_r_dv)) * hsi_bin_eq(hsb_compile_elf(t25_r_dv), hsb_compile_elf(t25_r_ia))
+
+ask ["T25_BILINGUAL_DEVA_IAST_PASS", t25_bi_ok]
+
+-- =============================================================================
+-- 5. PLANTED COMPILE-TIME FAULTS (BAD ARITIES, BAD RANGE, CORRUPTED ELF)
+-- =============================================================================
+t25_f1 = hsb_compile_src("ask square(1, 2)")
+t25_f2 = hsb_compile_src("ask hexagonal()")
+t25_f3 = hsb_compile_src("ask holding(1, 2, 3, 4)")
+t25_f4 = hsb_compile_src("ask along(1)")
+t25_f5 = hsb_compile_src("ask lift(1, 2, 3)")
+t25_f6 = hsb_compile_src("ask file(1, 2)")
+t25_f7 = hsb_compile_src("ask [0..5, 6]")
+t25_f8 = hss_corrupt_byte(hsb_compile_elf(t25_r_2d), 0, 0)
+
+t25_faults_ok = (hsb_compile_ok(t25_f1) == 0) * (hsb_compile_err(t25_f1) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t25_f2) == 0) * (hsb_compile_err(t25_f2) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t25_f3) == 0) * (hsb_compile_err(t25_f3) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t25_f4) == 0) * (hsb_compile_err(t25_f4) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t25_f5) == 0) * (hsb_compile_err(t25_f5) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t25_f6) == 0) * (hsb_compile_err(t25_f6) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t25_f7) == 0) * (hsb_compile_err(t25_f7) == HSB_ERR_PARSE) * (hsb_verify_native_elf(t25_f8) == 0)
+
+ask ["T25_PLANTED_FAULTS_PASS", t25_faults_ok]

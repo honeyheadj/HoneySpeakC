@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v1.0.0 — Sovereign Self-Hosted Compiler CLI
+# HoneySpeakC (`मधुवाक्संकलकः`) v1.1.0 — Sovereign Single-Source Self-Hosted Compiler CLI
 # Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny` Law-L1 referee) + 6 self-hosted native ELFs ONLY.
 # ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JavaScript.
 
@@ -439,8 +439,20 @@ cmd_build_compiler() {
       *) die "build-compiler: unknown option $1" ;;
     esac
   done
-  local prog="$ROOT/progs/hsc_compiler.hny"
-  [[ -f "$prog" ]] || die "missing pure-HoneySpeak self-hosting compiler source: $prog"
+  require_lib "$ROOT/src/hsc_ir.hny"
+  require_lib "$ROOT/src/hsc_silicon.hny"
+  require_lib "$ROOT/src/hsc_ast_parser.hny"
+  require_lib "$ROOT/src/hsc_native_x86.hny"
+  local cli="$ROOT/progs/hsc_compile_cli.hny"
+  [[ -f "$cli" ]] || die "missing pure-HoneySpeak single-source compiler driver: $cli"
+
+  local tmpd
+  tmpd="$(make_tmpd hsc_bcmp)"
+  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" "$cli" > "$tmpd/ss_raw.hny"
+  run_treeshake_fast "$tmpd/ss_raw.hny" 'hcc_main' "$tmpd/ss_prog.hny" "$tmpd/ss.st"
+  sed -i '/^ask /d' "$tmpd/ss_prog.hny"
+  grep -E '^ask ' "$cli" >> "$tmpd/ss_prog.hny"
+
   mkdir -p "$ROOT/out"
   local s1="$ROOT/out/hsc_compile_s1.elf"
   local s2="$ROOT/out/hsc_compile_s2.elf"
@@ -449,7 +461,7 @@ cmd_build_compiler() {
   local seed_bin=""
 
   if (( stage0 == 1 )) || [[ ! -x "$s1" && ! -x "$final" ]]; then
-    HSC_COMPILE_ENGINE=hny cmd_compile "$prog" -o "$s1"
+    HSC_COMPILE_ENGINE=hny cmd_compile "$tmpd/ss_prog.hny" --allow-until -o "$s1"
     seed_bin="$s1"
   elif [[ -x "$final" ]]; then
     seed_bin="$final"
@@ -457,15 +469,21 @@ cmd_build_compiler() {
     seed_bin="$s1"
   fi
 
-  local t0 t1 t2 m2 m3
+  local t0 t1 t2 t3 m1 m2 m3
   t0="$(date +%s%3N)"
-  m2="$("$seed_bin" "$prog" "$s2" 0)"
+  if [[ "$seed_bin" != "$s1" ]]; then
+    m1="$("$seed_bin" "$tmpd/ss_prog.hny" "$s1" 1)"
+    chmod +x "$s1"
+    grep -q '^COMPILE_OK ' <<< "$m1" || die "build-compiler: S0->S1 failed: $m1"
+  fi
   t1="$(date +%s%3N)"
+  m2="$("$s1" "$tmpd/ss_prog.hny" "$s2" 1)"
+  t2="$(date +%s%3N)"
   chmod +x "$s2"
   grep -q '^COMPILE_OK ' <<< "$m2" || die "build-compiler: S1->S2 failed: $m2"
 
-  m3="$("$s2" "$prog" "$s3" 0)"
-  t2="$(date +%s%3N)"
+  m3="$("$s2" "$tmpd/ss_prog.hny" "$s3" 1)"
+  t3="$(date +%s%3N)"
   chmod +x "$s3"
   grep -q '^COMPILE_OK ' <<< "$m3" || die "build-compiler: S2->S3 failed: $m3"
 
@@ -477,8 +495,8 @@ cmd_build_compiler() {
 
   cp -f "$s2" "$final"
   chmod +x "$final"
-  printf 'BUILD_COMPILER_OK: out=%s bytes=%s sha256=%s s1_s2_ms=%s s2_s3_ms=%s fixed_point=1\n' \
-    "$final" "$sz2" "$sha2" "$((t1 - t0))" "$((t2 - t1))"
+  printf 'BUILD_COMPILER_OK: out=%s bytes=%s sha256=%s s1_s2_ms=%s s2_s3_ms=%s single_source=1 fixed_point=1\n' \
+    "$final" "$sz2" "$sha2" "$((t2 - t1))" "$((t3 - t2))"
 
   if (( verify == 1 )); then
     "$ROOT/tests/verify_bootstrap.sh"
@@ -752,7 +770,8 @@ cmd_compile() {
       rm -f "$out_elf"
       local emsg
       emsg="$(tr -d '\r\n' < "$tmpd/nat_c.err")"
-      die "compile: REFUSED program (engine=native ${emsg:-err}; 1=syntax 2=stepping 3=dup-fn 6=undef-fn 7=arity 8=undef-var 9=bad-node)"
+      [[ -n "$emsg" ]] || emsg="$(tr -d '\r\n' < "$tmpd/nat_c.out")"
+      die "compile: REFUSED program (engine=native ${emsg:-err}; 1=syntax 2=stepping 3=dup-fn 4=no-asks 6=undef-fn 7=arity 8=undef-var 9=bad-node)"
     fi
     sz_v="$(wc -c < "$out_elf" | tr -d ' ')"
     (( sz_v > 0 )) || { rm -f "$out_elf"; die "compile: native compiler emitted empty ELF"; }

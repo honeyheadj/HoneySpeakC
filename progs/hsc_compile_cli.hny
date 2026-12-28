@@ -1,0 +1,25 @@
+-- HONEYSPEAKC SINGLE-SOURCE SELF-HOSTING CLI DRIVER (`स्वयंसंकलकः` / `svayaṃsaṃkalakaḥ`) v1.1.0
+-- File: /home/kingchipo/AGDEV/honeyspeakc/progs/hsc_compile_cli.hny
+-- Thin pure-HoneySpeak CLI driver over UNMODIFIED Layers C1 + C5 + C14 + C15 (`src/hsc_{ir,silicon,ast_parser,native_x86}.hny`).
+-- ZERO duplicate compiler code! Compiles ITSELF via S0 -> S1 -> S2 == S3 fixed point -> `out/hsc_compile.elf`.
+-- Usage: hsc_compile.elf <in.hny> <out.elf> [allow_until_0_or_1]
+
+hcc_err_wall(code) = [0, 1 div 0] at [(code > 0)]
+hcc_fail_parse(er) = [text(["COMPILE_ERR ", text(er, 10), text([10])]), hcc_err_wall(1)] at [0]
+hcc_fail_c(er)     = text(["COMPILE_ERR ", text(er, 10), text([10])])
+hcc_ok_w(outp, bin, wr) = [text(["COMPILE_ERR 10", text([10])]), text(["COMPILE_OK ", text(bin at [1], 10), text([10])])] at [(wr == (bin at [1]))]
+hcc_ok(outp, bin)  = hcc_ok_w(outp, bin, write_file(outp, bytes(bin at [0], bin at [1])))
+hcc_emit_c(outp, res) = [hcc_fail_c(res at [2]), hcc_ok(outp, res at [1])] at [(res at [0])]
+hcc_run_pg(outp, pg)  = [hcc_fail_c(pg at [3]), hcc_emit_c(outp, hsb_compile_program(pg))] at [(pg at [0])]
+hcc_exit_c(outp, res) = [(res at [0]) == 0, 0] at [0]
+
+-- Note: print status line first, then wall (exit 3) if compile failed so CLI callers detect non-zero exit!
+hcc_do(src, outp, aa) = hcc_do_pg(outp, hsa_parse_program_ex(src, aa))
+hcc_do_pg(outp, pg)   = [[0, pg at [3], text(["COMPILE_ERR ", text(pg at [3], 10), text([10])])], hcc_do_c(outp, hsb_compile_program(pg))] at [(pg at [0])]
+hcc_do_c(outp, res)   = [[0, (res at [2]) + 4, text(["COMPILE_ERR ", text((res at [2]) + 4, 10), text([10])])], hcc_do_w(outp, res at [1])] at [(res at [0])]
+hcc_do_w(outp, bin)   = hcc_do_w2(bin at [1], write_file(outp, bytes(bin at [0], bin at [1])))
+hcc_do_w2(nb, wr)     = [[0, 10, text(["COMPILE_ERR 10", text([10])])], [1, 0, text(["COMPILE_OK ", text(nb, 10), text([10])])]] at [(wr == nb)]
+
+hcc_main = hcc_do(read_file(arg_str(1)), arg_str(2), arg(3))
+ask bytes(hcc_main at [2])
+ask bytes([1 div 0, ""] at [(hcc_main at [0])])
