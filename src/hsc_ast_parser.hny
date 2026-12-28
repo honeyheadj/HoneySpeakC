@@ -15,6 +15,7 @@
 -- =============================================================================
 HSA_VERSION    = "v0.5.0"
 HSA_V6_VERSION = "v0.6.0"
+HSA_V7_VERSION = "v0.7.0"
 hsa_version    = HSA_VERSION
 
 HSA_ERR_OK       = 0
@@ -53,6 +54,7 @@ HSA_TK_RB     = 25
 HSA_TK_COMMA       = 26
 HSA_TK_ALLOW_UNTIL = 27
 HSA_TK_SUPPLY      = 28
+HSA_TK_AFTER       = 29
 HSA_TK_ERR         = 99
 
 -- AST node tags
@@ -82,6 +84,7 @@ HSA_OP_GT      = 11
 HSA_OP_GE      = 12
 HSA_OP_AT      = 13
 HSA_OP_UNEG    = 14
+HSA_OP_AFTER   = 15
 HSA_OP_LP      = 20
 HSA_OP_CALL_LP = 21
 HSA_OP_LB      = 22
@@ -157,8 +160,9 @@ hsa_is_ask_w(w)   = ((w == "ask") + (w == "पृच्छ") + (w == "pṛccha")
 hsa_is_fn_w(w)    = ((w == "कार्यम्") + (w == "kāryam")) > 0
 hsa_is_div_w(w)   = ((w == "div") + (w == "विभज्य") + (w == "vibhajya")) > 0
 hsa_is_mod_w(w)   = ((w == "mod") + (w == "शेषः") + (w == "śeṣaḥ")) > 0
+hsa_is_after_w(w) = ((w == "after") + (w == "अनन्तरम्") + (w == "anantaram")) > 0
 hsa_is_danda_w(w) = (w == "।")
-hsa_id_kind(w)    = [[[[[[[[HSA_TK_ID, HSA_TK_SUPPLY] at [(w == "supply")], HSA_TK_UNTIL] at [(w == "until")], HSA_TK_AT] at [(w == "at")], HSA_TK_MOD] at [hsa_is_mod_w(w)], HSA_TK_DIV] at [hsa_is_div_w(w)], HSA_TK_KW_FN] at [hsa_is_fn_w(w)], HSA_TK_ASK] at [hsa_is_ask_w(w)], HSA_TK_NL] at [hsa_is_danda_w(w)]
+hsa_id_kind(w)    = [[[[[[[[[HSA_TK_ID, HSA_TK_AFTER] at [hsa_is_after_w(w)], HSA_TK_SUPPLY] at [(w == "supply")], HSA_TK_UNTIL] at [(w == "until")], HSA_TK_AT] at [(w == "at")], HSA_TK_MOD] at [hsa_is_mod_w(w)], HSA_TK_DIV] at [hsa_is_div_w(w)], HSA_TK_KW_FN] at [hsa_is_fn_w(w)], HSA_TK_ASK] at [hsa_is_ask_w(w)], HSA_TK_NL] at [hsa_is_danda_w(w)]
 hsa_id_tok(w)     = [hsa_id_kind(w), 0, w]
 
 -- Detect `-- choice <sym>:` / `-- no jump <sym>:` stepping annotations (0 `until`, guarded on `cls == 2`)
@@ -194,9 +198,9 @@ hsa_tk_int(tk)  = tk at [1]
 hsa_tk_txt(tk)  = tk at [2]
 
 -- Map binary token kind -> operator code (0 if not binary operator)
-hsa_tk_binop(k) = [[[[[[[[[[[[[0, HSA_OP_ADD] at [(k == HSA_TK_PLUS)], HSA_OP_SUB] at [(k == HSA_TK_MINUS)], HSA_OP_MUL] at [(k == HSA_TK_STAR)], HSA_OP_DIV] at [(k == HSA_TK_DIV)], HSA_OP_MOD] at [(k == HSA_TK_MOD)], HSA_OP_POW] at [(k == HSA_TK_POW)], HSA_OP_EQ] at [(k == HSA_TK_EQEQ)], HSA_OP_NEQ] at [(k == HSA_TK_NEQ)], HSA_OP_LT] at [(k == HSA_TK_LT)], HSA_OP_LE] at [(k == HSA_TK_LE)], HSA_OP_GT] at [(k == HSA_TK_GT)], HSA_OP_GE] at [(k == HSA_TK_GE)], HSA_OP_AT] at [(k == HSA_TK_AT)]
+hsa_tk_binop(k) = [[[[[[[[[[[[[[0, HSA_OP_ADD] at [(k == HSA_TK_PLUS)], HSA_OP_SUB] at [(k == HSA_TK_MINUS)], HSA_OP_MUL] at [(k == HSA_TK_STAR)], HSA_OP_DIV] at [(k == HSA_TK_DIV)], HSA_OP_MOD] at [(k == HSA_TK_MOD)], HSA_OP_POW] at [(k == HSA_TK_POW)], HSA_OP_EQ] at [(k == HSA_TK_EQEQ)], HSA_OP_NEQ] at [(k == HSA_TK_NEQ)], HSA_OP_LT] at [(k == HSA_TK_LT)], HSA_OP_LE] at [(k == HSA_TK_LE)], HSA_OP_GT] at [(k == HSA_TK_GT)], HSA_OP_GE] at [(k == HSA_TK_GE)], HSA_OP_AT] at [(k == HSA_TK_AT)], HSA_OP_AFTER] at [(k == HSA_TK_AFTER)]
 
-hsa_op_prec(op)   = (20 * (op >= 7) * (op <= 12)) + (30 * (op >= 1) * (op <= 2)) + (40 * (op >= 3) * (op <= 5)) + (45 * (op == HSA_OP_UNEG)) + (50 * (op == HSA_OP_POW)) + (60 * (op == HSA_OP_AT))
+hsa_op_prec(op)   = (20 * (op >= 7) * (op <= 12)) + (30 * (op >= 1) * (op <= 2)) + (40 * (op >= 3) * (op <= 5)) + (45 * (op == HSA_OP_UNEG)) + (50 * (op == HSA_OP_POW)) + (55 * (op == HSA_OP_AFTER)) + (60 * (op == HSA_OP_AT))
 hsa_op_rassoc(op) = ((op == HSA_OP_POW) + (op == HSA_OP_UNEG)) > 0
 hsa_is_sent(op)   = (op >= 20)
 

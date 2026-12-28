@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v0.4.0 — Sovereign Self-Hosted Compiler CLI
-# Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny`) ONLY.
+# HoneySpeakC (`मधुवाक्संकलकः`) v0.7.0 — Sovereign Self-Hosted Compiler CLI
+# Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny`) + self-hosted native ELFs ONLY.
 # ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JavaScript.
 
 set -euo pipefail
@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
 HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
-HSC_VER="v$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.4.3')"
+HSC_VER="v$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.7.0')"
 HSC_TMPD=""
 
 cleanup_tmp() {
@@ -31,7 +31,8 @@ HoneySpeakC (\`मधुवाक्संकलकः\`) ${HSC_VER} — 15-Laye
 Usage:
   honeyspeakc.sh version
   honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--allow-until] [--verify] [--run] [-- arg1 ...]
-  honeyspeakc.sh compile-sanskrit --target <sandhi|meter> -o <out.elf> [--verify]
+  honeyspeakc.sh compile-sanskrit --target <sandhi|meter|rupa|digest|wav> -o <out.elf> [--verify]
+  honeyspeakc.sh build-compiler [--stage0] [--verify]
   honeyspeakc.sh build-treeshaker [-o <out/hsc_treeshake.elf>] [--verify]
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
   honeyspeakc.sh parse "<source_or_sanskrit_directive>" [--emit ir|classify|jump|spirv|verilog] [-o out]
@@ -283,6 +284,61 @@ cmd_build_treeshaker() {
   fi
 }
 
+cmd_build_compiler() {
+  local stage0=0 verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --stage0) stage0=1; shift ;;
+      --verify) verify=1; shift ;;
+      *) die "build-compiler: unknown option $1" ;;
+    esac
+  done
+  local prog="$ROOT/progs/hsc_compiler.hny"
+  [[ -f "$prog" ]] || die "missing pure-HoneySpeak self-hosting compiler source: $prog"
+  mkdir -p "$ROOT/out"
+  local s1="$ROOT/out/hsc_compile_s1.elf"
+  local s2="$ROOT/out/hsc_compile_s2.elf"
+  local s3="$ROOT/out/hsc_compile_s3.elf"
+  local final="$ROOT/out/hsc_compile.elf"
+  local seed_bin=""
+
+  if (( stage0 == 1 )) || [[ ! -x "$s1" && ! -x "$final" ]]; then
+    HSC_COMPILE_ENGINE=hny cmd_compile "$prog" -o "$s1"
+    seed_bin="$s1"
+  elif [[ -x "$final" ]]; then
+    seed_bin="$final"
+  else
+    seed_bin="$s1"
+  fi
+
+  local t0 t1 t2 m2 m3
+  t0="$(date +%s%3N)"
+  m2="$("$seed_bin" "$prog" "$s2" 0)"
+  t1="$(date +%s%3N)"
+  chmod +x "$s2"
+  grep -q '^COMPILE_OK ' <<< "$m2" || die "build-compiler: S1->S2 failed: $m2"
+
+  m3="$("$s2" "$prog" "$s3" 0)"
+  t2="$(date +%s%3N)"
+  chmod +x "$s3"
+  grep -q '^COMPILE_OK ' <<< "$m3" || die "build-compiler: S2->S3 failed: $m3"
+
+  local sha2 sha3 sz2
+  sha2="$(sha256sum "$s2" | awk '{print $1}')"
+  sha3="$(sha256sum "$s3" | awk '{print $1}')"
+  sz2="$(stat -c '%s' "$s2")"
+  [[ "$sha2" == "$sha3" ]] || die "build-compiler: FIXED POINT BROKEN ($sha2 != $sha3)"
+
+  cp -f "$s2" "$final"
+  chmod +x "$final"
+  printf 'BUILD_COMPILER_OK: out=%s bytes=%s sha256=%s s1_s2_ms=%s s2_s3_ms=%s fixed_point=1\n' \
+    "$final" "$sz2" "$sha2" "$((t1 - t0))" "$((t2 - t1))"
+
+  if (( verify == 1 )); then
+    "$ROOT/tests/verify_bootstrap.sh"
+  fi
+}
+
 cmd_compile_sanskrit() {
   local target="sandhi" out_elf="" verify=0
   while [[ $# -gt 0 ]]; do
@@ -293,7 +349,7 @@ cmd_compile_sanskrit() {
       *) die "compile-sanskrit: unknown option $1" ;;
     esac
   done
-  [[ -n "$out_elf" ]] || die "usage: honeyspeakc.sh compile-sanskrit --target <sandhi|meter> -o <out.elf> [--verify]"
+  [[ -n "$out_elf" ]] || die "usage: honeyspeakc.sh compile-sanskrit --target <sandhi|meter|rupa|digest|wav> -o <out.elf> [--verify]"
   local hs_root="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
   [[ -f "$hs_root/src/unified/core.hny" ]] || die "missing HoneySpeak core.hny under $hs_root"
   local tmpd
@@ -335,7 +391,65 @@ cmd_compile_sanskrit() {
         printf 'COMPILE_SANSKRIT_VERIFY_OK: target=meter deva_eq_iast=1 bg1_1=%s fault=%s\n' "$md" "$mb"
       fi
       ;;
-    *) die "compile-sanskrit: unknown target $target (use sandhi|meter)" ;;
+    rupa)
+      [[ -f "$hs_root/src/unified/rupa_engine.hny" ]] || die "missing HoneySpeak rupa_engine.hny under $hs_root"
+      cat "$hs_root/src/unified/core.hny" "$hs_root/src/unified/rupa_engine.hny" > "$tmpd/rb.hny"
+      local entry='[todeva(lat(fromany(arg_str(1)), 0)), toiast(lat(fromany(arg_str(1)), 0)), todeva(noun(fromany(arg_str(2)), 0)), toiast(noun(fromany(arg_str(2)), 0)), todeva(form(fromany(arg_str(3)), 1, 0, 0)), toiast(form(fromany(arg_str(3)), 1, 0, 0)), todeva(passive(fromany(arg_str(1)), 0, 0)), toiast(passive(fromany(arg_str(1)), 0, 0))]'
+      run_treeshake_fast "$tmpd/rb.hny" "$entry" "$tmpd/prog.hny" "$tmpd/prog.st"
+      cmd_compile "$tmpd/prog.hny" --allow-until -o "$out_elf"
+      if (( verify == 1 )); then
+        local rd ri
+        rd="$("$out_elf" "भू" "देव" "भू")"
+        ri="$("$out_elf" "bhū" "deva" "bhū")"
+        [[ "$rd" == "$ri" && "$rd" == "[भवति, bhavati, देवः, devaḥ, भवति, bhavati, भूयते, bhūyate]" ]] || die "compile-sanskrit rupa verify failed: ($rd) vs ($ri)"
+        printf 'COMPILE_SANSKRIT_VERIFY_OK: target=rupa deva_eq_iast=1 sample=%s\n' "$rd"
+      fi
+      ;;
+    digest)
+      [[ -f "$hs_root/src/unified/native_sound_agent.hny" ]] || die "missing HoneySpeak native_sound_agent.hny under $hs_root"
+      cat "$hs_root/src/unified/core.hny" "$hs_root/src/unified/native_sound_agent.hny" > "$tmpd/db.hny"
+      local entry='[nsa_msg_digest_hex(arg_str(1)), nsa_msg_digest_hex(arg_str(2)), nsa_msg_agree(arg_str(1), arg_str(2)), nsa_msg_agree(arg_str(1), "अन्यत्")]'
+      run_treeshake_fast "$tmpd/db.hny" "$entry" "$tmpd/prog.hny" "$tmpd/prog.st"
+      cmd_compile "$tmpd/prog.hny" --allow-until -o "$out_elf"
+      if (( verify == 1 )); then
+        local out_nat out_hny
+        out_nat="$("$out_elf" "धर्मक्षेत्रे कुरुक्षेत्रे" "dharmakṣetre kurukṣetre")"
+        cat "$tmpd/db.hny" > "$tmpd/ref.hny"
+        printf '\nask bytes(text(["[", nsa_msg_digest_hex("धर्मक्षेत्रे कुरुक्षेत्रे"), ", ", nsa_msg_digest_hex("dharmakṣetre kurukṣetre"), ", ", text(nsa_msg_agree("धर्मक्षेत्रे कुरुक्षेत्रे", "dharmakṣetre kurukṣetre"), 10), ", ", text(nsa_msg_agree("धर्मक्षेत्रे कुरुक्षेत्रे", "अन्यत्"), 10), "]"]))\n' >> "$tmpd/ref.hny"
+        out_hny="$("$HNY" run "$tmpd/ref.hny" --bytes | tr -d '\r\n')"
+        [[ "$out_nat" == "$out_hny" ]] || die "compile-sanskrit digest verify failed: nat=($out_nat) vs hny=($out_hny)"
+        printf 'COMPILE_SANSKRIT_VERIFY_OK: target=digest bit_exact_hny=1 agree=1 sample=%s\n' "$out_nat"
+      fi
+      ;;
+    wav)
+      [[ -f "$hs_root/src/unified/snd_pcm_dict.hny" ]] || die "missing HoneySpeak snd_pcm_dict.hny under $hs_root"
+      local w_entry='sd_wheel(0, 20)'
+      run_treeshake_fast "$hs_root/src/unified/snd_pcm_dict.hny" "$w_entry" "$tmpd/wheel_min.hny" "$tmpd/wheel_min.st"
+      LC_ALL=C awk '!/^[ \t]*ask[ \t]+/' "$tmpd/wheel_min.hny" > "$tmpd/prog.hny"
+      cat >> "$tmpd/prog.hny" <<'WAV_EOF'
+push_le2(bc, v) = bcat_byte(bcat_byte(bc, v mod 256), (v div 256) mod 256)
+push_le4(bc, v) = push_le2(push_le2(bc, v mod 65536), (v div 65536) mod 65536)
+emit_hdr(bc, n, rate) = push_le4(bcat_push(push_le2(push_le2(push_le4(push_le4(push_le2(push_le2(push_le4(bcat_push(push_le4(bcat_push(bc, "RIFF", 0, 4), 36 + 2 * n), "WAVEfmt ", 0, 8), 16), 1), 1), rate), 2 * rate), 2), 16), "data", 0, 4), 2 * n)
+samp(i, p1, p2) = ((sd_wheel(i, p1) + sd_wheel(i, p2)) div 2) mod 65536
+wav_s(bc, i, n, p1, p2) = [push_le2(bc, samp(i, p1, p2)), i + 1, n, p1, p2]
+wav_d(bc, i, n, p1, p2) = i >= n
+-- choice synth_wav: bounded N-sample PCM audio loop
+synth_wav(n, rate, p1, p2) = until(wav_s(emit_hdr(bcat_new(44 + 2 * n + 16), n, rate), 0, n, p1, p2), wav_d) at 0
+ask write_file(arg_str(1), synth_wav(arg(2), arg(3), arg(4), arg(5)))
+ask [sd_wheel(0, 20), sd_wheel(1, 20), sd_wheel(5, 20), sd_wheel(10, 20)]
+WAV_EOF
+      cmd_compile "$tmpd/prog.hny" -o "$out_elf"
+      if (( verify == 1 )); then
+        local wout wsz wriff wwave
+        wout="$("$out_elf" "$tmpd/tone.wav" 4000 8000 20 30)"
+        wsz="$(stat -c '%s' "$tmpd/tone.wav")"
+        wriff="$(dd if="$tmpd/tone.wav" bs=1 count=4 2>/dev/null)"
+        wwave="$(dd if="$tmpd/tone.wav" bs=1 skip=8 count=4 2>/dev/null)"
+        [[ "$wsz" -eq 8044 && "$wriff" == "RIFF" && "$wwave" == "WAVE" ]] || die "compile-sanskrit wav verify failed: sz=$wsz riff=$wriff wave=$wwave"
+        printf 'COMPILE_SANSKRIT_VERIFY_OK: target=wav bytes=%s header=%s%s wheel=%s\n' "$wsz" "$wriff" "$wwave" "$(printf '%s' "$wout" | tail -n 1)"
+      fi
+      ;;
+    *) die "compile-sanskrit: unknown target $target (use sandhi|meter|rupa|digest|wav)" ;;
   esac
 }
 
@@ -417,46 +531,92 @@ cmd_compile() {
     out_elf="$tmpd/a.out"
   fi
 
-  local encoded_expr
-  encoded_expr="$(encode_file_as_hny_text "$src_file")"
-
-  cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/emit.hny"
-  {
-    printf '\nhsc_c_src = %s\n' "$encoded_expr"
-    printf 'hsc_c_res = hsb_compile_src_ex(hsc_c_src, %s)\n' "$allow_until"
-    printf 'hsc_c_elf = hsb_compile_elf(hsc_c_res)\n'
-    local ck
-    for ck in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-      printf 'ask bytes(hsb_chunk_val(hsc_c_elf, %d), hsb_chunk_len(hsc_c_elf, %d))\n' "$ck" "$ck"
-    done
-  } >> "$tmpd/emit.hny"
-
-  mkdir -p "$(dirname "$out_elf")"
-  if ! "$HNY" run "$tmpd/emit.hny" --bytes > "$out_elf" 2>"$tmpd/emit.err"; then
-    cat "$tmpd/emit.err" >&2
-    rm -f "$out_elf"
-    die "compile: HoneySpeakC compiler execution failed"
+  local engine="${HSC_COMPILE_ENGINE:-auto}"
+  local nat_bin="${HSC_COMPILE_BIN:-$ROOT/out/hsc_compile.elf}"
+  local use_native=0
+  if [[ "$engine" == "native" ]]; then
+    [[ -x "$nat_bin" ]] || die "compile: HSC_COMPILE_ENGINE=native requested, but $nat_bin is missing (run build-compiler)"
+    use_native=1
+  elif [[ "$engine" != "hny" && -x "$nat_bin" ]]; then
+    if ! LC_ALL=C awk '
+      function strip_sc(s, out, q) {
+        out = ""
+        while (match(s, /"|--/)) {
+          if (substr(s, RSTART, 2) == "--") { out = out substr(s, 1, RSTART - 1); s = ""; break }
+          out = out substr(s, 1, RSTART - 1) " "
+          s = substr(s, RSTART + 1); q = index(s, "\"")
+          if (q > 0) { s = substr(s, q + 1) } else { s = ""; break }
+        }
+        return out s
+      }
+      BEGIN { hit = 0 }
+      {
+        c = strip_sc($0)
+        if (c ~ /(^|[^A-Za-z0-9_])(ratio|ratio_num|ratio_den|digest|holding|holding_mod|holding_jump|read|total)[ \t]*\(/ ||
+            c ~ /(^|[^A-Za-z0-9_])(after|anantaram)([^A-Za-z0-9_]|$)/ ||
+            index(c, "अनन्तरम्") > 0) {
+          hit = 1; exit 0
+        }
+      }
+      END { exit (hit ? 0 : 1) }
+    ' "$src_file"; then
+      use_native=1
+    fi
   fi
 
-  local sz_v
-  sz_v="$(wc -c < "$out_elf" | tr -d ' ')"
-  if (( sz_v == 0 )); then
-    rm -f "$out_elf"
-    cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/chk.hny"
-    printf '\nhsc_c_src = %s\nhsc_c_res = hsb_compile_src_ex(hsc_c_src, %s)\nask [hsb_compile_ok(hsc_c_res), hsb_compile_err(hsc_c_res), hsi_len(hsb_compile_elf(hsc_c_res))]\n' "$encoded_expr" "$allow_until" >> "$tmpd/chk.hny"
-    local status_line ok_v err_v
-    status_line="$("$HNY" run "$tmpd/chk.hny" --values 2>"$tmpd/chk.err")" || {
-      cat "$tmpd/chk.err" >&2
+  mkdir -p "$(dirname "$out_elf")"
+  local used_engine="hny"
+  local sz_v=0
+  if (( use_native == 1 )); then
+    used_engine="native"
+    if ! "$nat_bin" "$src_file" "$out_elf" "$allow_until" >"$tmpd/nat_c.out" 2>"$tmpd/nat_c.err"; then
+      rm -f "$out_elf"
+      local emsg
+      emsg="$(tr -d '\r\n' < "$tmpd/nat_c.err")"
+      die "compile: REFUSED program (engine=native ${emsg:-err}; 1=syntax 2=stepping 3=dup-fn 6=undef-fn 7=arity 8=undef-var 9=bad-node)"
+    fi
+    sz_v="$(wc -c < "$out_elf" | tr -d ' ')"
+    (( sz_v > 0 )) || { rm -f "$out_elf"; die "compile: native compiler emitted empty ELF"; }
+  else
+    local encoded_expr
+    encoded_expr="$(encode_file_as_hny_text "$src_file")"
+
+    cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/emit.hny"
+    {
+      printf '\nhsc_c_src = %s\n' "$encoded_expr"
+      printf 'hsc_c_res = hsb_compile_src_ex(hsc_c_src, %s)\n' "$allow_until"
+      printf 'hsc_c_elf = hsb_compile_elf(hsc_c_res)\n'
+      local ck
+      for ck in $(seq 0 47); do
+        printf 'ask bytes(hsb_chunk_val(hsc_c_elf, %d), hsb_chunk_len(hsc_c_elf, %d))\n' "$ck" "$ck"
+      done
+    } >> "$tmpd/emit.hny"
+
+    if ! "$HNY" run "$tmpd/emit.hny" --bytes > "$out_elf" 2>"$tmpd/emit.err"; then
+      cat "$tmpd/emit.err" >&2
+      rm -f "$out_elf"
       die "compile: HoneySpeakC compiler execution failed"
-    }
-    read -r ok_v err_v _ <<< "$(printf '%s' "$status_line" | tr -d '[],' )"
-    die "compile: REFUSED program (ok=${ok_v:-0} err=${err_v:-1}; 1=parse/stepping 2=undef-fn 3=arity 4=undef-var 5=bad-node)"
+    fi
+
+    sz_v="$(wc -c < "$out_elf" | tr -d ' ')"
+    if (( sz_v == 0 )); then
+      rm -f "$out_elf"
+      cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" > "$tmpd/chk.hny"
+      printf '\nhsc_c_src = %s\nhsc_c_res = hsb_compile_src_ex(hsc_c_src, %s)\nask [hsb_compile_ok(hsc_c_res), hsb_compile_err(hsc_c_res), hsi_len(hsb_compile_elf(hsc_c_res))]\n' "$encoded_expr" "$allow_until" >> "$tmpd/chk.hny"
+      local status_line ok_v err_v
+      status_line="$("$HNY" run "$tmpd/chk.hny" --values 2>"$tmpd/chk.err")" || {
+        cat "$tmpd/chk.err" >&2
+        die "compile: HoneySpeakC compiler execution failed"
+      }
+      read -r ok_v err_v _ <<< "$(printf '%s' "$status_line" | tr -d '[],' )"
+      die "compile: REFUSED program (engine=hny ok=${ok_v:-0} err=${err_v:-1}; 1=parse/stepping 2=undef-fn 3=arity 4=undef-var 5=bad-node)"
+    fi
   fi
   chmod +x "$out_elf"
 
   local sha
   sha="$(sha256sum "$out_elf" | awk '{print $1}')"
-  printf 'COMPILE_ELF_OK: out=%s bytes=%s sha256=%s\n' "$out_elf" "$sz_v" "$sha"
+  printf 'COMPILE_ELF_OK: out=%s bytes=%s sha256=%s engine=%s\n' "$out_elf" "$sz_v" "$sha" "$used_engine"
 
   if (( verify == 1 )); then
     local t0 t1 t2 t3 nat_ms hny_ms
@@ -1613,6 +1773,7 @@ main() {
     version|--version|-V) cmd_version "$@" ;;
     compile)              cmd_compile "$@" ;;
     compile-sanskrit)     cmd_compile_sanskrit "$@" ;;
+    build-compiler)       cmd_build_compiler "$@" ;;
     build-treeshaker)     cmd_build_treeshaker "$@" ;;
     treeshake)            cmd_treeshake "$@" ;;
     parse)                cmd_parse "$@" ;;

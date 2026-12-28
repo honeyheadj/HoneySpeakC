@@ -1,0 +1,458 @@
+-- HONEYSPEAKC SELF-HOSTING NATIVE BOOTSTRAP COMPILER (`स्वयंसंकलकः` / `svayaṃsaṃkalakaḥ`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/progs/hsc_compiler.hny
+-- 100% Pure HoneySpeak (ZERO Rust, ZERO C/C++, ZERO LLVM/GCC/Assembler/Linker, ZERO Python, ZERO JS!)
+-- Compiles general HoneySpeak programs (including ITSELF!) directly into standalone zero-libc
+-- bare-metal Linux x86-64 ELF-64 executables (`HNY64` 27-routine tagged runtime, 256 MiB mmap heap).
+-- Usage: hsc_compile.elf <in.hny> <out.elf> [allow_until_0_or_1]
+
+-- =============================================================================
+-- SECTION 1: CONSTANTS, MUTABLE CONTEXT `C`, AND SEQUENCING HELPERS
+-- =============================================================================
+-- Error codes: 0=OK 1=SYNTAX 2=STEPPING 3=DUP_FN 4=NO_ASKS 6=UNDEF_FN 7=ARITY 8=UNDEF_VR 9=BAD_NODE 10=IO
+-- Token kinds: 1=NL 2=INT 3=STR 4=ID 5=ASK 6=KW_FN 7=DIV 8=MOD 9=AT 10=UNTIL 11=ASN
+--              12=EQ 13=NEQ 14=LT 15=LE 16=GT 17=GE 18=ADD 19=SUB 20=MUL 21=POW
+--              22=LP 23=RP 24=LB 25=RB 26=COMMA 27=ALLOW_UNTIL 28=SUPPLY 99=ERR
+-- AST tags:    1=INT 2=STR 3=VAR 4=NEG 5=BIN 6=SEL 7=CALL 8=LIST 9=AT 10=UNTIL
+-- Op codes:    1=ADD 2=SUB 3=MUL 4=DIV 5=MOD 6=POW 7=EQ 8=NEQ 9=LT 10=LE 11=GT 12=GE 13=AT 14=UNEG
+--              20=LP 21=CALL_LP 22=LB 23=UNTIL_LP
+-- Labels:      1..27=HNY64 runtime, 30..119=runtime internal, 200..8399=user fns, 8400+=dynamic branches/strings
+-- Worklist:    1=EVAL 2=PUSH 3=BIN 4=NEG 5=JZ 6=JMP 7=MARK 8=CRT 9=CFN 10=ZRO 11=ABS 12=MIN 13=MAX 14=LEN 15=MKLIST 16=AT 17=UNTIL 18=TEXT2
+
+FN_HT_SZ  = 16384
+LB_FN_BAS = 200
+M32       = 4294967296
+M30       = 1073741824
+
+cg(C, i)    = (C at [1]) at [i]
+cs(C, i, v) = buf_set(C at [1], i, v)
+cb(C)       = C at [26]
+done0(x)    = 0
+sl_eq(src, s, e, lit) = str_slice_eq(src, s, e, lit, 0, length(lit))
+set_err(C, e) = [0, cs(C, 8, e) * 0] at [(cg(C, 8) == 0) * (e > 0)]
+alloc_lbl2(C, l, k) = (cs(C, 7, l + k) * 0) + l
+alloc_lbl(C, k) = alloc_lbl2(C, cg(C, 7), k)
+
+mk_nd2(C, id, t, a, b, c, d) = (buf_set(C at [11], id, t) * 0) + (buf_set(C at [12], id, a) * 0) + (buf_set(C at [13], id, b) * 0) + (buf_set(C at [14], id, c) * 0) + (buf_set(C at [15], id, d) * 0) + (cs(C, 0, id + 1) * 0) + id
+mk_nd(C, t, a, b, c, d) = mk_nd2(C, cg(C, 0), t, a, b, c, d)
+
+mk_ctx2(C, aa) = [C, C] at [(cs(C, 0, 1) * 0) + (cs(C, 7, 8400) * 0) + (cs(C, 12, aa) * 0) + (cs(C, 13, aa) * 0)]
+mk_ctx(src, aa) = mk_ctx2([src, buf_new(16), buf_new(8192), buf_new(8192), buf_new(8192), buf_new(8192), buf_new(4096), buf_new(4096), buf_new(4096), buf_new(4096), buf_new(4096), buf_new(131072), buf_new(131072), buf_new(131072), buf_new(131072), buf_new(131072), buf_new(131072), buf_new(FN_HT_SZ), buf_new(8192), buf_new(8192), buf_new(8192), buf_new(8192), buf_new(8192), buf_new(32768), buf_new(32768), buf_new(4096), bcat_new(1048576), buf_new(131072), buf_new(131072), buf_new(131072), buf_new(16384), buf_new(16384), buf_new(16384), buf_new(16384), buf_new(16384), buf_new(16384)], aa)
+
+-- =============================================================================
+-- SECTION 2: NUL-SAFE BYTE EMITTERS, x86-64 ENCODERS & LABEL/FIXUP ENGINE
+-- =============================================================================
+e1(b, x)             = bcat_byte(b, x mod 256)
+e2(b, x, y)          = e1(e1(b, x), y)
+e3(b, x, y, z)       = e1(e2(b, x, y), z)
+e4(b, a, c, d, f)    = e2(e2(b, a, c), d, f)
+e5(b, a, c, d, f, g) = e1(e4(b, a, c, d, f), g)
+e6(b, a, c, d, f, g, h) = e2(e4(b, a, c, d, f), g, h)
+eu16(b, v)           = e2(b, v mod 256, (v div 256) mod 256)
+eu32(b, v)           = e4(b, v mod 256, (v div 256) mod 256, (v div 65536) mod 256, (v div 16777216) mod 256)
+eu64(b, v)           = eu32(eu32(b, v mod M32), (v div M32) mod M32)
+etag64(b, v)         = eu32(eu32(b, (v mod M30) * 4), (v div M30) mod M32)
+
+ez_s(b, n) = [e1(b, 0), n - 1]
+ez_d(b, n) = n <= 0
+-- choice e_zeros: emit bounded zero padding bytes into byte buffer
+e_zeros(b, n) = until(ez_s(b, n), ez_d) at 0
+
+-- Compact Intel SDM Vol. 2 x86-64 encoders (operating directly on `bcat` buffer `b`)
+x_push(b, r)          = [e1(b, 80 + (r mod 8)), e2(b, 65, 80 + (r mod 8))] at [r >= 8]
+x_pop(b, r)           = [e1(b, 88 + (r mod 8)), e2(b, 65, 88 + (r mod 8))] at [r >= 8]
+x_m32i(b, r, v)       = [eu32(e1(b, 184 + (r mod 8)), v), eu32(e2(b, 65, 184 + (r mod 8)), v)] at [r >= 8]
+x_m64i32(b, r, v)     = eu32(e3(b, 72 + (r div 8), 199, 192 + (r mod 8)), v)
+x_xor32(b, r)         = [e2(b, 49, 192 + (9 * (r mod 8))), e3(b, 69, 49, 192 + (9 * (r mod 8)))] at [r >= 8]
+x_rr(b, opc, rm, rg)  = e3(b, 72 + (4 * (rg div 8)) + (rm div 8), opc, 192 + (8 * (rg mod 8)) + (rm mod 8))
+x_ai8(b, ext, r, d)   = e4(b, 72 + (r div 8), 131, ext + (r mod 8), d)
+x_u1(b, opc, ext, r)  = e3(b, 72 + (r div 8), opc, ext + (r mod 8))
+x_sh(b, ext, r, k)    = e4(b, 72 + (r div 8), 193, ext + (r mod 8), k)
+x_shr1(b, r)          = e3(b, 72 + (r div 8), 209, 232 + (r mod 8))
+x_t8i(b, r, imm)      = e4(b, 64 + (r div 8), 246, 192 + (r mod 8), imm)
+x_imul(b, rg, rm)     = e4(b, 72 + (4 * (rg div 8)) + (rm div 8), 15, 175, 192 + (8 * (rg mod 8)) + (rm mod 8))
+x_rm8(b, opc, rg, bs, d) = [e4(b, 72 + (4 * (rg div 8)) + (bs div 8), opc, 64 + (8 * (rg mod 8)) + (bs mod 8), d), e5(b, 72 + (4 * (rg div 8)) + (bs div 8), opc, 68 + (8 * (rg mod 8)), 36, d)] at [(bs mod 8) == 4]
+x_rmi8(b, opc, rg, bs, ix, d) = e5(b, 72 + (4 * (rg div 8)) + (2 * (ix div 8)) + (bs div 8), opc, 68 + (8 * (rg mod 8)), 192 + (8 * (ix mod 8)) + (bs mod 8), d)
+x_ldu8i(b, dst, bs, ix, d) = e6(b, 72 + (4 * (dst div 8)) + (2 * (ix div 8)) + (bs div 8), 15, 182, 68 + (8 * (dst mod 8)), (8 * (ix mod 8)) + (bs mod 8), d)
+x_stu8i(b, bs, ix, d, src) = e5(b, 64 + (4 * (src div 8)) + (2 * (ix div 8)) + (bs div 8), 136, 68 + (8 * (src mod 8)), (8 * (ix mod 8)) + (bs mod 8), d)
+x_stu8(b, bs, d, src) = e4(b, 64 + (4 * (src div 8)) + (bs div 8), 136, 64 + (8 * (src mod 8)) + (bs mod 8), d)
+x_stu8m(b, bs, d, imm) = e5(b, 64 + (bs div 8), 198, 64 + (bs mod 8), d, imm)
+x_st64m(b, bs, d, v)  = eu32(e4(b, 72 + (bs div 8), 199, 64 + (bs mod 8), d), v)
+x_cmpm8(b, bs, d, imm) = e5(b, 72 + (bs div 8), 131, 120 + (bs mod 8), d, imm)
+x_j8(b, opc, d)       = e2(b, opc, d)
+x_pro(b)              = x_rr(x_push(b, 5), 137, 5, 4)
+x_epi(b)              = e1(x_pop(b, 5), 195)
+x_sav3(b)             = x_push(x_push(x_push(b, 3), 12), 13)
+x_rst3(b)             = e1(x_pop(x_pop(x_pop(b, 13), 12), 3), 195)
+x_sys(b)              = e2(b, 15, 5)
+x_wrimm(b, imm, n)    = x_pop(x_sys(x_m32i(x_m32i(x_m32i(x_rr(x_push(x_m32i(b, 0, imm), 0), 137, 6, 4), 2, n), 7, 1), 0, 1)), 0)
+x_add_rsp(b, n)       = eu32(e3(b, 72, 129, 196), n)
+x_sub_rsp(b, n)       = eu32(e3(b, 72, 129, 236), n)
+x_push_ad(b, d)       = [eu32(e2(b, 255, 176), d), e3(b, 255, 112, d)] at [(d >= 0) * (d <= 120)]
+x_cmpcc(b, cc)        = x_sh(e4(e3(x_rr(b, 57, 0, 1), 15, cc, 192), 72, 15, 182, 192), 224, 0, 2)
+
+-- Label & rel32 fixup engine (returns 0; strictly left-to-right via `+` chaining)
+mark(C, lid) = buf_set(C at [27], lid, length(cb(C))) * 0
+rec_fix(C, lid, fi) = (buf_set(C at [28], fi, length(cb(C))) * 0) + (buf_set(C at [29], fi, lid) * 0) + (cs(C, 5, fi + 1) * 0) + done0(eu32(cb(C), 0))
+add_fix(C, lid) = rec_fix(C, lid, cg(C, 5))
+em_call(C, lid) = done0(e1(cb(C), 232)) + add_fix(C, lid)
+em_jmp(C, lid)  = done0(e1(cb(C), 233)) + add_fix(C, lid)
+em_jcc(C, cc, lid) = done0(e2(cb(C), 15, cc)) + add_fix(C, lid)
+em_jz_rax(C, lid)  = done0(x_rr(cb(C), 133, 0, 0)) + em_jcc(C, 132, lid)
+em_jnz_rax(C, lid) = done0(x_rr(cb(C), 133, 0, 0)) + em_jcc(C, 133, lid)
+em_lea_rip(C, lid) = done0(e3(cb(C), 72, 141, 5)) + add_fix(C, lid)
+
+-- =============================================================================
+-- SECTION 3: 27-ROUTINE HNY64 BARE-METAL x86-64 RUNTIME BLOCK (LABELS 1..27)
+-- =============================================================================
+em_start_init(C) = done0(x_rr(x_sys(x_m32i(x_xor32(x_m64i32(x_m32i(x_m32i(x_m32i(x_xor32(x_rr(cb(C), 137, 15, 4), 7), 6, 268435456), 2, 3), 10, 34), 8, 0 - 1), 9), 0, 9)), 137, 14, 0))
+em_start_exit0(C) = done0(x_sys(x_m32i(x_xor32(cb(C), 7), 0, 60)))
+
+-- 1..5: alloc, wall, div, mod, pow
+rt_1_4(C) = mark(C, 1) + done0(e1(x_rr(x_ai8(x_ai8(x_rr(cb(C), 137, 0, 14), 192, 7, 7), 224, 7, 0 - 8), 1, 14, 7), 195)) + mark(C, 2) + done0(x_sys(x_m32i(x_m32i(cb(C), 7, 3), 0, 60))) + mark(C, 3) + done0(e1(x_sh(x_u1(x_j8(x_rr(x_u1(e2(x_sh(x_sh(cb(C), 248, 0, 2), 248, 1, 2), 72, 153), 247, 248, 1), 133, 2, 2), 125, 3), 255, 200, 0), 224, 0, 2), 195)) + mark(C, 4) + done0(e1(x_sh(x_rr(x_j8(x_rr(x_rr(x_u1(e2(x_sh(x_sh(cb(C), 248, 0, 2), 248, 1, 2), 72, 153), 247, 248, 1), 137, 0, 2), 133, 0, 0), 125, 3), 1, 0, 1), 224, 0, 2), 195))
+
+rt_5_pow(C) = mark(C, 5) + done0(x_m32i(x_rr(x_sh(x_sh(cb(C), 248, 0, 2), 248, 1, 2), 137, 8, 0), 0, 1)) + mark(C, 30) + done0(x_rr(cb(C), 133, 1, 1)) + em_jcc(C, 132, 31) + done0(x_shr1(x_imul(x_imul(x_j8(x_t8i(cb(C), 1, 1), 116, 4), 0, 8), 8, 8), 1)) + em_jmp(C, 30) + mark(C, 31) + done0(e1(x_sh(cb(C), 224, 0, 2), 195))
+
+-- 6..7: pow_mod (128-bit), jump_affine (128-bit O(log T))
+rt_norm_to(b, disp, divr, dst) = x_rr(x_rr(x_j8(x_rr(x_u1(e2(x_sh(x_rm8(b, 139, 0, 5, disp), 248, 0, 2), 72, 153), 247, 248, divr), 133, 2, 2), 125, 3), 1, 2, divr), 137, dst, 2)
+
+rt_6_pm(C) = mark(C, 6) + done0(x_rr(x_u1(x_xor32(x_m32i(rt_norm_to(x_sh(x_rm8(x_sh(x_rm8(x_pro(cb(C)), 139, 9, 5, 24), 248, 9, 2), 139, 10, 5, 32), 248, 10, 2), 16, 10, 8), 0, 1), 2), 247, 240, 10), 137, 0, 2)) + mark(C, 32) + done0(x_rr(cb(C), 133, 9, 9)) + em_jcc(C, 132, 34) + done0(x_t8i(cb(C), 9, 1)) + em_jcc(C, 132, 33) + done0(x_rr(x_u1(x_u1(cb(C), 247, 224, 8), 247, 240, 10), 137, 0, 2)) + mark(C, 33) + done0(x_shr1(x_rr(x_rr(x_u1(x_u1(x_rr(x_rr(cb(C), 137, 11, 0), 137, 0, 8), 247, 224, 8), 247, 240, 10), 137, 8, 2), 137, 0, 11), 9)) + em_jmp(C, 32) + mark(C, 34) + done0(x_epi(x_sh(cb(C), 224, 0, 2)))
+
+rt_7_ja(C) = mark(C, 7) + done0(x_xor32(x_rr(x_u1(x_xor32(x_m32i(x_sh(x_rm8(rt_norm_to(rt_norm_to(x_sh(x_rm8(x_push(x_pro(cb(C)), 12), 139, 1, 5, 48), 248, 1, 2), 16, 1, 10), 24, 1, 12), 139, 11, 5, 40), 248, 11, 2), 0, 1), 2), 247, 240, 1), 137, 8, 2), 9)) + mark(C, 35) + done0(x_rr(cb(C), 133, 11, 11)) + em_jcc(C, 132, 37) + done0(x_t8i(cb(C), 11, 1)) + em_jcc(C, 132, 36) + done0(x_rr(x_u1(x_ai8(x_rr(x_u1(x_rr(x_rr(x_u1(x_u1(x_rr(cb(C), 137, 0, 10), 247, 224, 8), 247, 240, 1), 137, 8, 2), 137, 0, 10), 247, 224, 9), 1, 0, 12), 208, 2, 0), 247, 240, 1), 137, 9, 2)) + mark(C, 36) + done0(x_shr1(x_rr(x_u1(x_u1(x_rr(x_rr(x_u1(x_ai8(x_rr(x_u1(x_rr(cb(C), 137, 0, 10), 247, 224, 12), 1, 0, 12), 208, 2, 0), 247, 240, 1), 137, 12, 2), 137, 0, 10), 247, 224, 10), 247, 240, 1), 137, 10, 2), 11)) + em_jmp(C, 35) + mark(C, 37) + done0(x_epi(x_pop(x_sh(x_rr(x_u1(x_ai8(x_rr(x_u1(rt_norm_to(cb(C), 32, 1, 0), 247, 224, 8), 1, 0, 9), 208, 2, 0), 247, 240, 1), 137, 0, 2), 224, 0, 2), 12)))
+
+-- 8..9: eq (Int/Text/recursive List), mklist
+rt_8_eq_a(C) = mark(C, 8) + done0(x_rr(cb(C), 57, 0, 1)) + em_jcc(C, 132, 40) + done0(x_rr(x_ai8(x_rr(x_ai8(x_rr(cb(C), 137, 8, 0), 224, 8, 3), 137, 9, 1), 224, 9, 3), 57, 8, 9)) + em_jcc(C, 133, 41) + done0(x_rr(cb(C), 133, 8, 8)) + em_jcc(C, 132, 41) + done0(x_ai8(cb(C), 248, 8, 2)) + em_jcc(C, 133, 43) + done0(x_rm8(x_rm8(x_ai8(x_ai8(cb(C), 232, 0, 2), 232, 1, 2), 139, 2, 0, 0), 59, 2, 1, 0)) + em_jcc(C, 133, 41) + done0(x_xor32(cb(C), 8)) + mark(C, 42) + done0(x_rr(cb(C), 57, 8, 2)) + em_jcc(C, 141, 40) + done0(x_rr(x_ldu8i(x_ldu8i(cb(C), 9, 0, 8, 8), 10, 1, 8, 8), 57, 9, 10)) + em_jcc(C, 133, 41) + done0(x_u1(cb(C), 255, 192, 8)) + em_jmp(C, 42)
+
+rt_8_eq_b(C) = mark(C, 43) + done0(x_rm8(x_rm8(x_ai8(x_ai8(cb(C), 232, 0, 1), 232, 1, 1), 139, 2, 0, 0), 59, 2, 1, 0)) + em_jcc(C, 133, 41) + done0(x_push(x_xor32(x_rr(x_rr(x_rr(x_sav3(cb(C)), 137, 3, 0), 137, 13, 1), 137, 12, 2), 0), 0)) + mark(C, 44) + done0(x_rr(x_rm8(cb(C), 139, 0, 4, 0), 57, 0, 12)) + em_jcc(C, 141, 45) + done0(x_rmi8(x_rmi8(cb(C), 139, 1, 13, 0, 8), 139, 0, 3, 0, 8)) + em_call(C, 8) + em_jz_rax(C, 46) + done0(e4(cb(C), 72, 255, 4, 36)) + em_jmp(C, 44) + mark(C, 45) + done0(x_rst3(x_m32i(x_pop(cb(C), 0), 0, 4))) + mark(C, 46) + done0(x_rst3(x_xor32(x_pop(cb(C), 0), 0))) + mark(C, 40) + done0(e1(x_m32i(cb(C), 0, 4), 195)) + mark(C, 41) + done0(e1(x_xor32(cb(C), 0), 195))
+
+rt_9_mkl(C) = mark(C, 9) + done0(x_ai8(x_sh(x_rr(x_push(x_pro(cb(C)), 1), 137, 7, 1), 224, 7, 3), 192, 7, 8)) + em_call(C, 1) + done0(x_xor32(x_rm8(x_pop(cb(C), 1), 137, 1, 0, 0), 8)) + mark(C, 47) + done0(x_rr(cb(C), 57, 8, 1)) + em_jcc(C, 141, 48) + done0(x_u1(x_rmi8(x_rmi8(cb(C), 139, 9, 5, 8, 16), 137, 9, 0, 8, 8), 255, 192, 8)) + em_jmp(C, 47) + mark(C, 48) + done0(x_epi(x_ai8(cb(C), 192, 0, 1)))
+
+-- 10: at (Text byte, Text slice [i,j], List pos, List assoc-map, wall=3)
+rt_10_at_a(C) = mark(C, 10) + done0(x_ai8(x_ai8(x_rr(x_rr(x_rr(x_rr(x_sav3(cb(C)), 137, 3, 0), 137, 12, 1), 137, 13, 2), 137, 8, 3), 224, 8, 3), 248, 8, 2)) + em_jcc(C, 133, 54) + done0(x_rr(x_ai8(x_rr(x_rm8(x_ai8(cb(C), 232, 3, 2), 139, 9, 3, 0), 137, 8, 12), 224, 8, 3), 133, 8, 8)) + em_jcc(C, 133, 51) + done0(x_sh(x_rr(cb(C), 137, 1, 12), 248, 1, 2)) + mark(C, 50) + done0(x_rr(cb(C), 133, 1, 1)) + em_jcc(C, 140, 53) + done0(x_rr(cb(C), 57, 1, 9)) + em_jcc(C, 141, 53) + done0(x_rst3(x_sh(x_ldu8i(cb(C), 0, 3, 1, 8), 224, 0, 2))) + mark(C, 53) + done0(x_rst3(x_xor32(cb(C), 0)))
+
+rt_10_at_b(C) = mark(C, 51) + done0(x_ai8(x_rm8(x_ai8(cb(C), 232, 12, 1), 139, 10, 12, 0), 248, 10, 1)) + em_jcc(C, 133, 52) + done0(x_sh(x_rm8(cb(C), 139, 1, 12, 8), 248, 1, 2)) + em_jmp(C, 50) + mark(C, 52) + done0(x_j8(x_ai8(cb(C), 248, 10, 2), 116, 5)) + em_call(C, 2) + done0(x_ai8(x_rr(x_push(x_push(x_rr(x_rr(x_rr(x_j8(x_rr(x_rr(x_j8(x_rr(x_rr(x_j8(x_rr(x_xor32(x_j8(x_rr(x_sh(x_rm8(x_sh(x_rm8(cb(C), 139, 6, 12, 8), 248, 6, 2), 139, 2, 12, 16), 248, 2, 2), 133, 6, 6), 125, 2), 6), 57, 6, 9), 126, 3), 137, 6, 9), 57, 2, 6), 125, 3), 137, 2, 6), 57, 2, 9), 126, 3), 137, 2, 9), 137, 1, 2), 41, 1, 6), 6), 1), 137, 7, 1), 192, 7, 9)) + em_call(C, 1) + done0(x_rst3(x_ai8(x_stu8m(e2(x_ai8(x_rr(x_rm8(x_rm8(x_pop(x_pop(cb(C), 1), 6), 137, 1, 0, 0), 141, 7, 0, 8), 1, 6, 3), 192, 6, 8), 243, 164), 7, 0, 0), 192, 0, 2)))
+
+rt_10_at_c(C) = mark(C, 54) + done0(x_j8(x_ai8(cb(C), 248, 8, 1), 116, 5)) + em_call(C, 2) + done0(x_ai8(x_ai8(x_rr(x_rm8(x_ai8(cb(C), 232, 3, 1), 139, 9, 3, 0), 137, 8, 12), 224, 8, 3), 248, 8, 1)) + em_jcc(C, 133, 55) + done0(x_m32i(x_rm8(x_ai8(cb(C), 232, 12, 1), 139, 12, 12, 8), 13, 1)) + mark(C, 55) + done0(x_rr(cb(C), 133, 13, 13)) + em_jcc(C, 133, 59) + done0(x_ai8(x_ai8(x_rr(cb(C), 137, 8, 12), 224, 8, 3), 248, 8, 2)) + em_jcc(C, 132, 60) + done0(x_rr(cb(C), 133, 9, 9)) + em_jcc(C, 132, 59) + done0(x_xor32(cb(C), 10)) + mark(C, 56) + done0(x_ai8(x_ai8(x_rr(x_rmi8(cb(C), 139, 11, 3, 10, 8), 137, 0, 11), 224, 0, 3), 248, 0, 1)) + em_jcc(C, 133, 59) + done0(x_cmpm8(x_ai8(cb(C), 232, 11, 1), 11, 0, 2)) + em_jcc(C, 133, 59) + done0(x_rr(x_u1(cb(C), 255, 192, 10), 57, 10, 9)) + em_jcc(C, 140, 56) + em_jmp(C, 60)
+
+rt_10_at_d(C) = mark(C, 59) + done0(x_j8(x_rr(x_sh(x_rr(cb(C), 137, 1, 12), 248, 1, 2), 133, 1, 1), 125, 5)) + em_call(C, 2) + done0(x_j8(x_rr(cb(C), 57, 1, 9), 124, 5)) + em_call(C, 2) + done0(x_rst3(x_rmi8(cb(C), 139, 0, 3, 1, 8))) + mark(C, 60) + done0(x_xor32(cb(C), 13)) + mark(C, 61) + done0(x_j8(x_rr(cb(C), 57, 13, 9), 124, 5)) + em_call(C, 2) + done0(x_ai8(x_ai8(x_rr(x_rmi8(cb(C), 139, 10, 3, 13, 8), 137, 11, 10), 224, 11, 3), 248, 11, 1)) + em_jcc(C, 133, 62) + done0(x_cmpm8(x_ai8(cb(C), 232, 10, 1), 10, 0, 2)) + em_jcc(C, 140, 62) + done0(x_push(x_push(x_rr(x_rm8(cb(C), 139, 0, 10, 8), 137, 1, 12), 9), 10)) + em_call(C, 8) + done0(x_pop(x_pop(cb(C), 10), 9)) + em_jz_rax(C, 62) + done0(x_rst3(x_rm8(cb(C), 139, 0, 10, 16))) + mark(C, 62) + done0(x_u1(cb(C), 255, 192, 13)) + em_jmp(C, 61)
+
+-- 11..12: text1, text2
+rt_11_t1_a(C) = mark(C, 11) + done0(x_ai8(x_ai8(x_rr(cb(C), 137, 8, 0), 224, 8, 3), 248, 8, 2)) + em_jcc(C, 133, 63) + done0(e1(cb(C), 195)) + mark(C, 63) + done0(x_rr(cb(C), 133, 8, 8)) + em_jcc(C, 133, 64) + done0(x_m32i(x_push(x_sh(cb(C), 248, 0, 2), 0), 7, 10)) + em_call(C, 1) + done0(e1(x_ai8(x_stu8m(x_stu8(x_st64m(x_pop(cb(C), 1), 0, 0, 1), 0, 8, 1), 0, 9, 0), 192, 0, 2), 195))
+
+rt_11_t1_b(C) = mark(C, 64) + done0(x_xor32(x_xor32(x_rm8(x_ai8(x_rr(x_sav3(cb(C)), 137, 3, 0), 232, 3, 1), 139, 12, 3, 0), 13), 8)) + mark(C, 65) + done0(x_rr(cb(C), 57, 8, 12)) + em_jcc(C, 141, 67) + done0(x_ai8(x_ai8(x_rr(x_rmi8(cb(C), 139, 9, 3, 8, 8), 137, 10, 9), 224, 10, 3), 248, 10, 2)) + em_jcc(C, 133, 66) + done0(x_rm8(x_ai8(cb(C), 232, 9, 2), 3, 13, 9, 0)) + em_jmp(C, 68) + mark(C, 66) + done0(x_rr(cb(C), 133, 10, 10)) + em_jcc(C, 133, 68) + done0(x_u1(cb(C), 255, 192, 13)) + mark(C, 68) + done0(x_u1(cb(C), 255, 192, 8)) + em_jmp(C, 65)
+
+rt_11_t1_c(C) = mark(C, 67) + done0(x_ai8(x_rr(cb(C), 137, 7, 13), 192, 7, 9)) + em_call(C, 1) + done0(x_xor32(x_rm8(x_rm8(cb(C), 137, 13, 0, 0), 141, 7, 0, 8), 8)) + mark(C, 69) + done0(x_rr(cb(C), 57, 8, 12)) + em_jcc(C, 141, 72) + done0(x_ai8(x_ai8(x_rr(x_rmi8(cb(C), 139, 9, 3, 8, 8), 137, 10, 9), 224, 10, 3), 248, 10, 2)) + em_jcc(C, 133, 70) + done0(e2(x_rm8(x_rm8(x_ai8(cb(C), 232, 9, 2), 139, 1, 9, 0), 141, 6, 9, 8), 243, 164)) + em_jmp(C, 71) + mark(C, 70) + done0(x_rr(cb(C), 133, 10, 10)) + em_jcc(C, 133, 71) + done0(x_u1(x_stu8(x_sh(cb(C), 248, 9, 2), 7, 0, 9), 255, 192, 7)) + mark(C, 71) + done0(x_u1(cb(C), 255, 192, 8)) + em_jmp(C, 69) + mark(C, 72) + done0(x_rst3(x_ai8(x_stu8m(cb(C), 7, 0, 0), 192, 0, 2)))
+
+rt_12_t2(C) = mark(C, 12) + done0(x_rr(x_xor32(x_rr(x_m32i(x_j8(x_ai8(x_sh(x_sh(x_sub_rsp(x_pro(cb(C)), 32), 248, 0, 2), 248, 1, 2), 248, 1, 16), 116, 5), 1, 10), 137, 10, 1), 8), 133, 0, 0)) + em_jcc(C, 141, 73) + done0(x_u1(x_m32i(cb(C), 8, 1), 247, 216, 0)) + mark(C, 73) + done0(x_rm8(cb(C), 141, 9, 5, 0)) + mark(C, 74) + done0(x_ai8(x_u1(x_xor32(x_u1(cb(C), 255, 200, 9), 2), 247, 240, 10), 248, 2, 10)) + em_jcc(C, 140, 75) + done0(x_ai8(cb(C), 192, 2, 87)) + em_jmp(C, 76) + mark(C, 75) + done0(x_ai8(cb(C), 192, 2, 48)) + mark(C, 76) + done0(x_stu8(cb(C), 9, 0, 2)) + em_jnz_rax(C, 74) + done0(x_rr(cb(C), 133, 8, 8)) + em_jcc(C, 132, 77) + done0(x_stu8m(x_u1(cb(C), 255, 200, 9), 9, 0, 45)) + mark(C, 77) + done0(x_ai8(x_rr(x_push(x_push(x_rr(x_rr(cb(C), 137, 1, 5), 41, 1, 9), 9), 1), 137, 7, 1), 192, 7, 9)) + em_call(C, 1) + done0(x_epi(x_rr(x_ai8(x_stu8m(e2(x_rm8(x_rm8(x_pop(x_pop(cb(C), 1), 6), 137, 1, 0, 0), 141, 7, 0, 8), 243, 164), 7, 0, 0), 192, 0, 2), 137, 4, 5)))
+
+-- 13..14: print_val, println
+rt_13_pv_a(C) = mark(C, 13) + done0(x_ai8(x_ai8(x_rr(cb(C), 137, 8, 0), 224, 8, 3), 248, 8, 2)) + em_jcc(C, 133, 78) + done0(e1(x_sys(x_m32i(x_m32i(x_rm8(x_rm8(x_ai8(cb(C), 232, 0, 2), 139, 2, 0, 0), 141, 6, 0, 8), 7, 1), 0, 1)), 195)) + mark(C, 78) + done0(x_rr(cb(C), 133, 8, 8)) + em_jcc(C, 133, 82) + done0(x_rr(x_xor32(x_sh(x_sub_rsp(x_pro(cb(C)), 32), 248, 0, 2), 8), 133, 0, 0)) + em_jcc(C, 141, 79) + done0(x_u1(x_m32i(cb(C), 8, 1), 247, 216, 0)) + mark(C, 79) + done0(x_m32i(x_rm8(cb(C), 141, 9, 5, 0), 10, 10)) + mark(C, 80) + done0(x_stu8(x_ai8(x_u1(x_xor32(x_u1(cb(C), 255, 200, 9), 2), 247, 240, 10), 192, 2, 48), 9, 0, 2)) + em_jnz_rax(C, 80) + done0(x_rr(cb(C), 133, 8, 8)) + em_jcc(C, 132, 81) + done0(x_stu8m(x_u1(cb(C), 255, 200, 9), 9, 0, 45)) + mark(C, 81) + done0(x_epi(x_rr(x_sys(x_m32i(x_m32i(x_rr(x_rr(x_rr(cb(C), 137, 2, 5), 41, 2, 9), 137, 6, 9), 7, 1), 0, 1)), 137, 4, 5)))
+
+rt_13_pv_b(C) = mark(C, 82) + done0(x_wrimm(x_xor32(x_rm8(x_ai8(x_rr(x_sav3(cb(C)), 137, 3, 0), 232, 3, 1), 139, 12, 3, 0), 13), 91, 1)) + mark(C, 83) + done0(x_rr(cb(C), 57, 13, 12)) + em_jcc(C, 141, 85) + done0(x_rr(cb(C), 133, 13, 13)) + em_jcc(C, 132, 84) + done0(x_wrimm(cb(C), 8236, 2)) + mark(C, 84) + done0(x_rmi8(cb(C), 139, 0, 3, 13, 8)) + em_call(C, 13) + done0(x_u1(cb(C), 255, 192, 13)) + em_jmp(C, 83) + mark(C, 85) + done0(x_rst3(x_wrimm(cb(C), 93, 1))) + mark(C, 14) + em_call(C, 13) + done0(e1(x_wrimm(cb(C), 10, 1), 195))
+
+-- 15..17: argv_i64, arg_str, argc
+rt_15_av(C) = mark(C, 15) + done0(x_rr(x_sh(cb(C), 248, 0, 2), 133, 0, 0)) + em_jcc(C, 142, 89) + done0(x_rr(x_rm8(cb(C), 139, 1, 15, 0), 57, 0, 1)) + em_jcc(C, 141, 89) + done0(e3(e4(x_xor32(x_xor32(x_rmi8(cb(C), 139, 6, 15, 0, 8), 8), 0), 72, 15, 182, 14), 128, 249, 45)) + em_jcc(C, 133, 86) + done0(x_u1(x_m32i(cb(C), 8, 1), 255, 192, 6)) + mark(C, 86) + done0(x_ai8(x_ai8(e4(cb(C), 72, 15, 182, 14), 232, 1, 48), 248, 1, 9)) + em_jcc(C, 135, 87) + done0(x_u1(x_rr(e4(cb(C), 72, 107, 192, 10), 1, 0, 1), 255, 192, 6)) + em_jmp(C, 86) + mark(C, 87) + done0(x_rr(cb(C), 133, 8, 8)) + em_jcc(C, 132, 88) + done0(x_u1(cb(C), 247, 216, 0)) + mark(C, 88) + done0(e1(x_sh(cb(C), 224, 0, 2), 195)) + mark(C, 89) + done0(e1(x_xor32(cb(C), 0), 195))
+
+rt_16_17(C) = mark(C, 16) + done0(x_rr(x_sh(cb(C), 248, 0, 2), 133, 0, 0)) + em_jcc(C, 142, 92) + done0(x_rr(x_rm8(cb(C), 139, 1, 15, 0), 57, 0, 1)) + em_jcc(C, 141, 92) + done0(x_xor32(x_rmi8(cb(C), 139, 6, 15, 0, 8), 1)) + mark(C, 90) + done0(x_rr(x_ldu8i(cb(C), 8, 6, 1, 0), 133, 8, 8)) + em_jcc(C, 132, 91) + done0(x_u1(cb(C), 255, 192, 1)) + em_jmp(C, 90) + mark(C, 91) + done0(x_ai8(x_rr(x_push(x_push(cb(C), 6), 1), 137, 7, 1), 192, 7, 9)) + em_call(C, 1) + done0(e1(x_ai8(x_stu8m(e2(x_rm8(x_rm8(x_pop(x_pop(cb(C), 1), 6), 137, 1, 0, 0), 141, 7, 0, 8), 243, 164), 7, 0, 0), 192, 0, 2), 195)) + mark(C, 92) + done0(x_m32i(cb(C), 7, 9)) + em_call(C, 1) + done0(e1(x_ai8(x_stu8m(x_st64m(cb(C), 0, 0, 0), 0, 8, 0), 192, 0, 2), 195)) + mark(C, 17) + done0(e1(x_sh(x_xor32(x_j8(x_rr(x_u1(x_rm8(cb(C), 139, 0, 15, 0), 255, 200, 0), 133, 0, 0), 125, 2), 0), 224, 0, 2), 195))
+
+-- 18..19: read_file, write_file
+rt_18_rf(C) = mark(C, 18) + done0(x_rr(x_sys(x_m32i(x_xor32(x_xor32(x_m64i32(x_rm8(x_ai8(x_sav3(cb(C)), 232, 0, 2), 141, 6, 0, 8), 7, 0 - 100), 2), 10), 0, 257)), 133, 0, 0)) + em_jcc(C, 141, 93) + done0(x_m32i(cb(C), 7, 9)) + em_call(C, 1) + done0(x_rst3(x_ai8(x_stu8m(x_st64m(cb(C), 0, 0, 0), 0, 8, 0), 192, 0, 2))) + mark(C, 93) + done0(x_ai8(x_rr(x_sys(x_m32i(x_xor32(x_xor32(x_rr(x_rr(x_sys(x_m32i(x_m32i(x_xor32(x_rr(x_rr(cb(C), 137, 3, 0), 137, 7, 3), 6), 2, 2), 0, 8)), 137, 12, 0), 137, 7, 3), 6), 2), 0, 8)), 137, 7, 12), 192, 7, 9)) + em_call(C, 1) + done0(x_xor32(x_rr(cb(C), 137, 13, 0), 8)) + mark(C, 94) + done0(x_rr(cb(C), 57, 8, 12)) + em_jcc(C, 141, 95) + done0(x_rr(x_sys(x_xor32(x_rr(x_rr(x_rr(x_rm8(x_rr(cb(C), 137, 7, 3), 141, 6, 13, 8), 1, 6, 8), 137, 2, 12), 41, 2, 8), 0)), 133, 0, 0)) + em_jcc(C, 142, 95) + done0(x_rr(cb(C), 1, 8, 0)) + em_jmp(C, 94) + mark(C, 95) + done0(x_rst3(x_ai8(x_rr(x_sys(x_m32i(x_rr(x_stu8m(x_rr(x_rm8(x_rm8(cb(C), 137, 8, 13, 0), 141, 9, 13, 8), 1, 9, 8), 9, 0, 0), 137, 7, 3), 0, 3)), 137, 0, 13), 192, 0, 2)))
+
+rt_19_wf(C) = mark(C, 19) + done0(x_rr(x_sys(x_m32i(x_m32i(x_m32i(x_m64i32(x_rm8(x_ai8(x_rm8(x_sav3(x_pro(cb(C))), 139, 0, 5, 16), 232, 0, 2), 141, 6, 0, 8), 7, 0 - 100), 2, 577), 10, 420), 0, 257)), 133, 0, 0)) + em_jcc(C, 141, 96) + done0(x_epi(x_pop(x_pop(x_pop(x_m64i32(cb(C), 0, 0 - 4), 13), 12), 3))) + mark(C, 96) + done0(x_xor32(x_rm8(x_ai8(x_rm8(x_rr(cb(C), 137, 3, 0), 139, 13, 5, 24), 232, 13, 2), 139, 12, 13, 0), 8)) + mark(C, 97) + done0(x_rr(cb(C), 57, 8, 12)) + em_jcc(C, 141, 98) + done0(x_rr(x_sys(x_m32i(x_rr(x_rr(x_rr(x_rm8(x_rr(cb(C), 137, 7, 3), 141, 6, 13, 8), 1, 6, 8), 137, 2, 12), 41, 2, 8), 0, 1)), 133, 0, 0)) + em_jcc(C, 142, 98) + done0(x_rr(cb(C), 1, 8, 0)) + em_jmp(C, 97) + mark(C, 98) + done0(x_epi(x_pop(x_pop(x_pop(x_sh(x_pop(x_sys(x_m32i(x_rr(x_push(cb(C), 8), 137, 7, 3), 0, 3)), 0), 224, 0, 2), 13), 12), 3)))
+
+-- 20..23: buf_new, buf_set, str_hash, str_slice_eq
+rt_20_22(C) = mark(C, 20) + done0(x_ai8(x_sh(x_rr(x_push(x_xor32(x_j8(x_rr(x_sh(cb(C), 248, 0, 2), 133, 0, 0), 125, 2), 0), 0), 137, 7, 0), 224, 7, 3), 192, 7, 8)) + em_call(C, 1) + done0(e1(x_ai8(x_pop(e3(x_xor32(x_rm8(x_push(x_rm8(x_pop(cb(C), 1), 137, 1, 0, 0), 0), 141, 7, 0, 8), 0), 243, 72, 171), 0), 192, 0, 1), 195)) + mark(C, 21) + done0(x_rr(x_rm8(x_sh(x_rm8(x_ai8(x_rm8(x_pro(cb(C)), 139, 8, 5, 16), 232, 8, 1), 139, 1, 5, 24), 248, 1, 2), 139, 0, 5, 32), 133, 1, 1)) + em_jcc(C, 140, 99) + done0(x_rm8(cb(C), 59, 1, 8, 0)) + em_jcc(C, 141, 99) + done0(x_rmi8(cb(C), 137, 0, 8, 1, 8)) + mark(C, 99) + done0(x_epi(cb(C))) + mark(C, 22) + done0(x_m32i(x_m32i(x_sh(x_rm8(x_sh(x_rm8(x_ai8(x_rm8(x_pro(cb(C)), 139, 8, 5, 16), 232, 8, 2), 139, 9, 5, 24), 248, 9, 2), 139, 10, 5, 32), 248, 10, 2), 0, 2166136261), 11, 16777619)) + mark(C, 100) + done0(x_rr(cb(C), 57, 9, 10)) + em_jcc(C, 141, 101) + done0(x_u1(eu32(e2(x_imul(x_rr(x_ldu8i(cb(C), 1, 8, 9, 8), 49, 0, 1), 0, 11), 72, 37), 1073741823), 255, 192, 9)) + em_jmp(C, 100) + mark(C, 101) + done0(x_epi(x_sh(cb(C), 224, 0, 2)))
+
+rt_23_seq(C) = mark(C, 23) + done0(x_rr(x_rr(x_sh(x_rm8(x_sh(x_rm8(x_ai8(x_rm8(x_rr(x_sh(x_rm8(x_sh(x_rm8(x_ai8(x_rm8(x_pro(cb(C)), 139, 8, 5, 16), 232, 8, 2), 139, 9, 5, 24), 248, 9, 2), 139, 1, 5, 32), 248, 1, 2), 41, 1, 9), 139, 10, 5, 40), 232, 10, 2), 139, 11, 5, 48), 248, 11, 2), 139, 2, 5, 56), 248, 2, 2), 41, 2, 11), 57, 1, 2)) + em_jcc(C, 133, 103) + mark(C, 102) + done0(x_rr(cb(C), 133, 1, 1)) + em_jcc(C, 142, 104) + done0(x_rr(x_ldu8i(x_ldu8i(cb(C), 0, 8, 9, 8), 2, 10, 11, 8), 57, 0, 2)) + em_jcc(C, 133, 103) + done0(x_u1(x_u1(x_u1(cb(C), 255, 192, 9), 255, 192, 11), 255, 200, 1)) + em_jmp(C, 102) + mark(C, 103) + done0(x_epi(x_xor32(cb(C), 0))) + mark(C, 104) + done0(x_epi(x_m32i(cb(C), 0, 4)))
+
+-- 24..27: bcat_new, bcat_push, bcat_byte, str_find_byte
+rt_24_27(C) = mark(C, 24) + done0(x_ai8(x_rr(x_push(x_m32i(x_j8(x_ai8(x_sh(cb(C), 248, 0, 2), 248, 0, 16), 125, 5), 0, 16), 0), 137, 7, 0), 192, 7, 17)) + em_call(C, 1) + done0(e1(x_ai8(x_stu8m(x_st64m(x_rm8(x_pop(cb(C), 1), 137, 1, 0, 0), 0, 8, 0), 0, 16, 0), 192, 0, 10), 195)) + mark(C, 25) + done0(x_rr(x_rr(x_sh(x_rm8(x_sh(x_rm8(x_rm8(x_rm8(x_ai8(x_rm8(x_pro(cb(C)), 139, 8, 5, 16), 232, 8, 2), 139, 9, 8, 0), 139, 10, 8, 0 - 8), 139, 6, 5, 32), 248, 6, 2), 139, 1, 5, 40), 248, 1, 2), 41, 1, 6), 133, 1, 1)) + em_jcc(C, 142, 105) + done0(x_stu8m(x_rm8(e2(x_rr(x_ai8(x_ai8(x_rm8(x_rr(x_rr(x_rm8(x_rr(x_j8(x_rr(x_rr(x_rr(cb(C), 137, 11, 10), 41, 11, 9), 57, 1, 11), 126, 3), 137, 1, 11), 141, 7, 8, 8), 1, 7, 9), 1, 9, 1), 139, 2, 5, 24), 232, 2, 2), 192, 2, 8), 1, 6, 2), 243, 164), 137, 9, 8, 0), 7, 0, 0)) + mark(C, 105) + done0(x_epi(x_rm8(cb(C), 139, 0, 5, 16))) + mark(C, 26) + done0(x_rr(x_sh(x_rm8(x_rm8(x_rm8(x_ai8(x_rm8(x_pro(cb(C)), 139, 8, 5, 16), 232, 8, 2), 139, 9, 8, 0), 139, 10, 8, 0 - 8), 139, 1, 5, 24), 248, 1, 2), 57, 9, 10)) + em_jcc(C, 141, 106) + done0(x_stu8m(x_rr(x_rm8(x_rm8(x_u1(x_stu8i(cb(C), 8, 9, 8, 1), 255, 192, 9), 137, 9, 8, 0), 141, 2, 8, 8), 1, 2, 9), 2, 0, 0)) + mark(C, 106) + done0(x_epi(x_rm8(cb(C), 139, 0, 5, 16))) + mark(C, 27) + done0(x_sh(x_rm8(x_sh(x_rm8(x_sh(x_rm8(x_ai8(x_rm8(x_pro(cb(C)), 139, 8, 5, 16), 232, 8, 2), 139, 9, 5, 24), 248, 9, 2), 139, 10, 5, 32), 248, 10, 2), 139, 11, 5, 40), 248, 11, 2)) + mark(C, 107) + done0(x_rr(cb(C), 57, 9, 10)) + em_jcc(C, 141, 108) + done0(x_rr(x_ldu8i(cb(C), 1, 8, 9, 8), 57, 1, 11)) + em_jcc(C, 132, 108) + done0(x_u1(cb(C), 255, 192, 9)) + em_jmp(C, 107) + mark(C, 108) + done0(x_epi(x_sh(x_rr(cb(C), 137, 0, 9), 224, 0, 2)))
+
+emit_rt_all(C) = rt_1_4(C) + rt_5_pow(C) + rt_6_pm(C) + rt_7_ja(C) + rt_8_eq_a(C) + rt_8_eq_b(C) + rt_9_mkl(C) + rt_10_at_a(C) + rt_10_at_b(C) + rt_10_at_c(C) + rt_10_at_d(C) + rt_11_t1_a(C) + rt_11_t1_b(C) + rt_11_t1_c(C) + rt_12_t2(C) + rt_13_pv_a(C) + rt_13_pv_b(C) + rt_15_av(C) + rt_16_17(C) + rt_18_rf(C) + rt_19_wf(C) + rt_20_22(C) + rt_23_seq(C) + rt_24_27(C)
+
+-- =============================================================================
+-- SECTION 4: ZERO-ALLOC LINE LEXER (DEVA + IAST + ASCII)
+-- =============================================================================
+is_sp(b)  = ((b == 32) + (b == 9) + (b == 13)) > 0
+is_nl(b)  = ((b == 10) + (b == 59) + (b == 124)) > 0
+is_dig(b) = (b >= 48) * (b <= 57)
+is_id0(b) = (((b >= 65) * (b <= 90)) + ((b >= 97) * (b <= 122)) + (b == 95) + (b >= 128)) > 0
+is_id(b)  = (is_id0(b) + is_dig(b)) > 0
+
+sk_sp_s(src, i, e) = [src, i + 1, e]
+sk_sp_d(src, i, e) = ((i >= e) + (1 - is_sp(src at i))) > 0
+-- choice skip_sp: skip horizontal whitespace in line
+skip_sp(src, i, e) = until(sk_sp_s(src, i, e), sk_sp_d) at 1
+
+sc_id_s(src, i, e) = [src, i + 1, e]
+sc_id_d(src, i, e) = ((i >= e) + (1 - is_id(src at i))) > 0
+-- choice scan_id: scan UTF-8 identifier token
+scan_id(src, i, e) = until(sc_id_s(src, i, e), sc_id_d) at 1
+
+sc_int_s(src, i, e, a) = [src, i + 1, e, (a * 10) + ((src at i) - 48)]
+sc_int_d(src, i, e, a) = ((i >= e) + (1 - is_dig(src at i))) > 0
+-- choice scan_int: scan decimal integer literal
+scan_int(src, i, e) = until(sc_int_s(src, i, e, 0), sc_int_d)
+
+id_kind(src, s, e) = [[[[[[[[4, 28] at [sl_eq(src, s, e, "supply")], 10] at [sl_eq(src, s, e, "until")], 9] at [sl_eq(src, s, e, "at")], 8] at [(sl_eq(src, s, e, "mod") + sl_eq(src, s, e, "शेषः") + sl_eq(src, s, e, "śeṣaḥ")) > 0], 7] at [(sl_eq(src, s, e, "div") + sl_eq(src, s, e, "विभज्य") + sl_eq(src, s, e, "vibhajya")) > 0], 6] at [(sl_eq(src, s, e, "कार्यम्") + sl_eq(src, s, e, "kāryam")) > 0], 5] at [(sl_eq(src, s, e, "ask") + sl_eq(src, s, e, "पृच्छ") + sl_eq(src, s, e, "pṛccha")) > 0], 1] at [sl_eq(src, s, e, "।")]
+
+op2_k(b, b1) = [[[[0, 12] at [(b == 61) * (b1 == 61)], 13] at [(b == 33) * (b1 == 61)], 15] at [(b == 60) * (b1 == 61)], 17] at [(b == 62) * (b1 == 61)]
+op1_k(b) = [[[[[[[[[[[[0, 11] at [b == 61], 14] at [b == 60], 16] at [b == 62], 18] at [b == 43], 19] at [b == 45], 20] at [b == 42], 21] at [b == 94], 22] at [b == 40], 23] at [b == 41], 24] at [b == 91], 25] at [b == 93], 26] at [b == 44]
+
+push_tk2(C, n, k, v, s, e) = (buf_set(C at [2], n, k) * 0) + (buf_set(C at [3], n, v) * 0) + (buf_set(C at [4], n, s) * 0) + (buf_set(C at [5], n, e) * 0) + (cs(C, 9, n + 1) * 0)
+push_tk(C, k, v, s, e) = push_tk2(C, cg(C, 9), k, v, s, e)
+
+tok_cmt_ok(src, p, e) = ((((p + 7) <= e) * sl_eq(src, p, p + 7, "choice ")) + (((p + 8) <= e) * sl_eq(src, p, p + 8, "no jump "))) > 0
+tok_cmt(C, src, i, e) = [0, push_tk(C, 27, 0, 0, 0)] at [tok_cmt_ok(src, skip_sp(src, i + 2, e), e)]
+tok_str2(C, i, j, e) = [(push_tk(C, 99, 34, 0, 0) * 0) + e, (push_tk(C, 3, 0, i + 1, j) * 0) + j + 1] at [j < e]
+tok_int2(C, r) = (push_tk(C, 2, r at [3], 0, 0) * 0) + (r at [1])
+tok_id2(C, src, i, j) = (push_tk(C, id_kind(src, i, j), 0, i, j) * 0) + j
+
+tok_cls(b, b1) = [[[[[[[[8, 7] at [op1_k(b) > 0], 6] at [op2_k(b, b1) > 0], 5] at [is_id0(b)], 4] at [is_dig(b)], 3] at [b == 34], 2] at [(b == 45) * (b1 == 45)], 1] at [is_nl(b)], 0] at [is_sp(b)]
+
+tok_disp(C, src, i, e, b, b1, cls) = [i + 1, (push_tk(C, 1, 0, 0, 0) * 0) + i + 1, (tok_cmt(C, src, i, e) * 0) + e, tok_str2(C, i, str_find_byte(src, i + 1, e, 34), e), tok_int2(C, scan_int(src, i, e)), tok_id2(C, src, i, scan_id(src, i, e)), (push_tk(C, op2_k(b, b1), 0, 0, 0) * 0) + i + 2, (push_tk(C, op1_k(b), 0, 0, 0) * 0) + i + 1, (push_tk(C, 99, b, 0, 0) * 0) + i + 1] at [cls]
+
+tl_s(C, src, i, e) = [C, src, tok_disp(C, src, i, e, src at i, [0, src at (i + 1)] at [(i + 1) < e], tok_cls(src at i, [0, src at (i + 1)] at [(i + 1) < e])), e]
+tl_d(C, src, i, e) = i >= e
+-- choice tok_line: tokenize one source line into flat token buffers
+tok_line(C, s, e) = (cs(C, 9, 0) * 0) + (until(tl_s(C, C at [0], s, e), tl_d) at [2]) * 0
+
+-- =============================================================================
+-- SECTION 5: SHUNTING-YARD EXPRESSION PARSER (PRECEDENCE, `at`, `if`, `until`)
+-- =============================================================================
+tk_binop(k) = [[[[[[[[[[[[[0, 1] at [k == 18], 2] at [k == 19], 3] at [k == 20], 4] at [k == 7], 5] at [k == 8], 6] at [k == 21], 7] at [k == 12], 8] at [k == 13], 9] at [k == 14], 10] at [k == 15], 11] at [k == 16], 12] at [k == 17], 13] at [k == 9]
+op_prec(op) = (20 * (op >= 7) * (op <= 12)) + (30 * (op >= 1) * (op <= 2)) + (40 * (op >= 3) * (op <= 5)) + (45 * (op == 14)) + (50 * (op == 6)) + (60 * (op == 13))
+op_rassoc(op) = ((op == 6) + (op == 14)) > 0
+
+vs_push2(C, p, nid) = (buf_set(C at [6], p, nid) * 0) + (cs(C, 10, p + 1) * 0)
+vs_push(C, nid) = vs_push2(C, cg(C, 10), nid)
+os_push2(C, p, op, s, e, ac) = (buf_set(C at [7], p, op) * 0) + (buf_set(C at [8], p, s) * 0) + (buf_set(C at [9], p, e) * 0) + (buf_set(C at [10], p, ac) * 0) + (cs(C, 11, p + 1) * 0)
+os_push(C, op, s, e, ac) = os_push2(C, cg(C, 11), op, s, e, ac)
+
+-- Copy `k` nodes from top of `vs` into `arg_p` in forward order -> returns `arg_off`
+cpa_s(C, bs, of, j, k) = [C, bs, of, (buf_set(C at [16], of + j, (C at [6]) at [bs + j]) * 0) + j + 1, k]
+cpa_d(C, bs, of, j, k) = j >= k
+-- choice copy_args: copy argument slice from value stack to flat arg pool
+copy_args2(C, bs, of, k) = (until(cpa_s(C, bs, of, 0, k), cpa_d) at [3] * 0) + (cs(C, 1, of + k) * 0) + (cs(C, 10, bs) * 0) + of
+copy_args(C, k) = copy_args2(C, cg(C, 10) - k, cg(C, 1), k)
+
+-- Check if `arg_p[off..off+cnt-1]` are all 2-element `ND_LIST` pairs
+ap_is2(C, nid) = (((C at [11]) at [nid]) == 8) * (((C at [13]) at [nid]) == 2)
+ap_s(C, of, i, cnt, ok) = [C, of, i + 1, cnt, ok * ap_is2(C, (C at [16]) at [of + i])]
+ap_d(C, of, i, cnt, ok) = ((i >= cnt) + (1 - ok)) > 0
+-- choice all_pairs: check whether literal list is an association pair-list
+all_pairs(C, of, cnt) = [0, until(ap_s(C, of, 0, cnt, 1), ap_d) at [4]] at [cnt > 0]
+
+-- Fold K-way switch `[e0, ..., e_{K-1}] at [idx]` into nested `ND_SEL`
+fsw_s(C, c, of, i, acc) = [C, c, of, i - 1, mk_nd(C, 6, mk_nd(C, 5, 7, c, mk_nd(C, 1, i, 0, 0, 0), 0), (C at [16]) at [of + i], acc, 0)]
+fsw_d(C, c, of, i, acc) = i < 0
+-- choice fold_sw: fold multi-way list select into nested conditionals
+fold_sw(C, c, of, cnt) = until(fsw_s(C, c, of, cnt - 2, (C at [16]) at [of + cnt - 1]), fsw_d) at [4]
+
+mk_at_sel(C, c, of, cnt) = [fold_sw(C, c, of, cnt), mk_nd(C, 6, c, (C at [16]) at [of + 1], (C at [16]) at [of], 0)] at [cnt <= 2]
+apply_at2(C, lhs, rhs, rbr1, idx, l_lst, l_of, l_cnt) = [mk_nd(C, 9, lhs, idx, rbr1, 0), mk_at_sel(C, idx, l_of, l_cnt)] at [l_lst * (l_cnt >= 2) * ((rbr1 + ((((C at [11]) at [rhs]) != 8) * (1 - all_pairs(C, l_of, l_cnt)))) > 0)]
+apply_at(C, lhs, rhs, rbr1) = apply_at2(C, lhs, rhs, rbr1, [rhs, (C at [16]) at [(C at [12]) at [rhs]]] at [rbr1], ((C at [11]) at [lhs]) == 8, [0, (C at [12]) at [lhs]] at [((C at [11]) at [lhs]) == 8], [0, (C at [13]) at [lhs]] at [((C at [11]) at [lhs]) == 8])
+
+-- Apply one operator from top of `os` onto `vs`
+ap_uneg(C, vp) = [set_err(C, 1), buf_set(C at [6], vp - 1, mk_nd(C, 4, (C at [6]) at [vp - 1], 0, 0, 0)) * 0] at [vp >= 1]
+ap_bin_do(C, op, lhs, rhs, vp) = (cs(C, 10, vp - 1) * 0) + (buf_set(C at [6], vp - 2, [mk_nd(C, 5, op, lhs, rhs, 0), apply_at(C, lhs, rhs, (((C at [11]) at [rhs]) == 8) * (((C at [13]) at [rhs]) == 1))] at [op == 13]) * 0)
+ap_bin(C, op, vp) = [set_err(C, 1), ap_bin_do(C, op, (C at [6]) at [vp - 2], (C at [6]) at [vp - 1], vp)] at [vp >= 2]
+apply_top_op(C, op) = (cs(C, 11, cg(C, 11) - 1) * 0) + [ap_bin(C, op, cg(C, 10)), ap_uneg(C, cg(C, 10))] at [op == 14]
+
+-- Pop higher-precedence ops before pushing binary op `in_op`
+sh_pop(C, in_op, op) = (op < 20) * ((((1 - op_rassoc(in_op)) * (op_prec(op) >= op_prec(in_op))) + (op_rassoc(in_op) * (op_prec(op) > op_prec(in_op)))) > 0)
+po_s(C, in_op) = [C, (apply_top_op(C, (C at [7]) at [cg(C, 11) - 1]) * 0) + in_op]
+po_d(C, in_op) = ((cg(C, 8) > 0) + (cg(C, 11) == 0) + (1 - sh_pop(C, in_op, [20, (C at [7]) at [cg(C, 11) - 1]] at [cg(C, 11) > 0]))) > 0
+-- choice pop_ops: Shunting-Yard precedence reduction loop
+pop_ops(C, in_op) = until(po_s(C, in_op), po_d) at [1] * 0
+
+-- Pop all non-sentinel ops (< 20) down to delimiter or empty stack
+ps_s2(C) = [[C, C] at [apply_top_op(C, (C at [7]) at [cg(C, 11) - 1]) * 0]]
+ps_d(C) = ((cg(C, 8) > 0) + (cg(C, 11) == 0) + (([20, (C at [7]) at [cg(C, 11) - 1]] at [cg(C, 11) > 0]) >= 20)) > 0
+-- choice pop_sent: Shunting-Yard delimiter reduction loop
+pop_sent(C) = done0(until(ps_s2(C), ps_d) at [0])
+
+-- Close paren `)` and close bracket `]` reductions
+red_until2(C, st, dn, vp) = [set_err(C, 1), (cs(C, 10, vp - 2) * 0) + vs_push(C, mk_nd(C, 10, st, dn, 0, 0))] at [(((C at [11]) at [st]) == 7) * (((C at [15]) at [st]) >= 1) * (((C at [11]) at [dn]) == 3)]
+red_until(C, ac, vp) = [set_err(C, 1), red_until2(C, (C at [6]) at [vp - 2], (C at [6]) at [vp - 1], vp)] at [(ac == 2) * (vp >= 2)]
+red_call_if(C, vp) = (cs(C, 10, vp - 3) * 0) + vs_push(C, mk_nd(C, 6, (C at [6]) at [vp - 3], (C at [6]) at [vp - 2], (C at [6]) at [vp - 1], 0))
+red_call2(C, ns, ne, ac, vp) = [set_err(C, 1), [vs_push(C, mk_nd(C, 7, ns, ne, copy_args(C, ac), ac)), red_call_if(C, vp)] at [(ac == 3) * sl_eq(C at [0], ns, ne, "if")]] at [vp >= ac]
+red_rp_go(C, op, ns, ne, ac, ev) = [set_err(C, 1), [set_err(C, 1), 0] at [ev == 0], [set_err(C, 1), red_call2(C, ns, ne, ac, cg(C, 10))] at [(((ac == 0) * (ev == 1)) + ((ac > 0) * (ev == 0))) > 0], [set_err(C, 1), red_until(C, ac, cg(C, 10))] at [(ac == 2) * (ev == 0)]] at [(1 * (op == 20)) + (2 * (op == 21)) + (3 * (op == 23))]
+red_rp_pop(C, op, ns, ne, ac, ev) = (cs(C, 11, cg(C, 11) - 1) * 0) + red_rp_go(C, op, ns, ne, ac, ev)
+red_rp(C, ev) = pop_sent(C) + [set_err(C, 1), red_rp_pop(C, (C at [7]) at [cg(C, 11) - 1], (C at [8]) at [cg(C, 11) - 1], (C at [9]) at [cg(C, 11) - 1], (C at [10]) at [cg(C, 11) - 1], ev)] at [(cg(C, 8) == 0) * (cg(C, 11) > 0)]
+
+red_rb_go(C, ac, ev, vp) = [set_err(C, 1), vs_push(C, mk_nd(C, 8, copy_args(C, ac), ac, 0, 0))] at [(vp >= ac) * ((((ac == 0) * (ev == 1)) + ((ac > 0) * (ev == 0))) > 0)]
+red_rb_pop(C, op, ac, ev) = [set_err(C, 1), (cs(C, 11, cg(C, 11) - 1) * 0) + red_rb_go(C, ac, ev, cg(C, 10))] at [op == 22]
+red_rb(C, ev) = pop_sent(C) + [set_err(C, 1), red_rb_pop(C, (C at [7]) at [cg(C, 11) - 1], (C at [10]) at [cg(C, 11) - 1], ev)] at [(cg(C, 8) == 0) * (cg(C, 11) > 0)]
+
+red_comma2(C, p) = [set_err(C, 1), buf_set(C at [10], p, ((C at [10]) at [p]) + 1) * 0] at [((((C at [7]) at [p]) == 21) + (((C at [7]) at [p]) == 22) + (((C at [7]) at [p]) == 23)) > 0]
+red_comma(C) = pop_sent(C) + [set_err(C, 1), red_comma2(C, cg(C, 11) - 1)] at [(cg(C, 8) == 0) * (cg(C, 11) > 0)]
+
+-- Shunting-Yard step handlers returning `[C, next_ti, next_ev, au]`
+ex_id_call(C, ti, ntk, s, e, au) = [C, (os_push(C, 21, s, e, [1, 0] at [((ti + 2) < ntk) * (((C at [2]) at [ti + 2]) == 23)]) * 0) + ti + 2, 1, au]
+ex_id(C, ti, ntk, s, e, au) = [[C, (vs_push(C, mk_nd(C, 3, s, e, 0, 0)) * 0) + ti + 1, 0, au], ex_id_call(C, ti, ntk, s, e, au)] at [((ti + 1) < ntk) * (((C at [2]) at [ti + 1]) == 22)]
+ex_until_o(C, ti, ntk, au) = [[C, (set_err(C, 1) * 0) + ti, 1, au], [C, (os_push(C, 23, 0, 0, [1, 0] at [((ti + 2) < ntk) * (((C at [2]) at [ti + 2]) == 23)]) * 0) + ti + 2, 1, au]] at [((ti + 1) < ntk) * (((C at [2]) at [ti + 1]) == 22)]
+
+ex_act(k, ev, au) = [[[[[[[[[[[[0, 1] at [(ev == 1) * (k == 2)], 2] at [(ev == 1) * (k == 3)], 3] at [(ev == 1) * (k == 4)], 4] at [(ev == 1) * (k == 22)], 5] at [(ev == 1) * (k == 24)], 6] at [(ev == 1) * (k == 19)], 7] at [(ev == 0) * (tk_binop(k) > 0)], 8] at [(ev == 0) * (k == 26)], 9] at [k == 23], 10] at [k == 25], 11] at [(k == 10) * (1 - au)], 12] at [(ev == 1) * (k == 10) * au]
+
+ex_step_k(C, ti, ntk, ev, au, k, act) = [[C, (set_err(C, 1) * 0) + ti, ev, au], [C, (vs_push(C, mk_nd(C, 1, (C at [3]) at [ti], 0, 0, 0)) * 0) + ti + 1, 0, au], [C, (vs_push(C, mk_nd(C, 2, (C at [4]) at [ti], (C at [5]) at [ti], 0, 0)) * 0) + ti + 1, 0, au], ex_id(C, ti, ntk, (C at [4]) at [ti], (C at [5]) at [ti], au), [C, (os_push(C, 20, 0, 0, 0) * 0) + ti + 1, 1, au], [C, (os_push(C, 22, 0, 0, [1, 0] at [((ti + 1) < ntk) * (((C at [2]) at [ti + 1]) == 25)]) * 0) + ti + 1, 1, au], [C, (os_push(C, 14, 0, 0, 0) * 0) + ti + 1, 1, au], [C, ((pop_ops(C, tk_binop(k)) + os_push(C, tk_binop(k), 0, 0, 0)) * 0) + ti + 1, 1, au], [C, (red_comma(C) * 0) + ti + 1, 1, au], [C, (red_rp(C, ev) * 0) + ti + 1, 0, au], [C, (red_rb(C, ev) * 0) + ti + 1, 0, au], [C, (set_err(C, 2) * 0) + ti, ev, au], ex_until_o(C, ti, ntk, au)] at [act]
+
+ex_s(C, ti, ev, au) = ex_step_k(C, ti, cg(C, 9), ev, au, (C at [2]) at [ti], ex_act((C at [2]) at [ti], ev, au))
+ex_d(C, ti, ev, au) = ((cg(C, 8) > 0) + (ti >= cg(C, 9)) + ((ti < cg(C, 9)) * ((((C at [2]) at [ti]) == 1) + (((C at [2]) at [ti]) == 27) > 0))) > 0
+ex_err_ret(C, ti) = [ti, set_err(C, 1)]
+ex_fin_ok(C, ti) = [ex_err_ret(C, ti), [ti, (C at [6]) at [0]]] at [(cg(C, 8) == 0) * (cg(C, 11) == 0) * (cg(C, 10) == 1)]
+ex_fin_fl(C, ti, d) = ex_fin_ok(C, ti + (d * 0))
+ex_fin_clean(C, r) = [[r at [1], 0], [ex_err_ret(C, r at [1]), ex_fin_fl(C, r at [1], pop_sent(C))] at [(r at [2]) == 0]] at [cg(C, 8) == 0]
+-- choice parse_expr: Shunting-Yard expression parser over line tokens
+parse_expr(C, ti, au) = ex_fin_clean(C, until(ex_s(C, (cs(C, 10, 0) * 0) + (cs(C, 11, 0) * 0) + ti, 1, au), ex_d))
+
+-- =============================================================================
+-- SECTION 6: O(1) FUNCTION HASH TABLE & MULTI-STATEMENT PROGRAM PARSER
+-- =============================================================================
+fht_hit(C, s, e, sl) = [1, str_slice_eq(C at [0], s, e, C at [0], (C at [18]) at [(C at [17]) at [sl]], (C at [19]) at [(C at [17]) at [sl]])] at [((C at [17]) at [sl]) > 0]
+fht_s(C, s, e, sl) = [C, s, e, (sl + 1) mod FN_HT_SZ]
+fht_d(C, s, e, sl) = fht_hit(C, s, e, sl)
+-- choice fn_probe: open-addressing hash lookup in function table
+fn_probe(C, s, e) = until(fht_s(C, s, e, str_hash(C at [0], s, e) mod FN_HT_SZ), fht_d) at [3]
+fn_find(C, s, e) = (C at [17]) at [fn_probe(C, s, e)]
+
+-- Skip tokens until NL (for `supply "..."`)
+skl_s(C, ti, ntk) = [C, ti + 1, ntk]
+skl_d(C, ti, ntk) = ((ti >= ntk) + ((ti < ntk) * (((C at [2]) at [ti]) == 1))) > 0
+-- choice skip_line: skip supply directive tokens until newline
+skip_line(C, ti) = until(skl_s(C, ti, cg(C, 9)), skl_d) at [1]
+
+-- Parse `(p0, p1, ...)` starting right after `(` -> `[next_ti, po, pc]`
+pm_add(C, ti, sep, cnt) = [C, (buf_set(C at [23], cg(C, 3), (C at [4]) at [ti]) * 0) + (buf_set(C at [24], cg(C, 3), (C at [5]) at [ti]) * 0) + (cs(C, 3, cg(C, 3) + 1) * 0) + ti + 1, 1, cnt + 1, 0]
+pm_k(C, ti, sep, cnt, k) = [[C, (set_err(C, 1) * 0) + ti, sep, cnt, 1], [C, ti + 1, 0, cnt, 1], pm_add(C, ti, sep, cnt), [C, ti + 1, 0, cnt, 0]] at [(1 * (k == 23) * (((sep == 1) + (cnt == 0)) > 0)) + (2 * (sep == 0) * (k == 4)) + (3 * (sep == 1) * (k == 26))]
+pm_s(C, ti, sep, cnt, dn) = [[C, (set_err(C, 1) * 0) + ti, sep, cnt, 1], pm_k(C, ti, sep, cnt, (C at [2]) at [ti])] at [ti < cg(C, 9)]
+pm_d(C, ti, sep, cnt, dn) = (dn + (cg(C, 8) > 0)) > 0
+pm_pack(po, r) = [r at [1], po, r at [3]]
+-- choice parse_params2: bounded parameter-list parser
+parse_params2(C, ti, po) = pm_pack(po, until(pm_s(C, ti, 0, 0, 0), pm_d))
+parse_params(C, ti) = parse_params2(C, ti, cg(C, 3))
+
+-- Parse `ask <expr>` and `[कार्यम्|kāryam] name[(params)] = expr`
+pg_ask2(C, er) = (cs(C, 12, cg(C, 13)) * 0) + [er at [0], (buf_set(C at [25], cg(C, 4), er at [1]) * 0) + (cs(C, 4, cg(C, 4) + 1) * 0) + (er at [0])] at [cg(C, 8) == 0]
+pg_ask(C, ti) = pg_ask2(C, parse_expr(C, ti + 1, (cg(C, 13) + cg(C, 12)) > 0))
+
+pg_def_ins(C, sl, fi, ns, ne, po, pc, bd) = (buf_set(C at [18], fi, ns) * 0) + (buf_set(C at [19], fi, ne) * 0) + (buf_set(C at [20], fi, po) * 0) + (buf_set(C at [21], fi, pc) * 0) + (buf_set(C at [22], fi, bd) * 0) + (buf_set(C at [17], sl, fi) * 0) + (cs(C, 2, fi) * 0)
+pg_def_body(C, sl, ns, ne, po, pc, er) = (cs(C, 12, cg(C, 13)) * 0) + [er at [0], (pg_def_ins(C, sl, cg(C, 2) + 1, ns, ne, po, pc, er at [1]) * 0) + (er at [0])] at [cg(C, 8) == 0]
+pg_def_eq(C, ti, sl, ns, ne, po, pc) = [(set_err(C, 1) * 0) + ti, pg_def_body(C, sl, ns, ne, po, pc, parse_expr(C, ti + 1, (cg(C, 13) + cg(C, 12)) > 0))] at [(ti < cg(C, 9)) * (((C at [2]) at [ti]) == 11)]
+pg_def_pr(C, sl, ns, ne, pr) = [pr at [0], pg_def_eq(C, pr at [0], sl, ns, ne, pr at [1], pr at [2])] at [cg(C, 8) == 0]
+pg_def_after(C, ti, sl, ns, ne) = [pg_def_eq(C, ti, sl, ns, ne, cg(C, 3), 0), pg_def_pr(C, sl, ns, ne, parse_params(C, ti + 1))] at [(ti < cg(C, 9)) * (((C at [2]) at [ti]) == 22)]
+pg_def_chk(C, ti, ns, ne, sl) = [(set_err(C, 3) * 0) + ti, pg_def_after(C, ti + 1, sl, ns, ne)] at [((C at [17]) at [sl]) == 0]
+pg_def_id(C, ti) = [(set_err(C, 1) * 0) + ti, pg_def_chk(C, ti, (C at [4]) at [ti], (C at [5]) at [ti], fn_probe(C, (C at [4]) at [ti], (C at [5]) at [ti]))] at [(ti < cg(C, 9)) * (((C at [2]) at [ti]) == 4)]
+
+pg_act(k) = [[[[[[[0, 1] at [k == 1], 2] at [k == 5], 3] at [k == 6], 4] at [k == 4], 5] at [k == 10], 6] at [k == 27], 7] at [k == 28]
+pg_st_k(C, ti, act) = [(set_err(C, 1) * 0) + ti, ti + 1, pg_ask(C, ti), pg_def_id(C, ti + 1), pg_def_id(C, ti), (set_err(C, 2) * 0) + ti, (cs(C, 12, 1) * 0) + ti + 1, skip_line(C, ti)] at [act]
+
+psl_s(C, ti) = [C, pg_st_k(C, ti, pg_act((C at [2]) at [ti]))]
+psl_d(C, ti) = ((cg(C, 8) > 0) + (ti >= cg(C, 9))) > 0
+-- choice parse_stmt_line: parse all statements on one tokenized line
+parse_stmt_line(C) = until(psl_s(C, 0), psl_d) at [1] * 0
+
+pgl_one(C, i, j) = [0, tok_line(C, i, j) + parse_stmt_line(C)] at [j > i]
+pgl_step_j(C, i, j, n) = [C, (pgl_one(C, i, j) * 0) + j + 1, n]
+pgl_s(C, i, n) = pgl_step_j(C, i, str_find_byte(C at [0], i, n, 10), n)
+pgl_d(C, i, n) = ((cg(C, 8) > 0) + (i >= n)) > 0
+-- choice parse_prog: line-by-line multi-statement program parser
+parse_prog(C) = (until(pgl_s(C, 0, length(C at [0])), pgl_d) at [1] * 0) + [0, set_err(C, 4)] at [(cg(C, 8) == 0) * (cg(C, 4) == 0)]
+
+-- =============================================================================
+-- SECTION 7: EXPLICIT-STACK x86-64 CODEGEN & 1-PASS ELF-64 ASSEMBLY
+-- =============================================================================
+wk_push2(C, p, op, a, b) = (buf_set(C at [33], p, op) * 0) + (buf_set(C at [34], p, a) * 0) + (buf_set(C at [35], p, b) * 0) + (cs(C, 14, p + 1) * 0)
+wk_push(C, op, a, b) = wk_push2(C, cg(C, 14), op, a, b)
+
+pa_s(C, of, i, cnt) = [C, of, (wk_push(C, 2, 0, 0) + wk_push(C, 1, (C at [16]) at [of + i], 0)) + i + 1, cnt]
+pa_d(C, of, i, cnt) = i >= cnt
+-- choice push_args_wk: push argument evaluations onto codegen worklist
+push_args_wk(C, of, cnt) = until(pa_s(C, of, 0, cnt), pa_d) at [2] * 0
+
+fp_s(C, po, pc, s, e, i, hit) = [C, po, pc, s, e, i + 1, [hit, i] at [(hit < 0) * str_slice_eq(C at [0], s, e, C at [0], (C at [23]) at [po + i], (C at [24]) at [po + i])]]
+fp_d(C, po, pc, s, e, i, hit) = ((i >= pc) + (hit >= 0)) > 0
+-- choice find_param: find local parameter index in function parameter slice
+find_param(C, po, pc, s, e) = [0 - 1, until(fp_s(C, po, pc, s, e, 0, 0 - 1), fp_d) at [6]] at [pc > 0]
+
+unp_s(b, j) = [x_push_ad(b, 8 + (8 * j)), j - 1]
+unp_d(b, j) = j < 0
+-- choice emit_unpack_k: emit stack pushes unpacking k state fields for until
+emit_unpack_k(C, k) = done0(until(unp_s(x_ai8(x_rm8(cb(C), 139, 0, 4, 0), 232, 0, 1), k - 1), unp_d) at [0])
+
+em_until_lp2(C, sl, dl, k, llp) = done0(x_m32i(cb(C), 1, k)) + em_call(C, 9) + done0(x_push(x_add_rsp(cb(C), 8 * k), 0)) + mark(C, llp) + emit_unpack_k(C, k) + em_call(C, dl) + done0(x_add_rsp(cb(C), 8 * k)) + em_jnz_rax(C, llp + 1) + emit_unpack_k(C, k) + em_call(C, sl) + done0(x_rm8(x_add_rsp(cb(C), 8 * k), 137, 0, 4, 0)) + em_jmp(C, llp) + mark(C, llp + 1) + done0(x_pop(cb(C), 0))
+em_until_lp(C, pk, k) = em_until_lp2(C, LB_FN_BAS + (pk div 65536), LB_FN_BAS + (pk mod 65536), k, alloc_lbl(C, 2))
+
+em_bin_prep(b) = x_pop(x_rr(b, 137, 1, 0), 0)
+em_bin_in(b, op) = [b, x_rr(b, 1, 0, 1), x_rr(b, 41, 0, 1), x_imul(x_sh(b, 248, 0, 2), 0, 1), x_cmpcc(b, 156), x_cmpcc(b, 158), x_cmpcc(b, 159), x_cmpcc(b, 157)] at [(1 * (op == 1)) + (2 * (op == 2)) + (3 * (op == 3)) + (4 * (op == 9)) + (5 * (op == 10)) + (6 * (op == 11)) + (7 * (op == 12))]
+bin_rt_l(op) = (3 * (op == 4)) + (4 * (op == 5)) + (5 * (op == 6)) + (8 * (((op == 7) + (op == 8)) > 0))
+em_bin(C, op) = [done0(em_bin_in(em_bin_prep(cb(C)), op)), done0(em_bin_prep(cb(C))) + em_call(C, bin_rt_l(op)) + [0, done0(x_ai8(cb(C), 240, 0, 4))] at [op == 8]] at [bin_rt_l(op) > 0]
+
+-- 23 built-in intrinsics (100% parity with C15 v0.6.0)
+intr_id(src, s, e, ac) = [[[[[[[[[[[[[[[[[[[[[[[0, 1] at [sl_eq(src, s, e, "zero") * (ac == 1)], 2] at [sl_eq(src, s, e, "abs") * (ac == 1)], 3] at [sl_eq(src, s, e, "min") * (ac == 2)], 4] at [sl_eq(src, s, e, "max") * (ac == 2)], 5] at [sl_eq(src, s, e, "arg") * (ac == 1)], 6] at [sl_eq(src, s, e, "pow_mod") * (ac == 3)], 7] at [sl_eq(src, s, e, "jump_affine") * (ac == 5)], 8] at [sl_eq(src, s, e, "length") * (ac == 1)], 9] at [sl_eq(src, s, e, "text") * (ac == 1)], 10] at [sl_eq(src, s, e, "text") * (ac == 2)], 11] at [((sl_eq(src, s, e, "bytes") + sl_eq(src, s, e, "bcat_str")) > 0) * (ac == 1)], 12] at [sl_eq(src, s, e, "arg_str") * (ac == 1)], 13] at [sl_eq(src, s, e, "argc") * (ac == 0)], 14] at [sl_eq(src, s, e, "read_file") * (ac == 1)], 15] at [sl_eq(src, s, e, "write_file") * (ac == 2)], 16] at [sl_eq(src, s, e, "buf_new") * (ac == 1)], 17] at [sl_eq(src, s, e, "buf_set") * (ac == 3)], 18] at [sl_eq(src, s, e, "str_hash") * (ac == 3)], 19] at [sl_eq(src, s, e, "str_slice_eq") * (ac == 6)], 20] at [sl_eq(src, s, e, "bcat_new") * (ac == 1)], 21] at [sl_eq(src, s, e, "bcat_push") * (ac == 4)], 22] at [sl_eq(src, s, e, "bcat_byte") * (ac == 2)], 23] at [sl_eq(src, s, e, "str_find_byte") * (ac == 4)]
+
+wk_1a(C, of, op, ax) = wk_push(C, op, ax, 0) + wk_push(C, 1, (C at [16]) at [of], 0)
+wk_2a(C, of, op) = wk_push(C, op, 0, 0) + wk_push(C, 1, (C at [16]) at [of + 1], 0) + wk_push(C, 2, 0, 0) + wk_push(C, 1, (C at [16]) at [of], 0)
+wk_stk(C, of, ac, lid) = wk_push(C, 9, lid, ac) + push_args_wk(C, of, ac)
+wk_user(C, of, ac, fi) = [set_err(C, 6), [set_err(C, 7), wk_stk(C, of, ac, LB_FN_BAS + fi)] at [((C at [21]) at [fi]) == ac]] at [fi > 0]
+
+ev_call(C, s, e, of, ac, iid) = [wk_user(C, of, ac, fn_find(C, s, e)), wk_1a(C, of, 10, 0), wk_1a(C, of, 11, 0), wk_2a(C, of, 12), wk_2a(C, of, 13), wk_1a(C, of, 8, 15), wk_stk(C, of, 3, 6), wk_stk(C, of, 5, 7), wk_1a(C, of, 14, 0), wk_1a(C, of, 8, 11), wk_2a(C, of, 18), wk_push(C, 1, (C at [16]) at [of], 0), wk_1a(C, of, 8, 16), wk_push(C, 8, 17, 0), wk_1a(C, of, 8, 18), wk_stk(C, of, 2, 19), wk_1a(C, of, 8, 20), wk_stk(C, of, 3, 21), wk_stk(C, of, 3, 22), wk_stk(C, of, 6, 23), wk_1a(C, of, 8, 24), wk_stk(C, of, 4, 25), wk_stk(C, of, 2, 26), wk_stk(C, of, 4, 27)] at [iid]
+
+ev_str2(C, s, e, lid, si) = (buf_set(C at [30], si, lid) * 0) + (buf_set(C at [31], si, s) * 0) + (buf_set(C at [32], si, e) * 0) + (cs(C, 6, si + 1) * 0) + em_lea_rip(C, lid) + done0(x_ai8(cb(C), 192, 0, 2))
+ev_var_fn(C, fi) = [set_err(C, 8), em_call(C, LB_FN_BAS + fi)] at [(fi > 0) * (((C at [21]) at [fi]) == 0)]
+ev_var(C, po, pc, s, e, pi) = [ev_var_fn(C, fn_find(C, s, e)), done0(eu32(e3(cb(C), 72, 139, 133), 16 + (8 * pi)))] at [pi >= 0]
+ev_sel2(C, nd, l0) = wk_push(C, 7, l0 + 1, 0) + wk_push(C, 1, (C at [14]) at [nd], 0) + wk_push(C, 7, l0, 0) + wk_push(C, 6, l0 + 1, 0) + wk_push(C, 1, (C at [13]) at [nd], 0) + wk_push(C, 5, l0, 0) + wk_push(C, 1, (C at [12]) at [nd], 0)
+ev_until2(C, st, sfi, dfi) = [set_err(C, 6), [set_err(C, 7), wk_push(C, 17, (sfi * 65536) + dfi, (C at [15]) at [st]) + push_args_wk(C, (C at [14]) at [st], (C at [15]) at [st])] at [(((C at [21]) at [sfi]) == ((C at [15]) at [st])) * (((C at [21]) at [dfi]) == ((C at [15]) at [st]))]] at [(sfi > 0) * (dfi > 0)]
+ev_until(C, st, dn) = ev_until2(C, st, fn_find(C, (C at [12]) at [st], (C at [13]) at [st]), fn_find(C, (C at [12]) at [dn], (C at [13]) at [dn]))
+
+eval_nd(C, po, pc, nd, t) = [set_err(C, 9), done0(etag64(e2(cb(C), 72, 184), (C at [12]) at [nd])), ev_str2(C, (C at [12]) at [nd], (C at [13]) at [nd], alloc_lbl(C, 1), cg(C, 6)), ev_var(C, po, pc, (C at [12]) at [nd], (C at [13]) at [nd], find_param(C, po, pc, (C at [12]) at [nd], (C at [13]) at [nd])), wk_push(C, 4, 0, 0) + wk_push(C, 1, (C at [12]) at [nd], 0), wk_push(C, 3, (C at [12]) at [nd], 0) + wk_push(C, 1, (C at [14]) at [nd], 0) + wk_push(C, 2, 0, 0) + wk_push(C, 1, (C at [13]) at [nd], 0), ev_sel2(C, nd, alloc_lbl(C, 2)), ev_call(C, (C at [12]) at [nd], (C at [13]) at [nd], (C at [14]) at [nd], (C at [15]) at [nd], intr_id(C at [0], (C at [12]) at [nd], (C at [13]) at [nd], (C at [15]) at [nd])), wk_push(C, 15, (C at [13]) at [nd], 0) + push_args_wk(C, (C at [12]) at [nd], (C at [13]) at [nd]), wk_push(C, 16, (C at [14]) at [nd], 0) + wk_push(C, 1, (C at [13]) at [nd], 0) + wk_push(C, 2, 0, 0) + wk_push(C, 1, (C at [12]) at [nd], 0), ev_until(C, (C at [12]) at [nd], (C at [13]) at [nd])] at [t * (t >= 1) * (t <= 10)]
+
+em_cfn(C, lid, ac) = em_call(C, lid) + [0, done0(x_add_rsp(cb(C), 8 * ac))] at [ac > 0]
+em_wk_i(C, po, pc, op, a, b) = [set_err(C, 9), eval_nd(C, po, pc, a, (C at [11]) at [a]), done0(x_push(cb(C), 0)), em_bin(C, a), done0(x_u1(cb(C), 247, 216, 0)), em_jz_rax(C, a), em_jmp(C, a), mark(C, a), em_call(C, a), em_cfn(C, a, b), done0(x_sh(e4(e3(x_rr(cb(C), 133, 0, 0), 15, 148, 192), 72, 15, 182, 192), 224, 0, 2)), done0(x_rr(x_rr(x_sh(x_rr(cb(C), 137, 1, 0), 248, 1, 63), 49, 0, 1), 41, 0, 1)), done0(e4(x_rr(em_bin_prep(cb(C)), 57, 0, 1), 72, 15, 79, 193)), done0(e4(x_rr(em_bin_prep(cb(C)), 57, 0, 1), 72, 15, 76, 193)), done0(x_sh(x_rm8(x_ai8(cb(C), 224, 0, 0 - 4), 139, 0, 0, 0), 224, 0, 2)), done0(x_m32i(cb(C), 1, a)) + em_cfn(C, 9, a), done0(x_m32i(em_bin_prep(cb(C)), 2, a)) + em_call(C, 10), em_until_lp(C, a, b), done0(em_bin_prep(cb(C))) + em_call(C, 12)] at [op * (op >= 1) * (op <= 18)]
+
+ge_pop(C, po, pc, p) = (cs(C, 14, p) * 0) + em_wk_i(C, po, pc, (C at [33]) at [p], (C at [34]) at [p], (C at [35]) at [p])
+ge_s(C, po, pc) = [C, po + (ge_pop(C, po, pc, cg(C, 14) - 1) * 0), pc]
+ge_d(C, po, pc) = ((cg(C, 8) > 0) + (cg(C, 14) == 0)) > 0
+-- choice gen_expr: explicit-stack AST-to-x86-64 codegen worklist
+gen_expr(C, nd, po, pc) = (cs(C, 14, 0) * 0) + wk_push(C, 1, nd, 0) + (until(ge_s(C, po, pc), ge_d) at [1] * 0)
+
+-- Emit asks, user functions, runtime block, 8-byte aligned `.rodata`, and 1-pass ELF-64 assembly
+ask_plbl(C, nd) = [14, 13] at [(((C at [11]) at [nd]) == 7) * sl_eq(C at [0], (C at [12]) at [nd], (C at [13]) at [nd], "bytes") * (((C at [15]) at [nd]) == 1)]
+ea_s(C, i, n) = [C, (gen_expr(C, (C at [25]) at [i], 0, 0) + em_call(C, ask_plbl(C, (C at [25]) at [i]))) + i + 1, n]
+ea_d(C, i, n) = ((cg(C, 8) > 0) + (i >= n)) > 0
+-- choice emit_asks: emit code for all top-level ask statements
+emit_asks(C) = until(ea_s(C, 0, cg(C, 4)), ea_d) at [1] * 0
+
+ef_one(C, fi) = mark(C, LB_FN_BAS + fi) + done0(x_pro(cb(C))) + gen_expr(C, (C at [22]) at [fi], (C at [20]) at [fi], (C at [21]) at [fi]) + done0(x_epi(cb(C)))
+ef_s(C, fi, n) = [C, (ef_one(C, fi) * 0) + fi + 1, n]
+ef_d(C, fi, n) = ((cg(C, 8) > 0) + (fi > n)) > 0
+-- choice emit_fns: emit x86-64 machine code for all user functions
+emit_fns(C) = until(ef_s(C, 1, cg(C, 2)), ef_d) at [1] * 0
+
+ro_one(C, lid, s, e) = mark(C, lid) + done0(e_zeros(bcat_push(eu64(cb(C), e - s), C at [0], s, e), 1 + ((8 - (((e - s) + 1) mod 8)) mod 8)))
+ro_s(C, i, n) = [C, (ro_one(C, (C at [30]) at [i], (C at [31]) at [i], (C at [32]) at [i]) * 0) + i + 1, n]
+ro_d(C, i, n) = i >= n
+-- choice emit_rodata: emit 8-byte aligned static UTF-8 Text pool
+emit_rodata(C) = done0(e_zeros(cb(C), (8 - (length(cb(C)) mod 8)) mod 8)) + (until(ro_s(C, 0, cg(C, 6)), ro_d) at [1] * 0)
+
+em_elf_hdr(eb, tot) = eu64(eu64(eu64(eu64(eu64(eu64(eu32(eu32(eu16(eu16(eu16(eu16(eu16(eu16(eu32(eu64(eu64(eu64(eu32(eu16(eu16(e_zeros(e4(e4(eb, 127, 69, 76, 70), 2, 1, 1, 0), 8), 2), 62), 1), 4194424), 64), 0), 0), 64), 56), 1), 0), 0), 0), 1), 5), 0), 4194304), 4194304), tot), tot), 4096)
+
+lnk_one(C, eb, cur, fo, tgt) = eu32(bcat_push(eb, cb(C), cur, fo), (tgt - (fo + 4)) mod M32)
+lnk_s(C, eb, i, n, cur) = [C, lnk_one(C, eb, cur, (C at [28]) at [i], (C at [27]) at [(C at [29]) at [i]]), i + 1, n, ((C at [28]) at [i]) + 4]
+lnk_d(C, eb, i, n, cur) = i >= n
+link_fin(C, r) = bcat_push(r at [1], cb(C), r at [4], length(cb(C)))
+-- choice link_elf: 1-pass O(N) rel32 fixup resolution into final ELF-64 buffer
+link_elf(C) = link_fin(C, until(lnk_s(C, em_elf_hdr(bcat_new(length(cb(C)) + 4096), 120 + length(cb(C))), 0, cg(C, 5), 0), lnk_d))
+
+-- =============================================================================
+-- SECTION 8: TOP-LEVEL COMPILER PIPELINE & CLI ENTRYPOINT
+-- =============================================================================
+compile_all(C) = (parse_prog(C) + [0, em_start_init(C) + emit_asks(C) + em_start_exit0(C) + emit_fns(C) + emit_rt_all(C) + emit_rodata(C)] at [cg(C, 8) == 0]) * 0
+run_c2(C, outp, d) = [0 - cg(C, 8), write_file(outp, link_elf(C))] at [cg(C, 8) == 0]
+run_c3(C, outp) = run_c2(C, outp, compile_all(C))
+run_c(src, outp, aa) = run_c3(mk_ctx(src, aa), outp)
+
+fail_wall(err) = [0] at [1 + (0 * write_file("/dev/stderr", text(["COMPILE_ERR ", text(err, 10), text(10)])))]
+fin_res(r) = [fail_wall(0 - r), text(["COMPILE_OK ", text(r, 10)])] at [r > 0]
+cli_go(inp, outp, aa) = [fail_wall(10), fin_res(run_c(read_file(inp), outp, aa))] at [(length(inp) > 0) * (length(outp) > 0)]
+
+ask cli_go(arg_str(1), arg_str(2), arg(3))

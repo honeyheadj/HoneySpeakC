@@ -1,0 +1,71 @@
+-- TEST 21: HONEYSPEAKC v0.7.0 HIGHER-LAYER HNY64 TAG-3 RUNTIME (RATIONALS, SHA-256, HOLDINGS & O(log T) JUMPS)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t21_higher_layers_hny64.hny
+-- Prediction Sheet: tests/24_higher_layers_hny64.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t21_higher_layers_hny64.hny --standalone --extra src/hsc_ir.hny --extra src/hsc_silicon.hny --extra src/hsc_ast_parser.hny --extra src/hsc_native_x86.hny --orders 12 --assert-pass
+-- Strict t21_ prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+-- =============================================================================
+-- 1. VERSION PRESERVATION, 44-ROUTINE v0.7.0 RUNTIME BLOCK & 288-BYTE SHA-256 TABLE
+-- =============================================================================
+t21_meta_ok = (HSA_VERSION == "v0.5.0") * (HSA_V6_VERSION == "v0.6.0") * (HSA_V7_VERSION == "v0.7.0") * (HSB_VERSION == "v0.5.0") * (HSB_V6_VERSION == "v0.6.0") * (HSB_V7_VERSION == "v0.7.0") * (HSB_LB_RT_MAX == 27) * (length(HSB_R6_OFFS) == 28) * (HSB_LB_RT7_MAX == 44) * (length(HSB_R7_OFFS) == 45) * (hsi_len(HSB_SHA_TBL) == 288) * (hsi_len(HSB_RT_BLOCK) > 4000)
+
+ask ["T21_META_RT7_PASS", t21_meta_ok]
+
+-- =============================================================================
+-- 2. C14 v0.7.0 `after` OPERATOR (`after` == `अनन्तरम्` == `anantaram`, PRECEDENCE 55)
+-- =============================================================================
+t21_e_af1 = hsa_parse_expr("holding(4, [1]) after 2")
+t21_a_af1 = t21_e_af1 at [1]
+t21_e_af2 = hsa_parse_expr("a + b * h after i")
+t21_a_af2 = t21_e_af2 at [1]
+t21_a_af2_r = t21_a_af2 at [3]
+t21_a_af2_rr = t21_a_af2_r at [3]
+t21_e_af3 = hsa_parse_expr("h after L at [0]")
+t21_a_af3 = t21_e_af3 at [1]
+t21_e_dv  = hsa_parse_expr("h अनन्तरम् 3")
+t21_e_ia  = hsa_parse_expr("h anantaram 3")
+
+t21_c14_ok = (t21_e_af1 at [0]) * ((t21_a_af1 at [0]) == HSA_ND_BIN) * ((t21_a_af1 at [1]) == HSA_OP_AFTER) * (t21_e_af2 at [0]) * ((t21_a_af2 at [1]) == HSA_OP_ADD) * ((t21_a_af2_r at [1]) == HSA_OP_MUL) * ((t21_a_af2_rr at [0]) == HSA_ND_BIN) * ((t21_a_af2_rr at [1]) == HSA_OP_AFTER) * (t21_e_af3 at [0]) * ((t21_a_af3 at [0]) == HSA_ND_BIN) * ((t21_a_af3 at [1]) == HSA_OP_AFTER) * (((t21_a_af3 at [3]) at [0]) == HSA_ND_AT) * (t21_e_dv at [0]) * (t21_e_ia at [0]) * (((t21_e_dv at [1]) at [1]) == HSA_OP_AFTER) * (((t21_e_ia at [1]) at [1]) == HSA_OP_AFTER)
+
+ask ["T21_C14_AFTER_PASS", t21_c14_ok]
+
+-- =============================================================================
+-- 3. C15 v0.7.0 EXACT RATIONALS (`kind=1`) & BARE-METAL FIPS 180-4 SHA-256 (`kind=2`)
+-- =============================================================================
+t21_src_rat = text(["dial(n, a, c) = ratio(n, 2 * (n + 1)) * (a * c + (1 - a) * (1 - c))", HSI_NL, "ask dial(4, ratio(1, 2), ratio(1, 3))", HSI_NL, "ask [ratio_num(ratio(6, 9)), ratio_den(ratio(6, 9)), ratio(2, 1) == 2, -ratio(3, 4) < ratio(1, 2)]"])
+t21_r_rat   = hsb_compile_src(t21_src_rat)
+
+t21_src_dig = text(["ask text(digest(", HSI_DQ, "इत्यपि", HSI_DQ, "), 16)", HSI_NL, "ask digest(", HSI_DQ, "abc", HSI_DQ, ") == digest(", HSI_DQ, "abc", HSI_DQ, ")"])
+t21_r_dig   = hsb_compile_src(t21_src_dig)
+
+t21_rd_ok = hsb_compile_ok(t21_r_rat) * hsb_verify_native_elf(hsb_compile_elf(t21_r_rat)) * hsb_compile_ok(t21_r_dig) * hsb_verify_native_elf(hsb_compile_elf(t21_r_dig))
+
+ask ["T21_C15_RATIO_DIGEST_PASS", t21_rd_ok]
+
+-- =============================================================================
+-- 4. C15 v0.7.0 HOLDINGS (`kind=3`), `after`, `holding_jump` & BILINGUAL BIT-EXACT IDENTITY
+-- =============================================================================
+t21_src_hld = text(["h = read(holding(8, [7]), 997, 1)", HSI_NL, "ask holding_jump(h, 3, 5, 2, 7, 1000000000000)", HSI_NL, "ask ((holding(4, [1]) after 1) + 2 * (holding(4, [1]) after 2)) at ", HSI_DQ, "steps", HSI_DQ, HSI_NL, "ask [length(h), total(h), total([1, 2, 3]), h at [0], holding_mod(997, [7, 0]) at 0]"])
+t21_r_hld   = hsb_compile_src(t21_src_hld)
+
+t21_src_bi_dv = text(["कार्यम् sh(k) = holding(4, [1]) अनन्तरम् k", HSI_NL, "पृच्छ sh(2)"])
+t21_src_bi_ia = text(["kāryam sh(k) = holding(4, [1]) anantaram k", HSI_NL, "pṛccha sh(2)"])
+t21_r_bi_dv   = hsb_compile_src(t21_src_bi_dv)
+t21_r_bi_ia   = hsb_compile_src(t21_src_bi_ia)
+
+t21_hld_ok = hsb_compile_ok(t21_r_hld) * hsb_verify_native_elf(hsb_compile_elf(t21_r_hld)) * hsb_compile_ok(t21_r_bi_dv) * hsb_compile_ok(t21_r_bi_ia) * hsi_bin_eq(hsb_compile_elf(t21_r_bi_dv), hsb_compile_elf(t21_r_bi_ia))
+
+ask ["T21_C15_HOLDING_JUMP_PASS", t21_hld_ok]
+
+-- =============================================================================
+-- 5. PLANTED FAULTS (ARITY VIOLATIONS REFUSED & CORRUPTED ELF CAUGHT!)
+-- =============================================================================
+t21_f_rat1 = hsb_compile_src("ask ratio(1)")
+t21_f_dig0 = hsb_compile_src("ask digest()")
+t21_f_hld1 = hsb_compile_src("ask holding(4)")
+t21_f_hj2  = hsb_compile_src("ask holding_jump(holding(4, [1]), 1)")
+t21_f_bad  = hss_corrupt_byte(hsb_compile_elf(t21_r_hld), 0, 0)
+
+t21_faults_ok = (hsb_compile_ok(t21_f_rat1) == 0) * (hsb_compile_err(t21_f_rat1) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t21_f_dig0) == 0) * (hsb_compile_err(t21_f_dig0) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t21_f_hld1) == 0) * (hsb_compile_err(t21_f_hld1) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t21_f_hj2) == 0) * (hsb_compile_err(t21_f_hj2) == HSB_ERR_UNDEF_FN) * (hsb_verify_native_elf(t21_f_bad) == 0)
+
+ask ["T21_PLANTED_FAULTS_PASS", t21_faults_ok]
