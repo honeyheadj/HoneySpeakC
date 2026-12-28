@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# HoneySpeakC v0.9.0 Self-Hosting 3-Stage Bootstrap, Native Witness, Native Graphify & Layers 1-12 Verifier
+# HoneySpeakC v1.0.0 Self-Hosting 3-Stage Bootstrap, Arbitrary-Precision BigInt,
+# 2-Arg bytes(val,n), Native Silicon Compiler (out/hsc_silicon.elf), Witness, Graphify & Layers 1-12 Verifier
 # File: /home/kingchipo/AGDEV/honeyspeakc/tests/verify_bootstrap.sh
 # 100% Pure Bash + POSIX awk + Pure-HoneySpeak native ELFs (0 Rust/C/C++/LLVM/Python/JS).
 # Usage: ./tests/verify_bootstrap.sh [--rebuild-stage0]
@@ -11,14 +12,14 @@ HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
 HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
 SNAP_CLI="${HSC_STAGE0_CLI:-$ROOT/honeyspeakc.sh}"
-SEED_ELF="${HSC_STAGE0_ELF:-/tmp/hsc_v080_seed.elf}"
+SEED_ELF="${HSC_STAGE0_ELF:-/tmp/hsc_v090_seed.elf}"
 
 REBUILD_S0=0
 if [[ "${1:-}" == "--rebuild-stage0" ]]; then
   REBUILD_S0=1
 fi
 
-TMPD="$(mktemp -d "/tmp/hsc_v9_agent1_verify_${$}_XXXXXX")"
+TMPD="$(mktemp -d "/tmp/hsc_v10_verify_${$}_XXXXXX")"
 trap 'rm -rf "${TMPD:-}"' EXIT
 
 die() { echo "BOOTSTRAP_VERIFY_FAIL: $*" >&2; exit 1; }
@@ -30,17 +31,18 @@ S3="$ROOT/out/hsc_compile_s3.elf"
 FINAL="$ROOT/out/hsc_compile.elf"
 PROG="$ROOT/progs/hsc_compiler.hny"
 
-echo "=== [1/14] Pre-Run Prediction Sheets (23, 25, 27) & Zero-Slow-Stepping Audit ==="
+echo "=== [1/16] Pre-Run Prediction Sheets (23, 25, 27, 28) & Zero-Slow-Stepping Audit ==="
 (cd "$ROOT" && sha256sum -c tests/23_self_host_bootstrap.pred.sha256)
 (cd "$ROOT" && sha256sum -c tests/25_self_host_v080_full.pred.sha256)
 (cd "$ROOT" && sha256sum -c tests/27_v090_gcd_witness_graphify.pred.sha256)
-for sp in "$PROG" "$ROOT/progs/treeshaker.hny" "$ROOT/progs/graphify.hny"; do
+(cd "$ROOT" && sha256sum -c tests/28_v100_bigint_native_silicon.pred.sha256)
+for sp in "$PROG" "$ROOT/progs/treeshaker.hny" "$ROOT/progs/graphify.hny" "$ROOT/progs/hsc_silicon_cli.hny"; do
   SA_OUT="$("$ROOT/audit_stepping.sh" --strict --c7-check "$sp")"
   echo "$SA_OUT"
   grep -q 'unlabelled_until=0 c7_verified=1 status=CLEAN' <<< "$SA_OUT" || die "stepping audit not CLEAN: $sp"
 done
 
-echo "=== [2/14] Stage 0 -> Stage 1 -> Stage 2 -> Stage 3 Fixed-Point Bootstrap ==="
+echo "=== [2/16] Stage 0 -> Stage 1 -> Stage 2 -> Stage 3 Fixed-Point Bootstrap ==="
 mkdir -p "$ROOT/out"
 if (( REBUILD_S0 == 1 )) || [[ ! -x "$S1" ]]; then
   t0="$(now_ms)"
@@ -92,7 +94,7 @@ readelf -h -l "$FINAL" | grep -q 'X86-64' || die "readelf X86-64 check failed"
 readelf -h "$FINAL" | grep -q '0x400078' || die "readelf entry point 0x400078 check failed"
 echo "[OK] TRUE 3-STAGE BOOTSTRAP FIXED POINT PROVEN: SHA-256(S2) == SHA-256(S3) == $SHA2 ($SZ2 B, S1->S2=${S1_TO_2_MS}ms, S2->S3=${S2_TO_3_MS}ms)"
 
-echo "=== [3/14] Target 1: Native Compilation of progs/treeshaker.hny & 5 MiB Unified Bundle SHA-256 ==="
+echo "=== [3/16] Target 1: Native Compilation of progs/treeshaker.hny & 5 MiB Unified Bundle SHA-256 ==="
 t0="$(now_ms)"
 TS_CMSG="$("$FINAL" "$ROOT/progs/treeshaker.hny" "$TMPD/ts_nat.elf" 0)"
 t1="$(now_ms)"
@@ -184,7 +186,7 @@ while IFS= read -r _l; do
 done < "$HS_ROOT/libs.list"
 cat "${HS46_LIST[@]}" > "$TMPD/hs46.hny"
 
-echo "=== [4/14] Target 2: Layer 1 Unmodified core.hny External Sandhi (78 defs, 5 families + chk64 wall=3) ==="
+echo "=== [4/16] Target 2: Layer 1 Unmodified core.hny External Sandhi (78 defs, 5 families + chk64 wall=3) ==="
 SANDHI_ENTRY='text([todeva(jn(fromany(arg_str(1)), fromany(arg_str(2)), 1)), text(9), toiast(jn(fromany(arg_str(1)), fromany(arg_str(2)), 1))])'
 "$TMPD/ts_nat.elf" "$HS_ROOT/src/unified/core.hny" "$SANDHI_ENTRY" "$TMPD/sandhi.hny" "$TMPD/sandhi.st" >/dev/null
 t0="$(now_ms)"
@@ -216,7 +218,7 @@ W_RC=0; "$TMPD/sandhi.elf" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 [[ "$W_RC" -eq 3 ]] || die "Sandhi chk64 wall failed (rc=$W_RC)"
 echo "[OK] Target 2 core.hny sandhi compiled in ${SANDHI_CMP_MS}ms; 5/5 families Deva==IAST==hny + chk64 wall=3"
 
-echo "=== [5/14] Target 3: Layer 2 Unmodified Anustubh Meter (58 defs, allow_until=1) ==="
+echo "=== [5/16] Target 3: Layer 2 Unmodified Anustubh Meter (58 defs, allow_until=1) ==="
 cat "$HS_ROOT/src/unified/core.hny" "$HS_ROOT/src/unified/native_sound_agent.hny" "$HS_ROOT/src/unified/snd_pcm_dict.hny" > "$TMPD/meter_b.hny"
 METER_ENTRY='[sd_anustubh_count(arg_str(1)), sd_anustubh_ok(arg_str(1)), sd_anustubh_wall(arg_str(1)), nsa_chandas_pattern(arg_str(1))]'
 "$TMPD/ts_nat.elf" "$TMPD/meter_b.hny" "$METER_ENTRY" "$TMPD/meter.hny" "$TMPD/meter.st" >/dev/null
@@ -232,7 +234,7 @@ MB="$("$TMPD/meter.elf" "धर्मक्षेत्रे कुरुक्
 [[ "$MD" == "$MI" && "$MD" == "[16, 1, 0, GGGGLGGGLLGGLGLG]" && "$MB" == "[8, 0, 1, GGGGLGGG]" ]] || die "Meter failed: md=($MD) mi=($MI) mb=($MB)"
 echo "[OK] Target 3 Anustubh meter compiled in ${METER_CMP_MS}ms; BG 1.1=$MD (Deva==IAST) + broken=$MB"
 
-echo "=== [6/14] Target 4: Layer 3 Unmodified rupa_engine.hny (lat/noun/form/passive, Deva==IAST) ==="
+echo "=== [6/16] Target 4: Layer 3 Unmodified rupa_engine.hny (lat/noun/form/passive, Deva==IAST) ==="
 cat "$HS_ROOT/src/unified/core.hny" "$HS_ROOT/src/unified/rupa_engine.hny" > "$TMPD/rupa_b.hny"
 RUPA_ENTRY='[todeva(lat(fromany(arg_str(1)), 0)), toiast(lat(fromany(arg_str(1)), 0)), todeva(noun(fromany(arg_str(2)), 0)), toiast(noun(fromany(arg_str(2)), 0)), todeva(form(fromany(arg_str(3)), 1, 0, 0)), toiast(form(fromany(arg_str(3)), 1, 0, 0)), todeva(passive(fromany(arg_str(1)), 0, 0)), toiast(passive(fromany(arg_str(1)), 0, 0))]'
 "$TMPD/ts_nat.elf" "$TMPD/rupa_b.hny" "$RUPA_ENTRY" "$TMPD/rupa.hny" "$TMPD/rupa.st" >/dev/null
@@ -248,7 +250,7 @@ t3="$(now_ms)"
 [[ "$RD" == "$RI" && "$RD" == "[भवति, bhavati, देवः, devaḥ, भवति, bhavati, भूयते, bhūyate]" ]] || die "Rupa failed: rd=($RD) ri=($RI)"
 echo "[OK] Target 4 Layer 3 rupa_engine compiled in ${RUPA_CMP_MS}ms ($RP_CMSG, stats=$(tr -d '\n' < "$TMPD/rupa.st")), ran in $((t3-t2))ms: $RD"
 
-echo "=== [7/14] Target 5: Layer 4 Unmodified paricaya_any (743 defs, 0-arg memo + growable heap, bit-exact vs honeyspeak.sh word) ==="
+echo "=== [7/16] Target 5: Layer 4 Unmodified paricaya_any (743 defs, 0-arg memo + growable heap, bit-exact vs honeyspeak.sh word) ==="
 L4_ENTRY='bytes(text([paricaya_any(arg_str(1)), text(10)]))'
 "$TMPD/ts_nat.elf" "$TMPD/hs46.hny" "$L4_ENTRY" "$TMPD/l4.hny" "$TMPD/l4.st" >/dev/null
 t0="$(now_ms)"
@@ -268,7 +270,7 @@ cmp -s "$TMPD/l4_deva.out" "$TMPD/l4_ref_deva.out" || die "Layer 4 paricaya_any 
 cmp -s "$TMPD/l4_iast.out" "$TMPD/l4_ref_iast.out" || die "Layer 4 paricaya_any IAST != honeyspeak.sh word!"
 echo "[OK] Target 5 Layer 4 paricaya_any compiled in ${L4_CMP_MS}ms ($L4_CMSG, stats=$(tr -d '\n' < "$TMPD/l4.st")), ran in ${L4_RUN_MS}ms / $((t4-t3))ms; Deva==IAST==honeyspeak.sh word SHA-256=$(sha256sum "$TMPD/l4_deva.out" | awk '{print $1}')"
 
-echo "=== [8/14] Target 6: Layer 10 Unmodified nsa_msg_digest_hex/agree AND snd_pcm_dict (sd_dial_c2 + sd_anustubh_weights) ==="
+echo "=== [8/16] Target 6: Layer 10 Unmodified nsa_msg_digest_hex/agree AND snd_pcm_dict (sd_dial_c2 + sd_anustubh_weights) ==="
 cat "$HS_ROOT/src/unified/core.hny" "$HS_ROOT/src/unified/native_sound_agent.hny" > "$TMPD/l10a_b.hny"
 L10A_ENTRY='[nsa_msg_digest_hex(arg_str(1)), nsa_msg_digest_hex(arg_str(2)), nsa_msg_agree(arg_str(1), arg_str(2)), nsa_msg_agree(arg_str(1), "अन्यत्")]'
 "$TMPD/ts_nat.elf" "$TMPD/l10a_b.hny" "$L10A_ENTRY" "$TMPD/l10a.hny" "$TMPD/l10a.st" >/dev/null
@@ -298,7 +300,7 @@ printf '\nask [sd_dial_c2(6, ratio(1, 2), ratio(1, 3)), sd_dial_c2(4, ratio(3, 4
 "$HNY" run "$TMPD/l10b_ref.hny" | grep -qF "$L10B_D" || die "Layer 10b snd_pcm_dict != hny!"
 echo "[OK] Target 6 Layer 10 digest (${L10A_CMP_MS}ms) & snd_pcm_dict (${L10B_CMP_MS}ms) both bit-exact vs hny!"
 
-echo "=== [9/14] Target 7: Layer 11 world_export.hny (WGSL/GLSL/USDA) & Layer 12 world_esfr.hny (4D-ESFR WGSL) ==="
+echo "=== [9/16] Target 7: Layer 11 world_export.hny (WGSL/GLSL/USDA) & Layer 12 world_esfr.hny (4D-ESFR WGSL) ==="
 L11_ENTRY='bytes(we_export_word(arg_str(1), sg_add_op_sanskrit(sg_add_op_sanskrit(sg_add_inst_sanskrit(sg_add_prim(sg_empty, sg_prim_sanskrit("गोलः", "सुवर्णेन", 14, 14, 14)), 0, "काचेन", 28, 18, 0), "न्यासः", 0, 0 - 1, 0 - 16, 18, 0), "सन्धिः", 1, 2, 6, 0, 0), 3, cm_lens_preset("चित्रपटः", [0, 38, 0 - 104], [6, 18, 0]), [120, 190, 0 - 110], [255, 244, 224], [1, 36, 40, 0 - 30, 255, 190, 110, 220], 0))'
 "$TMPD/ts_nat.elf" "$TMPD/hs46.hny" "$L11_ENTRY" "$TMPD/l11.hny" "$TMPD/l11.st" >/dev/null
 t0="$(now_ms)"
@@ -335,7 +337,7 @@ L12_RUN_MS=$((t3 - t2))
 cmp -s "$TMPD/nat_esfr.wgsl" "$TMPD/ref_esfr.wgsl" || die "Layer 12 4D-ESFR WGSL != honeyspeak.sh esfr!"
 echo "[OK] Target 7b Layer 12 world_esfr compiled in ${L12_CMP_MS}ms ($L12_CMSG, stats=$(tr -d '\n' < "$TMPD/l12.st")), ran in ${L12_RUN_MS}ms: 4D-ESFR=$(stat -c '%s' "$TMPD/nat_esfr.wgsl")B SHA-256==honeyspeak.sh"
 
-echo "=== [10/14] Target 8a: Phase 1 + Phase 2 General Programs & Bilingual Deva == IAST ==="
+echo "=== [10/16] Target 8a: Phase 1 + Phase 2 General Programs & Bilingual Deva == IAST ==="
 cat > "$TMPD/p1.hny" <<'EOF'
 fact(n) = [n * fact(n - 1), 1] at [n <= 1]
 fib(n) = [fib(n - 1) + fib(n - 2), n] at [n <= 1]
@@ -403,7 +405,7 @@ P2_EXP=$(printf '[1, 2, [3, 4]]\nHello इत्यपि!\n-12345\nff\nWorld\n�
 [[ "$(cat "$TMPD/p2_out.txt")" == "Hello-World!" ]] || die "p2 file I/O mismatch"
 echo "[OK] Target 8a Phase 1 & Phase 2 general programs + bilingual ELF verified"
 
-echo "=== [11/14] Target 8b: Tag-3 v0.8.0/v0.9.0 Unit Suite (incl. #48 gcd & #49 lcm), Growable-Heap Stress & Runtime Walls ==="
+echo "=== [11/16] Target 8b: Tag-3 v0.8.0/v0.9.0 Unit Suite (incl. #48 gcd & #49 lcm), Growable-Heap Stress & Runtime Walls ==="
 cat > "$TMPD/p3.hny" <<'EOF'
 H1 = holding(4, [1, 2, 3])
 H2 = holding_mod(1000003, [7, 11, 13, 17])
@@ -470,9 +472,201 @@ check_rwall "gcd_rat"       "ask gcd(ratio(1, 2), 2)"
 check_rwall "lcm_str"       'ask lcm(2, "b")'
 check_rwall "lcm_list"      "ask lcm(2, [1])"
 check_rwall "lcm_rat"       "ask lcm(2, ratio(1, 2))"
-echo "[OK] Target 8b v0.9.0 49-routine runtime (ratio/quotients/convergents/read2/gcd/lcm/digest/holding/after/holding_jump 10^12 in ${HJ_MS}ms, 384 MiB growable heap, bilingual अनन्तरम्==anantaram, 11/11 runtime walls=3)"
+echo "[OK] Target 8b v0.9.0 runtime (ratio/quotients/convergents/read2/gcd/lcm/digest/holding/after/holding_jump 10^12 in ${HJ_MS}ms, 384 MiB growable heap, bilingual अनन्तरम्==anantaram, 11/11 runtime walls=3)"
 
-echo "=== [12/14] Target 9: Unmodified C13 32-Family Witness Compiler (out/hsc_witness.elf) ==="
+echo "=== [12/16] Target 8c: v1.0.0 65-Routine Arbitrary-Precision BigInt (Tag-3 kind=4), 2-Arg bytes(val,n) & 10 BigInt/Bytes2 Walls ==="
+cat > "$TMPD/p4_big.hny" <<'EOF'
+P61M = 2305843009213693951
+P61  = 2305843009213693952
+M61  = 0 - 2305843009213693952
+B30  = 10 ^ 30
+B1608 = 256 ^ 1608
+ask [P61M + 1 == P61, (P61M + 1) - 1 == P61M, -M61 == P61, -(P61M + 1) == M61, B30 - B30 == 0, zero(B30), zero(B30 - B30)]
+ask [B30 == 1000000000000000000000000000000, text(B30, 10) == "1000000000000000000000000000000", text(0 - B30, 10) == "-1000000000000000000000000000000"]
+ask [length(B1608), length(B1608 - 1), (B1608 div (256 ^ 1600)) == (256 ^ 8), (256 ^ 8) == 18446744073709551616]
+ask [65537 * 786433 * 998244353 == 51449972667863334913, 65537 * 786433 * 998244353]
+ask [((0 - 100000000000000000000) div 3) == (0 - 33333333333333333334), (0 - 100000000000000000000) mod 3]
+ask [((0 - 100000000000000000000) div 10000000000000000000) == (0 - 10), (0 - 100000000000000000000) mod 10000000000000000000]
+ask [((0 - 100000000000000000001) div 10000000000000000000) == (0 - 11), ((0 - 100000000000000000001) mod 10000000000000000000) == 9999999999999999999]
+ask [gcd(B30, 10 ^ 25) == (10 ^ 25), lcm(10 ^ 15, (10 ^ 15) + 1) == 1000000000000001000000000000000]
+ask [text((256 ^ 10) + 17, 16) == "100000000000000000011", text(0 - ((256 ^ 10) + 17), 16) == "-100000000000000000011"]
+ask [read("1000000000000000000000000000000", 10) == B30, read("-1000000000000000000000000000000", 10) == (0 - B30), read("100000000000000000011", 16) == ((256 ^ 10) + 17)]
+ask [(0 - B30) < 0, 0 < B30, B30 > (10 ^ 29), (0 - B30) < (0 - (10 ^ 29)), (10 ^ 20) * (10 ^ 20) == (10 ^ 40)]
+ask ((256 ^ 16) + 12345) div ((256 ^ 8) + 7)
+ask ((256 ^ 16) + 12345) mod ((256 ^ 8) + 7)
+EOF
+"$FINAL" "$TMPD/p4_big.hny" "$TMPD/p4_big.elf" 0 >/dev/null
+chmod +x "$TMPD/p4_big.elf"
+"$TMPD/p4_big.elf" > "$TMPD/p4_nat.out"
+"$HNY" run "$TMPD/p4_big.hny" --values > "$TMPD/p4_hny.out"
+cmp -s "$TMPD/p4_nat.out" "$TMPD/p4_hny.out" || { diff -u "$TMPD/p4_hny.out" "$TMPD/p4_nat.out"; die "v1.0.0 BigInt native != ~/bin/hny!"; }
+
+cat > "$TMPD/p4_amm.hny" <<'EOF'
+B30 = 10 ^ 30
+ask [abs(0 - B30) == B30, min(B30, 0 - B30) == (0 - B30), max(B30, 5) == B30, min(5, B30) == 5, max(0 - B30, 0 - 5) == (0 - 5)]
+EOF
+"$FINAL" "$TMPD/p4_amm.hny" "$TMPD/p4_amm.elf" 0 >/dev/null
+chmod +x "$TMPD/p4_amm.elf"
+[[ "$("$TMPD/p4_amm.elf")" == "[1, 1, 1, 1, 1]" ]] || die "v1.0.0 BigInt abs/min/max failed"
+
+cat > "$TMPD/p4_b2.hny" <<'EOF'
+ask bytes(65 * 65536 + 0 * 256 + 66, 3)
+ask bytes(0, 4)
+ask bytes(256 + 65, 1)
+ask bytes(1, 0)
+ask bytes((256 ^ 10) + 65, 11)
+EOF
+"$FINAL" "$TMPD/p4_b2.hny" "$TMPD/p4_b2.elf" 0 >/dev/null
+chmod +x "$TMPD/p4_b2.elf"
+"$TMPD/p4_b2.elf" > "$TMPD/p4_b2_nat.bin"
+"$HNY" run "$TMPD/p4_b2.hny" --bytes > "$TMPD/p4_b2_hny.bin"
+cmp -s "$TMPD/p4_b2_nat.bin" "$TMPD/p4_b2_hny.bin" || die "v1.0.0 bytes(val, n) != ~/bin/hny --bytes!"
+B2_HEX="$(od -An -tx1 -v "$TMPD/p4_b2_nat.bin" | tr -d ' \n')"
+[[ "$B2_HEX" == "41004200000000410100000000000000000041" ]] || die "v1.0.0 bytes(val, n) bad hex: $B2_HEX"
+
+check_rwall "len_neg_big"   "ask length(0 - (10 ^ 30))"
+check_rwall "bytes2_neg"    "ask bytes(0 - 1, 4)"
+check_rwall "bytes2_negbig" "ask bytes(0 - (10 ^ 30), 4)"
+check_rwall "bytes2_neglen" "ask bytes(1, 0 - 1)"
+check_rwall "bytes2_str"    'ask bytes("abc", 3)'
+check_rwall "big_div0"      "ask (10 ^ 30) div 0"
+check_rwall "big_div_neg"   "ask (10 ^ 30) div (0 - 3)"
+check_rwall "big_mod0"      "ask (10 ^ 30) mod 0"
+check_rwall "big_mod_neg"   "ask (10 ^ 30) mod (0 - 3)"
+check_rwall "pow_neg"       "ask 2 ^ (0 - 1)"
+echo "[OK] Target 8c v1.0.0 BigInt (10^30, 256^1608, Garner CRT, neg div/mod, gcd/lcm, text/read, abs/min/max) == ~/bin/hny; bytes(val,n) 19B exact ($B2_HEX); 10/10 BigInt/bytes2 walls=3"
+
+echo "=== [13/16] Target 9: Unified Native Bare-Metal Silicon Compiler (progs/hsc_silicon_cli.hny -> out/hsc_silicon.elf) & 100% SHA-256 Parity ==="
+SIL_ELF="$ROOT/out/hsc_silicon.elf"
+cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_treeshake.hny" "$ROOT/src/hsc_jump_lower.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_crt_clocks.hny" "$ROOT/src/hsc_geometry.hny" "$ROOT/src/hsc_epistemic_abi.hny" "$ROOT/src/hsc_model_physics.hny" "$ROOT/src/hsc_scout_silicon.hny" "$ROOT/src/hsc_witness_compiler.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_native_x86.hny" "$ROOT/progs/hsc_silicon_cli.hny" > "$TMPD/sil_bundle.hny"
+"$TMPD/ts_nat.elf" "$TMPD/sil_bundle.hny" 'bytes(hscli_main())' "$TMPD/sil_shaken.hny" "$TMPD/sil_shaken.st" >/dev/null
+t0="$(now_ms)"
+SIL_CMSG="$("$FINAL" "$TMPD/sil_shaken.hny" "$SIL_ELF" 1)"
+t1="$(now_ms)"
+chmod +x "$SIL_ELF"
+SIL_CMP_MS=$((t1 - t0))
+readelf -h "$SIL_ELF" | grep -q 'X86-64' || die "hsc_silicon.elf readelf X86-64 failed"
+readelf -h "$SIL_ELF" | grep -q '0x400078' || die "hsc_silicon.elf entry 0x400078 failed"
+
+SIL_CHECKS=0
+sil_cmp_file() {
+  local lbl="$1"; shift
+  local -a sa=() ca=()
+  local m=0
+  while [[ $# -gt 0 ]]; do
+    if [[ "$1" == "--" ]]; then m=1; shift; continue; fi
+    if (( m == 0 )); then sa+=("$1"); else ca+=("$1"); fi
+    shift
+  done
+  "$SIL_ELF" "${sa[@]}" > "$TMPD/s_${lbl}.sil"
+  "${ca[@]}" -o "$TMPD/s_${lbl}.cli"
+  cmp -s "$TMPD/s_${lbl}.sil" "$TMPD/s_${lbl}.cli" || die "hsc_silicon.elf SHA-256 mismatch on $lbl"
+  [[ -s "$TMPD/s_${lbl}.sil" ]] || die "hsc_silicon.elf empty output on $lbl"
+  SIL_CHECKS=$((SIL_CHECKS + 1))
+}
+sil_cmp_out() {
+  local lbl="$1"; shift
+  local -a sa=() ca=()
+  local m=0
+  while [[ $# -gt 0 ]]; do
+    if [[ "$1" == "--" ]]; then m=1; shift; continue; fi
+    if (( m == 0 )); then sa+=("$1"); else ca+=("$1"); fi
+    shift
+  done
+  "$SIL_ELF" "${sa[@]}" > "$TMPD/s_${lbl}.sil"
+  "${ca[@]}" > "$TMPD/s_${lbl}.cli"
+  cmp -s "$TMPD/s_${lbl}.sil" "$TMPD/s_${lbl}.cli" || die "hsc_silicon.elf SHA-256 mismatch on $lbl"
+  [[ -s "$TMPD/s_${lbl}.sil" ]] || die "hsc_silicon.elf empty output on $lbl"
+  SIL_CHECKS=$((SIL_CHECKS + 1))
+}
+
+# 6 SPIR-V 1.3 shaders (+ kind=3 choice-gate)
+sil_cmp_file "spv1d"   spirv 1 64 1 997 1 3 5 0 7 11 -- "$ROOT/honeyspeakc.sh" spirv --kind 1 --w 64 --h 1 --m 997 --ticks 1 --c0 3 --cr 5 --cl 0 --bias 7 --seed 11
+sil_cmp_file "spvgate" spirv 3 64 1 997 1 3 5 0 7 11 -- "$ROOT/honeyspeakc.sh" spirv --kind 3 --w 64 --h 1 --m 997 --ticks 1 --c0 3 --cr 5 --cl 0 --bias 7 --seed 11
+sil_cmp_file "crtspv"  crt-spv 65537 786433 64 3 5 7 -- "$ROOT/honeyspeakc.sh" crt --target spv --p1 65537 --p2 786433 --w 64 --c0 3 --cr 5 --bias 7
+sil_cmp_file "hexspv"  hex-spv 8 8 997 3 2           -- "$ROOT/honeyspeakc.sh" hex --target spv --w 8 --h 8 --m 997 --c0 3 --cn 2
+sil_cmp_file "cpespv"  model-cpe-spv 64 17           -- "$ROOT/honeyspeakc.sh" model-physics --target cpe-spv --w 64 --delta 17
+sil_cmp_file "scspv"   scout-spv 64 101              -- "$ROOT/honeyspeakc.sh" scout-silicon --target scout-spv --w 64 --base 101
+sil_cmp_file "icospv"  scout-ico-spv 4               -- "$ROOT/honeyspeakc.sh" scout-silicon --target ico-spv --r-sq 4
+
+# 14 Bare-Metal Silicon ELFs (+ wheel M5/M6/M7)
+sil_cmp_file "x86"     elf-x86 1000003 1000000000000 3 5 7 -- "$ROOT/honeyspeakc.sh" elf-x86 --m 1000003 --ticks 1000000000000 --c0 3 --bias 5 --seed 7
+sil_cmp_file "avx2"    elf-avx2 3 5 1 2 3 4 5 6 7 8        -- "$ROOT/honeyspeakc.sh" elf-avx2 --c0 3 --bias 5 --lanes 1,2,3,4,5,6,7,8
+sil_cmp_file "riscv"   elf-riscv 8 997 3 5 1               -- "$ROOT/honeyspeakc.sh" elf-riscv --w 8 --m 997 --c0 3 --bias 5 --seed 1
+sil_cmp_file "crtx86"  crt-x86 65537 786433 998244353 3 7 1000000000000 -- "$ROOT/honeyspeakc.sh" crt --target x86 --p1 65537 --p2 786433 --p3 998244353 --a 3 --seed 7 --ticks 1000000000000
+sil_cmp_file "pca31"   pca31 4 6 10                        -- "$ROOT/honeyspeakc.sh" pca31 --sq 4 --hex 6 --ten 10
+sil_cmp_file "wh5"     wheel 5                             -- "$ROOT/honeyspeakc.sh" wheel --k 5
+sil_cmp_file "wh6"     wheel 6                             -- "$ROOT/honeyspeakc.sh" wheel --k 6
+sil_cmp_file "wh7"     wheel 7                             -- "$ROOT/honeyspeakc.sh" wheel --k 7
+sil_cmp_file "judge"   judge-elf 4 1 6 3 12                -- "$ROOT/honeyspeakc.sh" judge-elf --m1 4 --r1 1 --m2 6 --r2 3 --q 12
+sil_cmp_file "cpeavx"  model-cpe-avx2 17 5                 -- "$ROOT/honeyspeakc.sh" model-physics --target cpe-avx2 --p1 17 --p2 5
+sil_cmp_file "ewx86"   model-ew-x86 3                      -- "$ROOT/honeyspeakc.sh" model-physics --target ew-x86 --n 3
+sil_cmp_file "fermat"  scout-fermat 998244347 8            -- "$ROOT/honeyspeakc.sh" scout-silicon --target fermat-x86 --base 998244347 --count 8
+sil_cmp_file "swheel"  scout-wheel 101                     -- "$ROOT/honeyspeakc.sh" scout-silicon --target wheel-avx2 --base 101
+sil_cmp_file "holo"    scout-holo 1 16                     -- "$ROOT/honeyspeakc.sh" scout-silicon --target holo-x86 --base 1 --count 16
+sil_cmp_file "snf"     scout-snf 1 12                      -- "$ROOT/honeyspeakc.sh" scout-silicon --target snf-x86 --base 1 --count 12
+sil_cmp_file "icox86"  scout-ico-x86 1 10 4                -- "$ROOT/honeyspeakc.sh" scout-silicon --target ico-x86 --base 1 --count 10 --r-sq 4
+
+# Execute bare-metal emitted Linux x86-64/AVX2 ELFs directly
+chmod +x "$TMPD"/s_*.sil
+sil_exec_rc() {
+  local lbl="$1" exp_rc="$2" exp_out="${3:-}"
+  local rc=0 out=""
+  out="$("$TMPD/s_${lbl}.sil")" || rc=$?
+  [[ "$rc" -eq "$exp_rc" ]] || die "emitted ELF $lbl expected rc=$exp_rc, got $rc"
+  if [[ -n "$exp_out" ]]; then
+    [[ "$out" == "$exp_out" ]] || die "emitted ELF $lbl expected out='$exp_out', got '$out'"
+  fi
+}
+sil_exec_rc "x86"    14
+sil_exec_rc "avx2"   148
+sil_exec_rc "crtx86" 29
+sil_exec_rc "pca31"  180
+sil_exec_rc "wh7"    43
+sil_exec_rc "judge"  1
+sil_exec_rc "cpeavx" 175
+sil_exec_rc "ewx86"  5
+sil_exec_rc "fermat" 1  "CCCPCCCC"
+sil_exec_rc "swheel" 91
+sil_exec_rc "holo"   15 "GRGGGGGGGGGGGGGG"
+sil_exec_rc "snf"    4  "EEOEEOEEOEEO"
+sil_exec_rc "icox86" 2  "IIOOOOOOOO"
+
+# Verilog RTL & Gate Summary
+sil_cmp_out "netv"     netlist 0 1 16 1 997 1000 3 5 7 11 13 -- "$ROOT/honeyspeakc.sh" netlist --kind 1 --w 16 --h 1 --m 997 --ticks 1000 --c0 3 --cr 5 --cl 7 --bias 11 --seed 13
+sil_cmp_out "netsum"   netlist 1 1 16 1 997 1000 3 5 7 11 13 -- "$ROOT/honeyspeakc.sh" netlist --summary --kind 1 --w 16 --h 1 --m 997 --ticks 1000 --c0 3 --cr 5 --cl 7 --bias 11 --seed 13
+sil_cmp_out "hexv"     hex-verilog 8 8 997 3 2               -- "$ROOT/honeyspeakc.sh" hex --target verilog --w 8 --h 8 --m 997 --c0 3 --cn 2
+
+# Jump .hny Emitters
+sil_cmp_out "jk1"      jump 1 16 1 997 1000 3 5 0 7 11     -- "$ROOT/honeyspeakc.sh" jump --kind 1 --w 16 --h 1 --m 997 --ticks 1000 --c0 3 --cr 5 --cl 0 --bias 7 --seed 11
+sil_cmp_out "jk2"      jump 2 16 1 997 1000 3 5 0 7 11     -- "$ROOT/honeyspeakc.sh" jump --kind 2 --w 16 --h 1 --m 997 --ticks 1000 --c0 3 --cr 5 --cl 0 --bias 7 --seed 11
+sil_cmp_out "jk3"      jump 3 16 1 997 1000 3 5 0 7 11     -- "$ROOT/honeyspeakc.sh" jump --kind 3 --w 16 --h 1 --m 997 --ticks 1000 --c0 3 --cr 5 --cl 0 --bias 7 --seed 11
+sil_cmp_out "jk4"      jump 4 16 1 997 1000 3 5 0 7 11     -- "$ROOT/honeyspeakc.sh" jump --kind 4 --w 16 --h 1 --m 997 --ticks 1000 --c0 3 --cr 5 --cl 0 --bias 7 --seed 11
+sil_cmp_out "crthny"   crt-hny 65537 786433 998244353 3 5 7 1000000000000 -- "$ROOT/honeyspeakc.sh" crt --target hny --a 3 --b 5 --seed 7 --ticks 1000000000000
+sil_cmp_out "hexhny"   hex-hny 8 8 997 1000000 3 2 7       -- "$ROOT/honeyspeakc.sh" hex --target hny --w 8 --h 8 --m 997 --ticks 1000000 --c0 3 --cn 2 --seed 7
+sil_cmp_out "gsb"      steel-bar 100                       -- "$ROOT/honeyspeakc.sh" steel-bar --n 100
+sil_cmp_out "mod1"     model-hny 1 3 8                     -- "$ROOT/honeyspeakc.sh" model-physics --target hny --mode 1 --a1 3 --a2 8
+sil_cmp_out "mod2"     model-hny 2 17 5                    -- "$ROOT/honeyspeakc.sh" model-physics --target hny --mode 2 --a1 17 --a2 5
+sil_cmp_out "mod3"     model-hny 3 10 12                   -- "$ROOT/honeyspeakc.sh" model-physics --target hny --mode 3 --a1 10 --a2 12
+
+# RTL Equivalence Prover (valid=1 + planted fault=0)
+RTL_V="$("$SIL_ELF" rtl-equiv 997 3 5 2 11 | tr -d '[:space:]')"
+RTL_F="$("$SIL_ELF" rtl-equiv 997 3 5 2 3 6 2 11 | tr -d '[:space:]')"
+[[ "$RTL_V" == "1" && "$RTL_F" == "0" ]] || die "hsc_silicon.elf rtl-equiv failed: valid=$RTL_V fault=$RTL_F"
+
+# 17/17 Bilingual Sanskrit Dispatch (Deva == IAST == honeyspeakc.sh)
+SIL_DEVA=( "मधुवाक्संकलकः" "संकलकः" "वृक्षशोधनम्" "लङ्घनम्" "कणकूटः" "शिलायन्त्रम्" "परिपथजालम्" "पदविभागः" "घटिकाचक्रम्" "षट्कोणम्" "प्रमाणपत्रम्" "एकीकरणम्" "क्षेत्रगणितम्" "शिलावेगः" "साक्ष्यसंकलकः" "वाक्यविन्यासः" "यन्त्रसंकलकः" )
+SIL_IAST=( "madhuvāksaṃkalakaḥ" "saṃkalakaḥ" "vṛkṣaśodhanam" "laṅghanam" "kaṇakūṭaḥ" "śilāyantram" "paripathajālam" "padavibhāgaḥ" "ghaṭikācakram" "ṣaṭkoṇam" "pramāṇapatram" "ekīkaraṇam" "kṣetragaṇitam" "śilāvegaḥ" "sākṣyasaṃkalakaḥ" "vākyavinyāsaḥ" "yantrasaṃkalakaḥ" )
+for idx in "${!SIL_DEVA[@]}"; do
+  _sd="$("$SIL_ELF" dispatch "${SIL_DEVA[$idx]}")"
+  _si="$("$SIL_ELF" dispatch "${SIL_IAST[$idx]}")"
+  _sc="$("$ROOT/honeyspeakc.sh" dispatch "${SIL_DEVA[$idx]}")"
+  [[ "$_sd" == "$_si" && "$_sd" == "$_sc" && "$_sd" == HONEYSPEAKC_V6\ id=${idx}\ * ]] || die "dispatch mismatch at id=$idx"
+done
+[[ -z "$("$SIL_ELF" dispatch "unknown_term")" ]] || die "dispatch unknown_term not empty"
+echo "[OK] Target 9 out/hsc_silicon.elf compiled in ${SIL_CMP_MS}ms ($SIL_CMSG, stats=$(tr -d '\n' < "$TMPD/sil_shaken.st")); ${SIL_CHECKS}/${SIL_CHECKS} SHA-256==hny + 13 live ELF execs + rtl-equiv(1/0) + 17/17 Deva==IAST dispatch"
+
+echo "=== [14/16] Target 10: Unmodified C13 32-Family Witness Compiler (out/hsc_witness.elf) ==="
 cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_witness_compiler.hny" > "$TMPD/wit_base.hny"
 cat >> "$TMPD/wit_base.hny" <<'EOF'
 hsx_w_sp(b) = ((b == 32) + (b == 9) + (b == 13)) > 0
@@ -520,9 +714,9 @@ printf '\nw_b = hsx_compile_bundle("%s")\nask bytes(w_b, length(w_b))\n' "$WIT_D
 cmp -s "$TMPD/w_d1.out" "$TMPD/w_hny.out" || die "hsc_witness.elf != ~/bin/hny!"
 WIT_BAD="$("$WIT_ELF" "अमान्यम् 123 ।")"
 grep -q $'^0\t0\t0\t0$' <<< "$WIT_BAD" || die "hsc_witness.elf did not refuse malformed witness"
-echo "[OK] Target 9 out/hsc_witness.elf compiled in ${WIT_CMP_MS}ms ($WIT_CMSG, stats=$(tr -d '\n' < "$TMPD/wit_shaken.st")); Deva==IAST==--file==hny + fault refused"
+echo "[OK] Target 10 out/hsc_witness.elf compiled in ${WIT_CMP_MS}ms ($WIT_CMSG, stats=$(tr -d '\n' < "$TMPD/wit_shaken.st")); Deva==IAST==--file==hny + fault refused"
 
-echo "=== [13/14] Target 10: Self-Hosted Native Unified Graphify Builder (progs/graphify.hny -> out/hsc_graphify.elf) ==="
+echo "=== [15/16] Target 11: Self-Hosted Native Unified Graphify Builder (progs/graphify.hny -> out/hsc_graphify.elf) ==="
 GR_ELF="$ROOT/out/hsc_graphify.elf"
 t0="$(now_ms)"
 GR_CMSG="$("$FINAL" "$ROOT/progs/graphify.hny" "$GR_ELF" 0)"
@@ -542,9 +736,9 @@ t3="$(now_ms)"
 GR_RUN_MS=$((t3 - t2))
 grep -q '^GRAPHIFY_NATIVE_OK: files=4 ' <<< "$GR_OUT" || die "hsc_graphify.elf bad output: $GR_OUT"
 jq -e '.directed == false and .multigraph == false and .graph.schema_version == 1 and (.nodes|length) > 500 and (.links|length) > 1000 and ([.links[] | select(.source == .target)] | length) == 0' "$TMPD/gr_mini.json" >/dev/null || die "hsc_graphify.elf JSON schema check failed"
-echo "[OK] Target 10 out/hsc_graphify.elf compiled in ${GR_CMP_MS}ms ($GR_CMSG), mini-graph in ${GR_RUN_MS}ms: $GR_OUT (jq valid, 0 self-loops)"
+echo "[OK] Target 11 out/hsc_graphify.elf compiled in ${GR_CMP_MS}ms ($GR_CMSG), mini-graph in ${GR_RUN_MS}ms: $GR_OUT (jq valid, 0 self-loops)"
 
-echo "=== [14/14] Planted-Fault Refusal (6 Compile-Time Negative Tests) ==="
+echo "=== [16/16] Planted-Fault Refusal (8 Compile-Time Negative Tests) ==="
 check_fault() {
   local name="$1" code="$2" src="$3"
   printf '%s\n' "$src" > "$TMPD/flt_${name}.hny"
@@ -564,7 +758,9 @@ check_fault "arity_mismatch"    7 "sq(x) = x * x; ask sq(1, 2)"
 check_fault "undef_var"         8 "ask no_such_var + 1"
 check_fault "dup_fn"            3 "f(x) = x; f(x) = x + 1; ask f(1)"
 check_fault "syntax_err"        1 "ask 1 + * 2"
+check_fault "bytes_0arg"        6 "ask bytes()"
+check_fault "bytes_3arg"        6 "ask bytes(1, 2, 3)"
 
 echo "================================================================="
-echo "ALL_BOOTSTRAP_V090_CHECKS_PASSED: S2==S3=$SHA2 (${SZ2}B) S1->S2=${S1_TO_2_MS}ms S2->S3=${S2_TO_3_MS}ms ts=${TS_CMP_MS}ms sandhi=${SANDHI_CMP_MS}ms meter=${METER_CMP_MS}ms rupa=${RUPA_CMP_MS}ms L4=${L4_CMP_MS}ms/${L4_RUN_MS}ms L10=${L10A_CMP_MS}ms/${L10B_CMP_MS}ms L11=${L11_CMP_MS}ms/${L11_RUN_MS}ms L12=${L12_CMP_MS}ms/${L12_RUN_MS}ms hj12=${HJ_MS}ms wit=${WIT_CMP_MS}ms graphify=${GR_CMP_MS}ms/${GR_RUN_MS}ms faults=6/6"
+echo "ALL_BOOTSTRAP_V100_CHECKS_PASSED: S2==S3=$SHA2 (${SZ2}B) S1->S2=${S1_TO_2_MS}ms S2->S3=${S2_TO_3_MS}ms ts=${TS_CMP_MS}ms sandhi=${SANDHI_CMP_MS}ms meter=${METER_CMP_MS}ms rupa=${RUPA_CMP_MS}ms L4=${L4_CMP_MS}ms/${L4_RUN_MS}ms L10=${L10A_CMP_MS}ms/${L10B_CMP_MS}ms L11=${L11_CMP_MS}ms/${L11_RUN_MS}ms L12=${L12_CMP_MS}ms/${L12_RUN_MS}ms hj12=${HJ_MS}ms sil=${SIL_CMP_MS}ms(${SIL_CHECKS}/${SIL_CHECKS}+17disp) wit=${WIT_CMP_MS}ms graphify=${GR_CMP_MS}ms/${GR_RUN_MS}ms faults=8/8"
 echo "================================================================="

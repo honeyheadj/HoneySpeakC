@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v0.9.0 — Sovereign Self-Hosted Compiler CLI
-# Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny`) + 5 self-hosted native ELFs ONLY.
+# HoneySpeakC (`मधुवाक्संकलकः`) v1.0.0 — Sovereign Self-Hosted Compiler CLI
+# Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny` Law-L1 referee) + 6 self-hosted native ELFs ONLY.
 # ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JavaScript.
 
 set -euo pipefail
@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
 HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
-HSC_VER="v$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.9.0')"
+HSC_VER="v$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '1.0.0')"
 HSC_TMPD=""
 
 cleanup_tmp() {
@@ -33,10 +33,12 @@ Usage:
   honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--allow-until] [--verify] [--run] [-- arg1 ...]
   honeyspeakc.sh compile-sanskrit --target <sandhi|meter|rupa|word|digest|wav|export|esfr> -o <out.elf> [--verify]
   honeyspeakc.sh build-compiler [--stage0] [--verify]
+  honeyspeakc.sh build-silicon [-o <out/hsc_silicon.elf>] [--verify]
   honeyspeakc.sh build-treeshaker [-o <out/hsc_treeshake.elf>] [--verify]
   honeyspeakc.sh build-auditor [-o <out/hsc_audit_stepping.elf>] [--verify]
   honeyspeakc.sh build-witness [-o <out/hsc_witness.elf>] [--verify]
   honeyspeakc.sh build-graphify [-o <out/hsc_graphify.elf>] [--verify]
+  honeyspeakc.sh build-all [--verify]
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
   honeyspeakc.sh parse "<source_or_sanskrit_directive>" [--emit ir|classify|jump|spirv|verilog] [-o out]
   honeyspeakc.sh compile-witness <hsk_str_or_file> [-o out.hny] [--emit-hsk out.hsk] [--verify]
@@ -285,6 +287,67 @@ cmd_build_treeshaker() {
     cmp -s "$tmpd/awk.st" "$tmpd/nat.st"   || die "build-treeshaker: native stats differ from reference AWK!"
     printf 'TREESHAKER_SELF_HOST_OK: bin=%s sha256_match_awk=1 stats=(%s)\n' "$out_bin" "$(tr -d '\n' < "$tmpd/nat.st")"
   fi
+}
+
+# Self-hosted native C1..C12 Silicon / SPIR-V / Verilog / Jump / Dispatch compiler (`out/hsc_silicon.elf`).
+# Honors `HSC_SILICON_ENGINE=auto|native|hny` and `HSC_SILICON_BIN`.
+hsc_use_silicon() {
+  local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+  [[ "${HSC_SILICON_ENGINE:-auto}" != "hny" && -x "$sbin" ]]
+}
+
+cmd_build_silicon() {
+  local out_bin="$ROOT/out/hsc_silicon.elf" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_bin="${2:?missing path after $1}"; shift 2 ;;
+      --verify) verify=1; shift ;;
+      *) die "build-silicon: unknown option $1" ;;
+    esac
+  done
+  local drv="$ROOT/progs/hsc_silicon_cli.hny"
+  [[ -f "$drv" ]] || die "missing pure-HoneySpeak silicon CLI driver: $drv"
+  local tmpd
+  tmpd="$(make_tmpd hsc_bsil)"
+  local ln
+  : > "$tmpd/all.hny"
+  while IFS= read -r ln; do
+    ln="${ln%$'\r'}"
+    [[ -z "$ln" || "$ln" == \#* ]] && continue
+    [[ -f "$ROOT/$ln" ]] && { cat "$ROOT/$ln" >> "$tmpd/all.hny"; printf '\n' >> "$tmpd/all.hny"; }
+  done < "$ROOT/libs.list"
+  cat "$drv" >> "$tmpd/all.hny"
+  run_treeshake_fast "$tmpd/all.hny" 'bytes(hscli_main())' "$tmpd/sil_min.hny" "$tmpd/sil.st"
+  cmd_compile "$tmpd/sil_min.hny" --allow-until -o "$out_bin"
+  if (( verify == 1 )); then
+    "$out_bin" spirv 1 256 1 997 1 3 5 0 7 11 > "$tmpd/nat_spv.bin"
+    HSC_SILICON_ENGINE=hny "$ROOT/honeyspeakc.sh" spirv --w 256 --m 997 --c0 3 --cr 5 --bias 7 -o "$tmpd/hny_spv.bin"
+    cmp -s "$tmpd/nat_spv.bin" "$tmpd/hny_spv.bin" || die "build-silicon: SPIR-V mismatch vs hny!"
+    "$out_bin" elf-x86 1000003 1000000000000 3 5 7 > "$tmpd/nat_x86.elf"
+    HSC_SILICON_ENGINE=hny "$ROOT/honeyspeakc.sh" elf-x86 --m 1000003 --ticks 1000000000000 --c0 3 --bias 5 --seed 7 -o "$tmpd/hny_x86.elf"
+    cmp -s "$tmpd/nat_x86.elf" "$tmpd/hny_x86.elf" || die "build-silicon: x86 ELF mismatch vs hny!"
+    "$out_bin" hex-spv 8 8 997 3 2 > "$tmpd/nat_hex.spv"
+    HSC_SILICON_ENGINE=hny "$ROOT/honeyspeakc.sh" hex --target spv --w 8 --h 8 --m 997 --c0 3 --cn 2 -o "$tmpd/hny_hex.spv"
+    cmp -s "$tmpd/nat_hex.spv" "$tmpd/hny_hex.spv" || die "build-silicon: 2D Hex SPIR-V mismatch vs hny!"
+    local d_nat d_hny
+    d_nat="$("$out_bin" dispatch "यन्त्रसंकलकः")"
+    d_hny="$(HSC_SILICON_ENGINE=hny "$ROOT/honeyspeakc.sh" dispatch "यन्त्रसंकलकः")"
+    [[ "$d_nat" == "$d_hny" && -n "$d_nat" ]] || die "build-silicon: dispatch mismatch vs hny!"
+    printf 'SILICON_SELF_HOST_OK: bin=%s bytes=%s stats=(%s) parity_hny=1 spv_sha=%s\n' \
+      "$out_bin" "$(stat -c '%s' "$out_bin")" "$(tr -d '\n' < "$tmpd/sil.st")" "$(sha256sum "$tmpd/nat_spv.bin" | awk '{print $1}')"
+  fi
+}
+
+cmd_build_all() {
+  local verify_flag=()
+  [[ "${1:-}" == "--verify" ]] && verify_flag=(--verify)
+  cmd_build_compiler
+  cmd_build_treeshaker "${verify_flag[@]}"
+  cmd_build_auditor "${verify_flag[@]}"
+  cmd_build_witness "${verify_flag[@]}"
+  cmd_build_graphify "${verify_flag[@]}"
+  cmd_build_silicon "${verify_flag[@]}"
+  printf 'BUILD_ALL_OK: elfs=6/6 dir=%s\n' "$ROOT/out"
 }
 
 cmd_build_witness() {
@@ -861,6 +924,17 @@ cmd_jump() {
     esac
   done
 
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    if [[ -n "$out" ]]; then
+      mkdir -p "$(dirname "$out")"
+      "$sbin" jump "$kind" "$w" "$h" "$m" "$ticks" "$c0" "$cr" "$cl" "$bias" "$seed" > "$out"
+    else
+      "$sbin" jump "$kind" "$w" "$h" "$m" "$ticks" "$c0" "$cr" "$cl" "$bias" "$seed"
+    fi
+    return 0
+  fi
+
   local tmpd
   tmpd="$(make_tmpd hsc_jump)"
 
@@ -900,6 +974,17 @@ cmd_spirv() {
     esac
   done
 
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    if [[ -n "$out" ]]; then
+      mkdir -p "$(dirname "$out")"
+      "$sbin" spirv "$kind" "$w" "$h" "$m" "$ticks" "$c0" "$cr" "$cl" "$bias" "$seed" > "$out"
+    else
+      "$sbin" spirv "$kind" "$w" "$h" "$m" "$ticks" "$c0" "$cr" "$cl" "$bias" "$seed"
+    fi
+    return 0
+  fi
+
   local tmpd
   tmpd="$(make_tmpd hsc_spv)"
 
@@ -935,6 +1020,14 @@ cmd_elf_x86() {
   done
   [[ -n "$out" ]] || die "elf-x86: -o <out.elf> is required"
 
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    mkdir -p "$(dirname "$out")"
+    "$sbin" elf-x86 "$m" "$ticks" "$c0" "$bias" "$seed" > "$out"
+    chmod +x "$out"
+    return 0
+  fi
+
   local tmpd
   tmpd="$(make_tmpd hsc_x86)"
 
@@ -969,6 +1062,14 @@ cmd_elf_avx2() {
   unset IFS
   (( ${#larr[@]} == 8 )) || die "elf-avx2: --lanes requires exactly 8 comma-separated integers"
 
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    mkdir -p "$(dirname "$out")"
+    "$sbin" elf-avx2 "$c0" "$bias" "${larr[0]}" "${larr[1]}" "${larr[2]}" "${larr[3]}" "${larr[4]}" "${larr[5]}" "${larr[6]}" "${larr[7]}" > "$out"
+    chmod +x "$out"
+    return 0
+  fi
+
   local tmpd
   tmpd="$(make_tmpd hsc_avx2)"
 
@@ -1001,6 +1102,14 @@ cmd_elf_riscv() {
     esac
   done
   [[ -n "$out" ]] || die "elf-riscv: -o <out.elf> is required"
+
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    mkdir -p "$(dirname "$out")"
+    "$sbin" elf-riscv "$w" "$m" "$c0" "$bias" "$seed" > "$out"
+    chmod +x "$out"
+    return 0
+  fi
 
   local tmpd
   tmpd="$(make_tmpd hsc_rv)"
@@ -1037,6 +1146,17 @@ cmd_netlist() {
       *) die "netlist: unknown option $1" ;;
     esac
   done
+
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    if [[ -n "$out" ]]; then
+      mkdir -p "$(dirname "$out")"
+      "$sbin" netlist "$summary" "$kind" "$w" "$h" "$m" "$ticks" "$c0" "$cr" "$cl" "$bias" "$seed" > "$out"
+    else
+      "$sbin" netlist "$summary" "$kind" "$w" "$h" "$m" "$ticks" "$c0" "$cr" "$cl" "$bias" "$seed"
+    fi
+    return 0
+  fi
 
   local tmpd
   tmpd="$(make_tmpd hsc_net)"
@@ -1201,6 +1321,12 @@ cmd_dispatch() {
     esac
   done
 
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    "$sbin" dispatch "$term"
+    return 0
+  fi
+
   local tmpd
   tmpd="$(make_tmpd hsc_disp)"
 
@@ -1236,6 +1362,25 @@ cmd_model_physics() {
       *) die "model-physics: unknown option $1" ;;
     esac
   done
+
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    case "$target" in
+      hny)
+        if [[ -n "$out" ]]; then mkdir -p "$(dirname "$out")"; "$sbin" model-hny "$mode" "$a1" "$a2" > "$out"; else "$sbin" model-hny "$mode" "$a1" "$a2"; fi
+        return 0 ;;
+      cpe-avx2)
+        [[ -n "$out" ]] || die "model-physics --target cpe-avx2 requires -o <out.elf>"
+        mkdir -p "$(dirname "$out")"; "$sbin" model-cpe-avx2 "$p1" "$p2" > "$out"; chmod +x "$out"; return 0 ;;
+      ew-x86)
+        [[ -n "$out" ]] || die "model-physics --target ew-x86 requires -o <out.elf>"
+        mkdir -p "$(dirname "$out")"; "$sbin" model-ew-x86 "$n_dirac" > "$out"; chmod +x "$out"; return 0 ;;
+      cpe-spv)
+        [[ -n "$out" ]] || die "model-physics --target cpe-spv requires -o <out.spv>"
+        mkdir -p "$(dirname "$out")"; "$sbin" model-cpe-spv "$w" "$delta" > "$out"; return 0 ;;
+      *) die "model-physics: --target must be hny|cpe-avx2|ew-x86|cpe-spv" ;;
+    esac
+  fi
 
   local tmpd
   tmpd="$(make_tmpd hsc_mphys)"
@@ -1299,6 +1444,21 @@ cmd_scout_silicon() {
     esac
   done
   [[ -n "$out" ]] || die "scout-silicon: -o <out> is required"
+
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    mkdir -p "$(dirname "$out")"
+    case "$target" in
+      fermat-x86)            "$sbin" scout-fermat "$base_odd" "$count" > "$out"; chmod +x "$out"; return 0 ;;
+      wheel-avx2)            "$sbin" scout-wheel "$base_odd" > "$out"; chmod +x "$out"; return 0 ;;
+      scout-spv)             "$sbin" scout-spv "$w" "$base_odd" > "$out"; return 0 ;;
+      holo-x86|holonomy-x86) "$sbin" scout-holo "$base_odd" "$count" > "$out"; chmod +x "$out"; return 0 ;;
+      snf-x86)               "$sbin" scout-snf "$base_odd" "$count" > "$out"; chmod +x "$out"; return 0 ;;
+      ico-x86)               "$sbin" scout-ico-x86 "$base_odd" "$count" "$r_sq" > "$out"; chmod +x "$out"; return 0 ;;
+      ico-spv|holonomy-spv)  "$sbin" scout-ico-spv "$r_sq" > "$out"; return 0 ;;
+      *) die "scout-silicon: --target must be fermat-x86|wheel-avx2|scout-spv|holo-x86|holonomy-x86|snf-x86|ico-x86|ico-spv|holonomy-spv" ;;
+    esac
+  fi
 
   local tmpd
   tmpd="$(make_tmpd hsc_scout)"
@@ -1463,6 +1623,22 @@ cmd_crt() {
     esac
   done
 
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    case "$target" in
+      hny)
+        if [[ -n "$out" ]]; then mkdir -p "$(dirname "$out")"; "$sbin" crt-hny "$a" "$b" "$seed" "$ticks" > "$out"; else "$sbin" crt-hny "$a" "$b" "$seed" "$ticks"; fi
+        return 0 ;;
+      x86)
+        [[ -n "$out" ]] || die "crt --target x86 requires -o <out.elf>"
+        mkdir -p "$(dirname "$out")"; "$sbin" crt-x86 "$p1" "$p2" "$p3" "$a" "$seed" "$ticks" > "$out"; chmod +x "$out"; return 0 ;;
+      spv)
+        [[ -n "$out" ]] || die "crt --target spv requires -o <out.spv>"
+        mkdir -p "$(dirname "$out")"; "$sbin" crt-spv "$p1" "$p2" "$w" "$c0" "$cr" "$bias" > "$out"; return 0 ;;
+      *) die "crt: --target must be hny|x86|spv" ;;
+    esac
+  fi
+
   local tmpd
   tmpd="$(make_tmpd hsc_crt)"
   cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_crt_clocks.hny" > "$tmpd/prog.hny"
@@ -1515,6 +1691,22 @@ cmd_hex() {
     esac
   done
 
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    case "$target" in
+      hny)
+        if [[ -n "$out" ]]; then mkdir -p "$(dirname "$out")"; "$sbin" hex-hny "$w" "$h" "$m" "$ticks" "$c0" "$cn" "$seed" > "$out"; else "$sbin" hex-hny "$w" "$h" "$m" "$ticks" "$c0" "$cn" "$seed"; fi
+        return 0 ;;
+      spv)
+        [[ -n "$out" ]] || die "hex --target spv requires -o <out.spv>"
+        mkdir -p "$(dirname "$out")"; "$sbin" hex-spv "$w" "$h" "$m" "$c0" "$cn" > "$out"; return 0 ;;
+      verilog)
+        if [[ -n "$out" ]]; then mkdir -p "$(dirname "$out")"; "$sbin" hex-verilog "$w" "$h" "$m" "$c0" "$cn" > "$out"; else "$sbin" hex-verilog "$w" "$h" "$m" "$c0" "$cn"; fi
+        return 0 ;;
+      *) die "hex: --target must be hny|spv|verilog" ;;
+    esac
+  fi
+
   local tmpd
   tmpd="$(make_tmpd hsc_hex)"
   cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_geometry.hny" > "$tmpd/prog.hny"
@@ -1560,6 +1752,11 @@ cmd_pca31() {
   done
   [[ -n "$out" ]] || die "pca31: -o <out.elf> is required"
 
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    mkdir -p "$(dirname "$out")"; "$sbin" pca31 "$sq" "$hex" "$ten" > "$out"; chmod +x "$out"; return 0
+  fi
+
   local tmpd
   tmpd="$(make_tmpd hsc_pca31)"
   cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_geometry.hny" > "$tmpd/prog.hny"
@@ -1586,6 +1783,12 @@ cmd_steel_bar() {
     esac
   done
 
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    if [[ -n "$out" ]]; then mkdir -p "$(dirname "$out")"; "$sbin" steel-bar "$n" > "$out"; else "$sbin" steel-bar "$n"; fi
+    return 0
+  fi
+
   local tmpd
   tmpd="$(make_tmpd hsc_gsb)"
   cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_geometry.hny" > "$tmpd/prog.hny"
@@ -1609,6 +1812,11 @@ cmd_wheel() {
     esac
   done
   [[ -n "$out" ]] || die "wheel: -o <out.elf> is required"
+
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    mkdir -p "$(dirname "$out")"; "$sbin" wheel "$k" > "$out"; chmod +x "$out"; return 0
+  fi
 
   local tmpd
   tmpd="$(make_tmpd hsc_whl)"
@@ -1640,6 +1848,11 @@ cmd_judge_elf() {
   done
   [[ -n "$out" ]] || die "judge-elf: -o <out.elf> is required"
 
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    mkdir -p "$(dirname "$out")"; "$sbin" judge-elf "$m1" "$r1" "$m2" "$r2" "$q" > "$out"; chmod +x "$out"; return 0
+  fi
+
   local tmpd
   tmpd="$(make_tmpd hsc_jdg)"
   cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_epistemic_abi.hny" > "$tmpd/prog.hny"
@@ -1668,6 +1881,15 @@ cmd_rtl_equiv() {
       *) die "rtl-equiv: unknown option $1" ;;
     esac
   done
+
+  if hsc_use_silicon; then
+    local sbin="${HSC_SILICON_BIN:-$ROOT/out/hsc_silicon.elf}"
+    local eq
+    eq="$("$sbin" rtl-equiv "$m" "$c0" "$cr" "$cl" "$seed" | tr -d '[:space:]')"
+    printf 'RTL_EQUIV: equiv=%s m=%s c0=%s cr=%s cl=%s seed=%s\n' "$eq" "$m" "$c0" "$cr" "$cl" "$seed"
+    [[ "$eq" == "1" ]] || exit 1
+    return 0
+  fi
 
   local tmpd
   tmpd="$(make_tmpd hsc_rtle)"
@@ -1900,10 +2122,12 @@ main() {
     compile)              cmd_compile "$@" ;;
     compile-sanskrit)     cmd_compile_sanskrit "$@" ;;
     build-compiler)       cmd_build_compiler "$@" ;;
+    build-silicon)        cmd_build_silicon "$@" ;;
     build-treeshaker)     cmd_build_treeshaker "$@" ;;
     build-auditor)        cmd_build_auditor "$@" ;;
     build-witness)        cmd_build_witness "$@" ;;
     build-graphify)       cmd_build_graphify "$@" ;;
+    build-all)            cmd_build_all "$@" ;;
     treeshake)            cmd_treeshake "$@" ;;
     parse)                cmd_parse "$@" ;;
     compile-witness)      cmd_compile_witness "$@" ;;

@@ -1,0 +1,62 @@
+-- =============================================================================
+-- HONEYSPEAKC v1.0.0 — UNIFIED NATIVE BARE-METAL SILICON COMPILER CLI DRIVER
+-- File: /home/kingchipo/AGDEV/honeyspeakc/progs/hsc_silicon_cli.hny
+-- Prefix: hscli_ | Stepping: 0 until() (audit_stepping.sh --strict --c7-check CLEAN)
+-- Thin pure-HoneySpeak CLI dispatcher over unmodified C1..C12 + hsb_dispatch_v6.
+-- Tree-shaken via out/hsc_treeshake.elf and compiled by v1.0.0 out/hsc_compile.elf
+-- directly to standalone bare-metal x86-64 ELF-64 (`out/hsc_silicon.elf`).
+-- =============================================================================
+
+hscli_s(k) = ["", arg_str(k)] at [k <= argc()]
+hscli_i_ne(s) = [0, read(s, 10)] at [length(s) > 0]
+hscli_i(k) = [0, hscli_i_ne(arg_str(k))] at [k <= argc()]
+hscli_bin(b) = bytes(b at [0], b at [1])
+
+-- Cycle-accurate 8-place Verilog RTL vs native O(w^2 log T) holding_jump equivalence prover
+hscli_rtl_eq4(m, rc0, rcr, rcl, hc0, hcr, hcl, seed) = hse_rtl_run4(hse_rtl_init8(seed, m), m, rc0, rcr, rcl, 0) == (holding_jump(holding_mod(m, hse_rtl_init8(seed, m)), hc0, hcr, hcl, 0, 4) at "steps")
+hscli_rtl_eq8(m, rc0, rcr, rcl, hc0, hcr, hcl, seed) = hse_rtl_run8(hse_rtl_init8(seed, m), m, rc0, rcr, rcl, 0) == (holding_jump(holding_mod(m, hse_rtl_init8(seed, m)), hc0, hcr, hcl, 0, 8) at "steps")
+hscli_rtl_vs(m, rc0, rcr, rcl, hc0, hcr, hcl, seed) = [0, hscli_rtl_eq4(m, rc0, rcr, rcl, hc0, hcr, hcl, seed) * hscli_rtl_eq8(m, rc0, rcr, rcl, hc0, hcr, hcl, seed)] at [m > 0]
+hscli_rtl_cmd() = text([text([hscli_rtl_vs(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6)), hscli_rtl_vs(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6), hscli_i(7), hscli_i(8), hscli_i(9))] at [argc() >= 9], 10), HSI_NL])
+
+-- Group 1: C3/C4/C5/C6 Core IR emitters (spirv, elf-x86, elf-avx2, elf-riscv, netlist, jump)
+hscli_netlist(s, ir) = [hsn_emit_verilog(ir), hsn_emit_gate_summary(ir)] at [s == 1]
+hscli_g1(c) = [hscli_g1_b(c), hscli_bin(hsv_emit_spv(hsi_ir_make(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6), hscli_i(7), hscli_i(8), hscli_i(9), hscli_i(10), hscli_i(11))))] at [c == "spirv"]
+hscli_g1_b(c) = [hscli_g1_c(c), hscli_bin(hss_emit_x86_jump_elf(hsi_ir_affine(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6))))] at [c == "elf-x86"]
+hscli_g1_c(c) = [hscli_g1_d(c), hscli_bin(hss_emit_x86_avx2_elf(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6), hscli_i(7), hscli_i(8), hscli_i(9), hscli_i(10), hscli_i(11)))] at [c == "elf-avx2"]
+hscli_g1_d(c) = [hscli_g1_e(c), hscli_bin(hss_emit_riscv_rvv_elf(hsi_ir_stencil(hscli_i(2), 1, hscli_i(3), 1, hscli_i(4), 0, 0, hscli_i(5), hscli_i(6))))] at [c == "elf-riscv"]
+hscli_g1_e(c) = [hscli_g1_f(c), hscli_netlist(hscli_i(2), hsi_ir_make(hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6), hscli_i(7), hscli_i(8), hscli_i(9), hscli_i(10), hscli_i(11), hscli_i(12)))] at [c == "netlist"]
+hscli_g1_f(c) = [hscli_g2(c), hsj_emit_hny(hsi_ir_make(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6), hscli_i(7), hscli_i(8), hscli_i(9), hscli_i(10), hscli_i(11)))] at [c == "jump"]
+
+-- Group 2: C8 CRT Clocks & C9 2D Hex / PCA31 / Steel-Bar / Wheel emitters
+hscli_crt_hny() = [hsc_emit_crt_hny(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5)), hsc_emit_crt_hny(hscli_i(5), hscli_i(6), hscli_i(7), hscli_i(8))] at [argc() >= 8]
+hscli_g2(c) = [hscli_g2_b(c), hscli_crt_hny()] at [c == "crt-hny"]
+hscli_g2_b(c) = [hscli_g2_c(c), hscli_bin(hsc_emit_crt_x86_elf(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6), hscli_i(7)))] at [c == "crt-x86"]
+hscli_g2_c(c) = [hscli_g2_d(c), hscli_bin(hsc_emit_crt_spv(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6), hscli_i(7)))] at [c == "crt-spv"]
+hscli_g2_d(c) = [hscli_g2_e(c), hsg_emit_hex_hny(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6), hscli_i(7), hscli_i(8))] at [c == "hex-hny"]
+hscli_g2_e(c) = [hscli_g2_f(c), hscli_bin(hsg_emit_hex_spv(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6)))] at [c == "hex-spv"]
+hscli_g2_f(c) = [hscli_g2_g(c), hsg_emit_hex_verilog(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6))] at [c == "hex-verilog"]
+hscli_g2_g(c) = [hscli_g2_h(c), hscli_bin(hsg_emit_pca31_avx2_elf(hscli_i(2), hscli_i(3), hscli_i(4)))] at [c == "pca31"]
+hscli_g2_h(c) = [hscli_g2_i(c), hsg_emit_gsb_hny(hscli_i(2))] at [c == "steel-bar"]
+hscli_g2_i(c) = [hscli_g3(c), hscli_bin(hsg_emit_wheel_avx2_elf(hscli_i(2)))] at [c == "wheel"]
+
+-- Group 3: C10 Epistemic ABI & C11 Honey Model Physics emitters
+hscli_g3(c) = [hscli_g3_b(c), hscli_bin(hse_emit_judge_x86_elf(hscli_i(2), hscli_i(3), hscli_i(4), hscli_i(5), hscli_i(6)))] at [c == "judge-elf"]
+hscli_g3_b(c) = [hscli_g3_c(c), hsm_emit_model_hny(hscli_i(2), hscli_i(3), hscli_i(4))] at [c == "model-hny"]
+hscli_g3_c(c) = [hscli_g3_d(c), hscli_bin(hsm_emit_cpe_avx2_elf(hscli_i(2), hscli_i(3)))] at [c == "model-cpe-avx2"]
+hscli_g3_d(c) = [hscli_g3_e(c), hscli_bin(hsm_emit_ew_x86_elf(hscli_i(2)))] at [c == "model-ew-x86"]
+hscli_g3_e(c) = [hscli_g4(c), hscli_bin(hsm_emit_cpe_spv(hscli_i(2), hscli_i(3)))] at [c == "model-cpe-spv"]
+
+-- Group 4: C12 Batch & Topological Silicon Scouts + C15 Bilingual Dispatch + RTL Equiv
+hscli_g4(c) = [hscli_g4_b(c), hscli_bin(hsk_emit_fermat_batch_x86_elf(hscli_i(2), hscli_i(3)))] at [c == "scout-fermat"]
+hscli_g4_b(c) = [hscli_g4_c(c), hscli_bin(hsk_emit_wheel_sieve_avx2_elf(hscli_i(2)))] at [c == "scout-wheel"]
+hscli_g4_c(c) = [hscli_g4_d(c), hscli_bin(hsk_emit_scout_spv(hscli_i(2), hscli_i(3)))] at [c == "scout-spv"]
+hscli_g4_d(c) = [hscli_g4_e(c), hscli_bin(hsk_holo_elf(hscli_i(2), hscli_i(3)))] at [c == "scout-holo"]
+hscli_g4_e(c) = [hscli_g4_f(c), hscli_bin(hsk_snf_elf(hscli_i(2), hscli_i(3)))] at [c == "scout-snf"]
+hscli_g4_f(c) = [hscli_g4_g(c), hscli_bin(hsk_ico_elf(hscli_i(2), hscli_i(3), hscli_i(4)))] at [c == "scout-ico-x86"]
+hscli_g4_g(c) = [hscli_g4_h(c), hscli_bin(hsk_ico_spirv(hscli_i(2)))] at [c == "scout-ico-spv"]
+hscli_g4_h(c) = [hscli_g4_i(c), hsb_dispatch_v6(hscli_s(2))] at [c == "dispatch"]
+hscli_g4_i(c) = ["", hscli_rtl_cmd()] at [c == "rtl-equiv"]
+
+hscli_main() = hscli_g1(hscli_s(1))
+
+ask bytes(hscli_main())
