@@ -1,0 +1,53 @@
+-- TEST 22: HONEYSPEAKC v0.8.0 C14/C15 PARITY (`r13` 0-ARG MEMOIZATION, GROWABLE HEAP & CONTINUED FRACTIONS)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t22_v080_memo_cf.hny
+-- Prediction Sheet: tests/26_v080_memo_cf_auditor.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t22_v080_memo_cf.hny --standalone --extra src/hsc_ir.hny --extra src/hsc_silicon.hny --extra src/hsc_ast_parser.hny --extra src/hsc_native_x86.hny --orders 12 --assert-pass
+-- Strict t22_ prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+-- =============================================================================
+-- 1. VERSION PRESERVATION, 46-ROUTINE v0.8.0 RUNTIME BLOCK & CACHE SIZING
+-- =============================================================================
+t22_meta_ok = (HSA_VERSION == "v0.5.0") * (HSA_V6_VERSION == "v0.6.0") * (HSA_V7_VERSION == "v0.7.0") * (HSA_V8_VERSION == "v0.8.0") * (HSB_VERSION == "v0.5.0") * (HSB_V6_VERSION == "v0.6.0") * (HSB_V7_VERSION == "v0.7.0") * (HSB_V8_VERSION == "v0.8.0") * (HSB_LB_RT_MAX == 27) * (length(HSB_R6_OFFS) == 28) * (HSB_LB_RT7_MAX == 44) * (length(HSB_R7_OFFS) == 45) * (HSB_LB_RT8_MAX == 46) * (length(HSB_R8_OFFS) == 47) * (hsb_cache_sz(0) == 65536) * (hsb_cache_sz(4094) == 65536) * (hsb_cache_sz(4095) == 69632) * (hsi_len(HSB_R6_ALLOC) > 80) * (hsi_len(HSB_R8_QUOTIENTS) > 80) * (hsi_len(HSB_R8_CONVERGENTS) > 150)
+
+ask ["T22_META_RT8_PASS", t22_meta_ok]
+
+-- =============================================================================
+-- 2. EXACT EUCLIDEAN CONTINUED FRACTIONS (`quotients` #45 & `convergents` #46)
+-- =============================================================================
+t22_src_cf = text(["ask quotients(5)", HSI_NL, "ask quotients(ratio(7, 3))", HSI_NL, "ask quotients(ratio(0 - 7, 3))", HSI_NL, "ask quotients(ratio(355, 113))", HSI_NL, "ask convergents(5)", HSI_NL, "ask convergents(ratio(7, 3))", HSI_NL, "ask convergents(ratio(0 - 7, 3))", HSI_NL, "ask convergents(ratio(355, 113))"])
+t22_r_cf   = hsb_compile_src(t22_src_cf)
+
+t22_src_bi_dv = text(["कार्यम् cf(p, q) = [quotients(ratio(p, q)), convergents(ratio(p, q))]", HSI_NL, "पृच्छ cf(7, 3)"])
+t22_src_bi_ia = text(["kāryam cf(p, q) = [quotients(ratio(p, q)), convergents(ratio(p, q))]", HSI_NL, "pṛccha cf(7, 3)"])
+t22_r_bi_dv   = hsb_compile_src(t22_src_bi_dv)
+t22_r_bi_ia   = hsb_compile_src(t22_src_bi_ia)
+
+t22_cf_ok = hsb_compile_ok(t22_r_cf) * hsb_verify_native_elf(hsb_compile_elf(t22_r_cf)) * hsb_compile_ok(t22_r_bi_dv) * hsb_compile_ok(t22_r_bi_ia) * hsi_bin_eq(hsb_compile_elf(t22_r_bi_dv), hsb_compile_elf(t22_r_bi_ia))
+
+ask ["T22_CF_COMPILE_PASS", t22_cf_ok]
+
+-- =============================================================================
+-- 3. `r13` 0-ARG CONSTANT MEMOIZATION & DYNAMIC GROWABLE `SYS_mmap` HEAP
+-- =============================================================================
+t22_src_memo = text(["TBL = [10, 20, 30, 40, 50, 60, 70, 80]", HSI_NL, "st(i, n, acc) = [i + 1, n, acc + (TBL at [i mod 8])]", HSI_NL, "dn(i, n, acc) = i >= n", HSI_NL, "-- choice sum_tbl: bounded constant table lookup", HSI_NL, "sum_tbl(n) = until(st(0, n, 0), dn) at 2", HSI_NL, "ask sum_tbl(1000)"])
+t22_r_memo   = hsb_compile_src(t22_src_memo)
+
+t22_src_heap = text(["alloc_s(i, n, acc) = [i + 1, n, acc + (buf_set(buf_new(1000000), 999999, i) * 0) + i]", HSI_NL, "alloc_d(i, n, acc) = i >= n", HSI_NL, "-- choice grow_heap: bounded multi-slab allocation loop", HSI_NL, "grow_heap(n) = until(alloc_s(0, n, 0), alloc_d) at 2", HSI_NL, "ask grow_heap(40)"])
+t22_r_heap   = hsb_compile_src(t22_src_heap)
+
+t22_mh_ok = hsb_compile_ok(t22_r_memo) * hsb_verify_native_elf(hsb_compile_elf(t22_r_memo)) * hsb_compile_ok(t22_r_heap) * hsb_verify_native_elf(hsb_compile_elf(t22_r_heap))
+
+ask ["T22_MEMO_HEAP_PASS", t22_mh_ok]
+
+-- =============================================================================
+-- 4. PLANTED FAULTS (ARITY VIOLATIONS REFUSED & CORRUPTED ELF CAUGHT!)
+-- =============================================================================
+t22_f_q0  = hsb_compile_src("ask quotients()")
+t22_f_q2  = hsb_compile_src("ask quotients(1, 2)")
+t22_f_c0  = hsb_compile_src("ask convergents()")
+t22_f_c2  = hsb_compile_src("ask convergents(1, 2)")
+t22_f_bad = hss_corrupt_byte(hsb_compile_elf(t22_r_cf), 0, 0)
+
+t22_faults_ok = (hsb_compile_ok(t22_f_q0) == 0) * (hsb_compile_err(t22_f_q0) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t22_f_q2) == 0) * (hsb_compile_err(t22_f_q2) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t22_f_c0) == 0) * (hsb_compile_err(t22_f_c0) == HSB_ERR_UNDEF_FN) * (hsb_compile_ok(t22_f_c2) == 0) * (hsb_compile_err(t22_f_c2) == HSB_ERR_UNDEF_FN) * (hsb_verify_native_elf(t22_f_bad) == 0)
+
+ask ["T22_PLANTED_FAULTS_PASS", t22_faults_ok]

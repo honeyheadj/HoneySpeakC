@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# HoneySpeakC v0.2.1 Zero-Slow-Stepping Linearity Auditor (`audit_stepping.sh`)
-# 100% Pure POSIX Bash + LC_ALL=C awk + stock Honey V1 (`~/bin/hny`).
+# HoneySpeakC v0.8.0 Zero-Slow-Stepping Linearity Auditor (`audit_stepping.sh`)
+# 100% Pure HoneySpeak (`out/hsc_audit_stepping.elf`) + POSIX Bash + LC_ALL=C awk + stock Honey V1 (`~/bin/hny`).
 # ZERO Python, ZERO Rust, ZERO C, ZERO JavaScript.
 #
 # Usage:
@@ -134,13 +134,25 @@ EOF
   fi
 fi
 
-# Deterministic portable POSIX awk (mawk-safe) zero-slow-stepping scanner
+# Fast self-hosted native stepping scanner (`out/hsc_audit_stepping.elf`, compiled from `progs/audit_stepping.hny`).
+# Falls back cleanly to reference AWK scanner during bootstrap or when `HSC_AUDIT_ENGINE=awk`.
+NATIVE_TSV=""
+AUDIT_BIN="${HSC_AUDIT_BIN:-$ROOT/out/hsc_audit_stepping.elf}"
+if [[ "${HSC_AUDIT_ENGINE:-auto}" != "awk" && -x "$AUDIT_BIN" && -s "$MANIFEST_TSV" ]]; then
+  LC_ALL=C awk -F'\t' '!seen[$4]++ { print $4 }' "$MANIFEST_TSV" > "$TMPD/paths.txt"
+  if "$AUDIT_BIN" --manifest "$TMPD/paths.txt" "$TMPD/native_scan.tsv" >/dev/null 2>&1 && [[ -s "$TMPD/native_scan.tsv" ]]; then
+    NATIVE_TSV="$TMPD/native_scan.tsv"
+  fi
+fi
+
+# Deterministic portable POSIX awk (mawk-safe) zero-slow-stepping scanner & formatter
 LC_ALL=C awk -F'\t' \
   -v json_mode="$JSON" \
   -v eco_mode="$ECOSYSTEM" \
   -v c7_verified="$C7_VERIFIED" \
   -v unlab_file="$UNLAB_FILE" \
-  -v layers_tsv="$LAYERS_TSV" '
+  -v layers_tsv="$LAYERS_TSV" \
+  -v native_tsv="$NATIVE_TSV" '
 function jesc(s) {
   gsub(/\\/, "\\\\", s);
   gsub(/"/, "\\\"", s);
@@ -181,7 +193,24 @@ function pct(tagged, total) {
   if (total <= 0) return 100.0;
   return (tagged * 100.0) / total;
 }
-function scan_file(li, fpath,   raw, lno, prev_tag, is_def, sym, lhs, eqp, f_defs, f_until, f_tagged, f_unlab, fi, sample) {
+function scan_file(li, fpath,   raw, lno, prev_tag, is_def, sym, lhs, eqp, f_defs, f_until, f_tagged, f_unlab, fi, sample, ui) {
+  if (native_tsv != "" && (fpath in nf_defs)) {
+    f_defs   = nf_defs[fpath];
+    f_until  = nf_until[fpath];
+    f_tagged = nf_tagged[fpath];
+    f_unlab  = nf_unlab[fpath];
+    for (ui = 1; ui <= nf_ucnt[fpath]; ui++) {
+      sample = nf_usamp[fpath, ui];
+      if (l_nsamp[li] < 10) {
+        l_nsamp[li]++;
+        l_samp[li, l_nsamp[li]] = sample;
+      }
+      if (g_nsamp < 10) {
+        g_nsamp++;
+        g_samp[g_nsamp] = sample;
+      }
+    }
+  } else {
   f_defs = 0; f_until = 0; f_tagged = 0; f_unlab = 0;
   prev_tag = 0;
   lno = 0;
@@ -241,6 +270,7 @@ function scan_file(li, fpath,   raw, lno, prev_tag, is_def, sym, lhs, eqp, f_def
     prev_tag = 0;
   }
   close(fpath);
+  }
 
   l_files[li]++;
   fi = l_files[li];
@@ -285,6 +315,25 @@ BEGIN {
 
   tot_files = 0; tot_defs = 0; tot_until = 0; tot_tagged = 0; tot_unlab = 0;
   g_nsamp = 0;
+
+  if (native_tsv != "") {
+    while ((getline nrow < native_tsv) > 0) {
+      split(nrow, np, "\t");
+      if (np[1] == "STEP_FILE") {
+        nf_defs[np[2]]   = np[3] + 0;
+        nf_until[np[2]]  = np[4] + 0;
+        nf_tagged[np[2]] = np[5] + 0;
+        nf_unlab[np[2]]  = np[6] + 0;
+        nf_ucnt[np[2]]   = 0;
+      } else if (np[1] == "STEP_UNLAB") {
+        ufp = np[2];
+        sub(/:[0-9]+: .*$/, "", ufp);
+        nf_ucnt[ufp]++;
+        nf_usamp[ufp, nf_ucnt[ufp]] = np[2];
+      }
+    }
+    close(native_tsv);
+  }
 }
 {
   lkey = $1; fpath = $4;
@@ -302,7 +351,7 @@ END {
   if (json_mode + 0 == 1) {
     printf "{\n";
     printf "  \"tool\": \"honeyspeakc-audit-stepping\",\n";
-    printf "  \"version\": \"v0.2.1\",\n";
+    printf "  \"version\": \"v0.8.0\",\n";
     printf "  \"mode\": \"%s\",\n", (eco_mode + 0 == 1 ? "ecosystem" : "target");
     printf "  \"c7_verified\": %d,\n", c7_verified + 0;
     printf "  \"status\": \"%s\",\n", g_status;

@@ -1,0 +1,184 @@
+-- HONEYSPEAKC SELF-HOSTED NATIVE STEPPING AUDITOR (`पदगणकः` / `padagaṇakaḥ`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/progs/audit_stepping.hny
+-- Compiled by HoneySpeakC into standalone bare-metal Linux x86-64 ELF-64 (`out/hsc_audit_stepping.elf`).
+-- 100% Pure HoneySpeak (ZERO Rust, ZERO C/C++, ZERO LLVM, ZERO AWK, ZERO Python, ZERO JavaScript!)
+--
+-- Usage:
+--   1. Single file:
+--        out/hsc_audit_stepping.elf <file.hny>
+--      Prints single TSV line:
+--        STEP_FILE\t<defs>\t<total_until>\t<tagged_until>\t<unlabelled_until>\t<first_unlabelled_line_or_0>\t<first_unlabelled_sym_or_->
+--   2. Batch manifest:
+--        out/hsc_audit_stepping.elf --manifest <paths_file> <out_tsv>
+--      Writes per-file STEP_FILE rows + STEP_UNLAB sample rows to <out_tsv>, and prints:
+--        STEP_MANIFEST\t<files>\t<defs>\t<total_until>\t<tagged_until>\t<unlabelled_until>
+--
+-- Semantics: 100% exact parity with `audit_stepping.sh` (skip blank/comment/keyword lines, strip strings
+-- and `--` comments, recognize `-- choice` / `-- no jump` both on preceding comment lines and inline,
+-- count top-level defs, word-boundary `until(`, tagged vs unlabelled counts, and exact sample lines).
+
+-- =============================================================================
+-- SECTION 1: SEQUENCING, BYTE CLASSIFIERS, BOUNDED SCANNERS & BCAT HELPERS
+-- =============================================================================
+seq0(x) = 0
+
+is_sp(b)     = ((b == 32) + (b == 9)) > 0
+is_alpha(b)  = (((b >= 65) * (b <= 90)) + ((b >= 97) * (b <= 122))) > 0
+is_dig(b)    = (b >= 48) * (b <= 57)
+is_id(b)     = (is_alpha(b) + is_dig(b) + (b == 95)) > 0
+is_tag_wc(b) = (is_id(b) + (b == 45)) > 0
+
+find_nl(t, i, n)     = str_find_byte(t, i, n, 10)
+find_ch(t, i, e, ch) = str_find_byte(t, i, e, ch)
+
+sk_sp_s(t, i, e) = [t, i + 1, e]
+sk_sp_d(t, i, e) = ((i >= e) + (1 - is_sp(t at i))) > 0
+-- choice skip_sp: bounded skip of spaces and tabs
+skip_sp(t, i, e) = until(sk_sp_s(t, i, e), sk_sp_d) at 1
+
+sid_s(t, i, e) = [t, i + 1, e]
+sid_d(t, i, e) = ((i >= e) + (1 - is_id(t at i))) > 0
+-- choice scan_id: bounded scan of ASCII identifier bytes
+scan_id(t, i, e) = until(sid_s(t, i, e), sid_d) at 1
+
+bc_str(bc, s) = bcat_push(bc, s, 0, length(s))
+bc_int(bc, n) = bc_str(bc, text(n, 10))
+bc_tab(bc)    = bcat_byte(bc, 9)
+bc_nl(bc)     = bcat_byte(bc, 10)
+
+sl_eq(t, s, e, lit) = str_slice_eq(t, s, e, lit, 0, length(lit))
+is_kw(t, s, e) = (sl_eq(t, s, e, "ask") + sl_eq(t, s, e, "supply") + sl_eq(t, s, e, "flow") + sl_eq(t, s, e, "state") + sl_eq(t, s, e, "crystal") + sl_eq(t, s, e, "number") + sl_eq(t, s, e, "know") + sl_eq(t, s, e, "plant") + sl_eq(t, s, e, "file")) > 0
+
+-- =============================================================================
+-- SECTION 2: TAG COMMENT DETECTOR (`--[ \t]*(choice|no jump)([^A-Za-z0-9_-]|$)`)
+-- =============================================================================
+tag_end_ok(src, e, le) = ((e == le) + ((e < le) * (1 - is_tag_wc(src at e)))) > 0
+tag_at_q(src, q, le) = ((((q + 6) <= le) * str_slice_eq(src, q, q + 6, "choice", 0, 6) * tag_end_ok(src, q + 6, le)) + (((q + 7) <= le) * str_slice_eq(src, q, q + 7, "no jump", 0, 7) * tag_end_ok(src, q + 7, le))) > 0
+
+tc_chk_d(src, p, le) = [0, tag_at_q(src, skip_sp(src, p + 2, le), le)] at [((p + 1) < le) * ((src at (p + 1)) == 45)]
+tc_step_p(src, p, le, hit) = [[src, le, le, hit], [src, p + 1, le, tc_chk_d(src, p, le)]] at [p < le]
+tc_step(src, p, le, hit) = tc_step_p(src, find_ch(src, p, le, 45), le, hit)
+tc_done(src, p, le, hit) = (hit + (p >= le)) > 0
+-- choice is_tag_cmt: scan comment suffix for `-- choice` or `-- no jump` tag
+is_tag_cmt(src, cp, le) = [0, until(tc_step(src, cp, le, 0), tc_done) at 3] at [cp < le]
+
+-- =============================================================================
+-- SECTION 3: SINGLE-PASS LINE ANALYZER (STRING/COMMENT STRIPPING & `until(`)
+-- =============================================================================
+-- Check word-boundary `until[ \t]*(` at offset `i` inside non-string, non-comment code
+unt_lp_ok(src, q, le) = (q < le) * ((src at q) == 40)
+is_until_at(src, ls, le, i) = [0, unt_lp_ok(src, skip_sp(src, i + 5, le), le)] at [((i + 5) < le) * ((i == ls) + ((i > ls) * (1 - is_id(src at (i - 1)))) > 0) * str_slice_eq(src, i, i + 5, "until", 0, 5)]
+
+-- Jump past `"..."` literal to byte after closing `"` (or `le` if unclosed)
+skip_str_q(q, le) = [le, q + 1] at [q < le]
+skip_str(src, i, le) = skip_str_q(find_ch(src, i + 1, le, 34), le)
+
+-- Scan line `[ls, le)` -> `[src, i, ls, le, cp, has_code, has_until]`
+-- Action: 0=other code/sp, 1=quote `"`, 2=comment `--`
+sl_act(src, i, le) = [[0, 1] at [(src at i) == 34], 2] at [((i + 1) < le) * ((src at i) == 45) * ((src at (i + 1)) == 45)]
+sl_ord_b(src, i, ls, le, cp, hc, hu, b) = [src, i + 1, ls, le, cp, (hc + (1 - is_sp(b))) > 0, (hu + ([0, is_until_at(src, ls, le, i)] at [b == 117])) > 0]
+sl_disp(src, i, ls, le, cp, hc, hu, act) = [sl_ord_b(src, i, ls, le, cp, hc, hu, src at i), [src, skip_str(src, i, le), ls, le, cp, hc, hu], [src, le, ls, le, i, hc, hu]] at [act]
+sl_step(src, i, ls, le, cp, hc, hu) = sl_disp(src, i, ls, le, cp, hc, hu, sl_act(src, i, le))
+sl_done(src, i, ls, le, cp, hc, hu) = i >= le
+-- choice scan_line: single-pass comment/string splitter and `until(` detector
+scan_line(src, ls, le) = until(sl_step(src, ls, ls, le, le, 0, 0), sl_done)
+
+-- =============================================================================
+-- SECTION 4: TOP-LEVEL DEF & SYMBOL EXTRACTOR (EXACT AWK PARITY)
+-- =============================================================================
+-- Returns `[is_def, sym_s, sym_e]` (sym_s = -1 means `"<expr>"`)
+def_fn_eq(src, ns, ne, eq, cp) = [[0, 0 - 1, 0], [1 - is_kw(src, ns, ne), ns, ne]] at [(eq < cp) * ((src at eq) == 61)]
+def_fn_rp(src, ns, ne, rp, cp) = [[0, 0 - 1, 0], def_fn_eq(src, ns, ne, skip_sp(src, rp + 1, cp), cp)] at [rp < cp]
+def_var_eq(src, ns, ne, q, cp) = [[0, 0 - 1, 0], [1 - is_kw(src, ns, ne), ns, ne]] at [((q + 1) < cp) * ((src at (q + 1)) != 61)]
+def_after_id(src, ns, ne, q, cp) = [[[0, 0 - 1, 0], def_var_eq(src, ns, ne, q, cp)] at [(q < cp) * ((src at q) == 61)], def_fn_rp(src, ns, ne, find_ch(src, q + 1, cp, 41), cp)] at [(q < cp) * ((src at q) == 40)]
+def_at_p(src, p, cp) = [[0, 0 - 1, 0], def_after_id(src, p, scan_id(src, p, cp), skip_sp(src, scan_id(src, p, cp), cp), cp)] at [(p < cp) * is_alpha(src at p)]
+extract_def(src, ls, cp) = def_at_p(src, skip_sp(src, ls, cp), cp)
+
+-- =============================================================================
+-- SECTION 5: PER-FILE SCANNER (`scan_file_lines`)
+-- =============================================================================
+-- Mutable stats buffer `st = buf_new(8)`:
+--   0=defs, 1=total_until, 2=tagged_until, 3=unlabelled_until,
+--   4=first_unlab_line, 5=first_unlab_sym_s (-1 => <expr>), 6=first_unlab_sym_e, 7=prev_tag
+st_inc(st, idx) = buf_set(st, idx, (st at [idx]) + 1)
+
+bc_sym(bc, src, ss, se) = [bcat_push(bc, src, ss, se), bc_str(bc, "<expr>")] at [ss < 0]
+
+emit_unlab_sample(ubc, fpath, lno, src, ss, se, rec) = [0, seq0(bc_nl(bc_sym(bc_str(bc_int(bcat_byte(bc_str(bc_tab(bc_str(ubc, "STEP_UNLAB")), fpath), 58), lno), ": "), src, ss, se)))] at [rec]
+rec_first_unlab(st, lno, ss, se) = [0, seq0(buf_set(st, 4, lno)) + seq0(buf_set(st, 5, ss)) + seq0(buf_set(st, 6, se))] at [(st at [4]) == 0]
+
+handle_unlab(st, ubc, fpath, lno, src, ss, se, rec) = seq0(st_inc(st, 3)) + rec_first_unlab(st, lno, ss, se) + emit_unlab_sample(ubc, fpath, lno, src, ss, se, rec)
+handle_until_chk(st, ubc, fpath, lno, src, cp, le, ss, se, rec) = [handle_unlab(st, ubc, fpath, lno, src, ss, se, rec), seq0(st_inc(st, 2))] at [((st at [7]) + is_tag_cmt(src, cp, le)) > 0]
+handle_until(st, ubc, fpath, lno, src, cp, le, ss, se, hu, rec) = [0, seq0(st_inc(st, 1)) + handle_until_chk(st, ubc, fpath, lno, src, cp, le, ss, se, rec)] at [hu]
+
+proc_code_reset(done_v, st) = seq0(buf_set(st, 7, 0))
+proc_code_def(st, ubc, fpath, lno, src, cp, le, hu, rec, df) = proc_code_reset(([0, seq0(st_inc(st, 0))] at [df at [0]]) + handle_until(st, ubc, fpath, lno, src, cp, le, df at [1], df at [2], hu, rec), st)
+proc_blank_cmt(st, src, cp, le) = [0, seq0(buf_set(st, 7, 1))] at [is_tag_cmt(src, cp, le)]
+proc_line_res(st, ubc, fpath, lno, src, le, rec, r) = [proc_blank_cmt(st, src, r at [4], le), proc_code_def(st, ubc, fpath, lno, src, r at [4], le, r at [6], rec, extract_def(src, r at [2], r at [4]))] at [r at [5]]
+
+-- Fast no-string helpers using hardware `str_find_byte` (0 byte-by-byte loops!)
+fc_step_p(src, p, le, hit) = [[src, le, le, le], [[src, p + 1, le, hit], [src, le, le, p]] at [((p + 1) < le) * ((src at (p + 1)) == 45)]] at [p < le]
+fc_step(src, p, le, hit) = fc_step_p(src, find_ch(src, p, le, 45), le, hit)
+fc_done(src, p, le, hit) = ((hit < le) + (p >= le)) > 0
+-- choice find_cmt_pos: hardware-accelerated scan for `--` comment start on quote-free line
+find_cmt_pos(src, p, le) = until(fc_step(src, p, le, le), fc_done) at 3
+
+fu_step_p(src, ls, p, cp, hit) = [[src, ls, cp, cp, hit], [src, ls, p + 1, cp, is_until_at(src, ls, cp, p)]] at [p < cp]
+fu_step(src, ls, p, cp, hit) = fu_step_p(src, ls, find_ch(src, p, cp, 117), cp, hit)
+fu_done(src, ls, p, cp, hit) = (hit + (p >= cp)) > 0
+-- choice find_until_fast: hardware-accelerated scan for word-boundary `until(` on quote-free line
+find_until_fast(src, ls, p, cp) = until(fu_step(src, ls, p, cp, 0), fu_done) at 4
+
+proc_nostr_cp(st, ubc, fpath, lno, src, ls, p, le, cp, rec) = proc_code_def(st, ubc, fpath, lno, src, cp, le, [0, find_until_fast(src, ls, p, cp)] at [find_ch(src, p, cp, 117) < cp], rec, extract_def(src, ls, cp))
+proc_nostr(st, ubc, fpath, lno, src, ls, p, le, rec) = proc_nostr_cp(st, ubc, fpath, lno, src, ls, p, le, [le, find_cmt_pos(src, p, le)] at [find_ch(src, p, le, 45) < le], rec)
+proc_str_chk(st, ubc, fpath, lno, src, ls, p, le, rec) = [proc_line_res(st, ubc, fpath, lno, src, le, rec, scan_line(src, ls, le)), proc_code_def(st, ubc, fpath, lno, src, le, le, 0, rec, extract_def(src, ls, le))] at [((src at p) != 34) * (find_ch(src, p, le, 45) >= le) * (find_ch(src, p, le, 117) >= le)]
+proc_line_code(st, ubc, fpath, lno, src, ls, p, le, rec) = [proc_nostr(st, ubc, fpath, lno, src, ls, p, le, rec), proc_str_chk(st, ubc, fpath, lno, src, ls, p, le, rec)] at [find_ch(src, p, le, 34) < le]
+proc_line_p(st, ubc, fpath, lno, src, ls, p, le, rec) = [0, [proc_line_code(st, ubc, fpath, lno, src, ls, p, le, rec), proc_blank_cmt(st, src, p, le)] at [((p + 1) < le) * ((src at p) == 45) * ((src at (p + 1)) == 45)]] at [p < le]
+
+-- Loop over lines of `src`
+fl_line_fin(done_v, src, n, j, lno, st, ubc, fpath, rec) = [src, n, j + 1, lno + 1, st, ubc, fpath, rec]
+fl_line_le(src, n, i, j, le, lno, st, ubc, fpath, rec) = fl_line_fin(proc_line_p(st, ubc, fpath, lno + 1, src, i, skip_sp(src, i, le), le, rec), src, n, j, lno, st, ubc, fpath, rec)
+fl_line_j(src, n, i, j, lno, st, ubc, fpath, rec) = fl_line_le(src, n, i, j, j - ((j > i) * ((src at (j - 1)) == 13)), lno, st, ubc, fpath, rec)
+fl_step(src, n, i, lno, st, ubc, fpath, rec) = fl_line_j(src, n, i, find_nl(src, i, n), lno, st, ubc, fpath, rec)
+fl_done(src, n, i, lno, st, ubc, fpath, rec) = i >= n
+-- choice scan_file_lines: linear line-by-line scan of one `.hny` source file
+scan_file_lines(src, st, ubc, fpath, rec) = until(fl_step(src, length(src), 0, 0, st, ubc, fpath, rec), fl_done)
+
+-- Format first unlabelled symbol (`-`, `<expr>`, or slice)
+bc_first_sym(bc, src, st) = [bc_sym(bc, src, st at [5], st at [6]), bcat_byte(bc, 45)] at [(st at [4]) == 0]
+
+-- =============================================================================
+-- SECTION 6: SINGLE-FILE & BATCH MANIFEST CLI DRIVERS
+-- =============================================================================
+fmt_single(bc, src, st) = bc_nl(bc_first_sym(bc_tab(bc_int(bc_tab(bc_int(bc_tab(bc_int(bc_tab(bc_int(bc_tab(bc_int(bc_tab(bc_str(bc, "STEP_FILE")), st at [0])), st at [1])), st at [2])), st at [3])), st at [4])), src, st))
+run_single_fin(done_v, src, st) = fmt_single(bcat_new(256), src, st)
+run_single_real(fpath, src, st) = run_single_fin(scan_file_lines(src, st, bcat_new(16), fpath, 0), src, st)
+cmd_single(fpath) = run_single_real(fpath, read_file(fpath), buf_new(8))
+
+-- Batch manifest mode: `--manifest <paths_file> <out_tsv>`
+fmt_mf_row(bc, fpath, src, st) = bc_nl(bc_first_sym(bc_tab(bc_int(bc_tab(bc_int(bc_tab(bc_int(bc_tab(bc_int(bc_tab(bc_int(bc_tab(bc_str(bc_tab(bc_str(bc, "STEP_FILE")), fpath)), st at [0])), st at [1])), st at [2])), st at [3])), st at [4])), src, st))
+acc_tot(tot, st) = seq0(buf_set(tot, 0, (tot at [0]) + 1)) + seq0(buf_set(tot, 1, (tot at [1]) + (st at [0]))) + seq0(buf_set(tot, 2, (tot at [2]) + (st at [1]))) + seq0(buf_set(tot, 3, (tot at [3]) + (st at [2]))) + seq0(buf_set(tot, 4, (tot at [4]) + (st at [3])))
+
+mf_one_fin2(done_v, tot, st) = acc_tot(tot, st)
+mf_one_fin1(done_v, out_bc, tot, fpath, src, st) = mf_one_fin2(fmt_mf_row(out_bc, fpath, src, st), tot, st)
+mf_one_do(out_bc, ubc, tot, fpath, src, st) = mf_one_fin1(scan_file_lines(src, st, ubc, fpath, 1), out_bc, tot, fpath, src, st)
+mf_one_path(out_bc, ubc, tot, fpath) = mf_one_do(out_bc, ubc, tot, fpath, read_file(fpath), buf_new(8))
+
+mf_line_fin(done_v, mtxt, n, j, out_bc, ubc, tot) = [mtxt, n, j + 1, out_bc, ubc, tot]
+mf_line_le(mtxt, n, i, j, le, out_bc, ubc, tot) = [[mtxt, n, j + 1, out_bc, ubc, tot], mf_line_fin(mf_one_path(out_bc, ubc, tot, mtxt at [i, le]), mtxt, n, j, out_bc, ubc, tot)] at [le > i]
+mf_line_j(mtxt, n, i, j, out_bc, ubc, tot) = mf_line_le(mtxt, n, i, j, j - ((j > i) * ((mtxt at (j - 1)) == 13)), out_bc, ubc, tot)
+mf_step(mtxt, n, i, out_bc, ubc, tot) = mf_line_j(mtxt, n, i, find_nl(mtxt, i, n), out_bc, ubc, tot)
+mf_done(mtxt, n, i, out_bc, ubc, tot) = i >= n
+-- choice scan_manifest: scan every file listed in manifest file
+scan_manifest(mtxt, out_bc, ubc, tot) = until(mf_step(mtxt, length(mtxt), 0, out_bc, ubc, tot), mf_done)
+
+fmt_mf_sum(bc, tot) = bc_nl(bc_int(bc_tab(bc_int(bc_tab(bc_int(bc_tab(bc_int(bc_tab(bc_int(bc_tab(bc_str(bc, "STEP_MANIFEST")), tot at [0])), tot at [1])), tot at [2])), tot at [3])), tot at [4]))
+cmd_mf_sum(done_v, tot) = fmt_mf_sum(bcat_new(256), tot)
+cmd_mf_wr(done_v, outp, out_bc, ubc, tot) = cmd_mf_sum(write_file(outp, bcat_push(out_bc, ubc, 0, length(ubc))), tot)
+cmd_manifest_do(mtxt, outp, out_bc, ubc, tot) = cmd_mf_wr(scan_manifest(mtxt, out_bc, ubc, tot), outp, out_bc, ubc, tot)
+cmd_manifest(mpath, outp) = cmd_manifest_do(read_file(mpath), outp, bcat_new(4194304), bcat_new(1048576), buf_new(8))
+
+-- Main dispatch: 1 arg -> single file; 3 args (`--manifest <paths> <out_tsv>`) -> batch manifest
+main_run() = [cmd_single(arg_str(1)), cmd_manifest(arg_str(2), arg_str(3))] at [(argc() == 3) * (arg_str(1) == "--manifest")]
+
+ask bytes(main_run())

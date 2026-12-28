@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HoneySpeakC (`मधुवाक्संकलकः`) v0.7.0 — Sovereign Self-Hosted Compiler CLI
+# HoneySpeakC (`मधुवाक्संकलकः`) v0.8.0 — Sovereign Self-Hosted Compiler CLI
 # Pure Bash + POSIX awk + stock Honey V1 (`~/bin/hny`) + self-hosted native ELFs ONLY.
 # ZERO Rust, ZERO C, ZERO LLVM/Cranelift, ZERO Python, ZERO JavaScript.
 
@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HNY="${HNY_BIN:-$HOME/bin/hny}"
 HS_ROOT="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
 HSW_ROOT="${HONEYSWARM_ROOT:-/home/kingchipo/AGDEV/HoneySwarm}"
-HSC_VER="v$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.7.0')"
+HSC_VER="v$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '0.8.0')"
 HSC_TMPD=""
 
 cleanup_tmp() {
@@ -31,9 +31,10 @@ HoneySpeakC (\`मधुवाक्संकलकः\`) ${HSC_VER} — 15-Laye
 Usage:
   honeyspeakc.sh version
   honeyspeakc.sh compile <file.hny_or_source> -o <out.elf> [--allow-until] [--verify] [--run] [-- arg1 ...]
-  honeyspeakc.sh compile-sanskrit --target <sandhi|meter|rupa|digest|wav> -o <out.elf> [--verify]
+  honeyspeakc.sh compile-sanskrit --target <sandhi|meter|rupa|word|digest|wav|export|esfr> -o <out.elf> [--verify]
   honeyspeakc.sh build-compiler [--stage0] [--verify]
   honeyspeakc.sh build-treeshaker [-o <out/hsc_treeshake.elf>] [--verify]
+  honeyspeakc.sh build-auditor [-o <out/hsc_audit_stepping.elf>] [--verify]
   honeyspeakc.sh treeshake <bundle.hny> <entry_expr> -o <out.hny> [--verify]
   honeyspeakc.sh parse "<source_or_sanskrit_directive>" [--emit ir|classify|jump|spirv|verilog] [-o out]
   honeyspeakc.sh compile-witness <hsk_str_or_file> [-o out.hny] [--emit-hsk out.hsk] [--verify]
@@ -284,6 +285,28 @@ cmd_build_treeshaker() {
   fi
 }
 
+cmd_build_auditor() {
+  local out_bin="$ROOT/out/hsc_audit_stepping.elf" verify=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o|--out) out_bin="${2:?missing path after $1}"; shift 2 ;;
+      --verify) verify=1; shift ;;
+      *) die "build-auditor: unknown option $1" ;;
+    esac
+  done
+  local prog="$ROOT/progs/audit_stepping.hny"
+  [[ -f "$prog" ]] || die "missing pure-HoneySpeak stepping auditor source: $prog"
+  cmd_compile "$prog" -o "$out_bin"
+  if (( verify == 1 )); then
+    local out_nat out_awk
+    out_nat="$(HSC_AUDIT_ENGINE=native HSC_AUDIT_BIN="$out_bin" "$ROOT/audit_stepping.sh" --strict --c7-check "$ROOT/src" "$prog")"
+    out_awk="$(HSC_AUDIT_ENGINE=awk "$ROOT/audit_stepping.sh" --strict --c7-check "$ROOT/src" "$prog")"
+    [[ "$out_nat" == "$out_awk" ]] || die "build-auditor: native output differs from reference AWK!"
+    grep -q 'unlabelled_until=0 c7_verified=1 status=CLEAN' <<< "$out_nat" || die "build-auditor: unexpected status: $out_nat"
+    printf 'AUDITOR_SELF_HOST_OK: bin=%s parity_awk=1 summary=(%s)\n' "$out_bin" "$(printf '%s\n' "$out_nat" | tail -n 1)"
+  fi
+}
+
 cmd_build_compiler() {
   local stage0=0 verify=0
   while [[ $# -gt 0 ]]; do
@@ -349,11 +372,20 @@ cmd_compile_sanskrit() {
       *) die "compile-sanskrit: unknown option $1" ;;
     esac
   done
-  [[ -n "$out_elf" ]] || die "usage: honeyspeakc.sh compile-sanskrit --target <sandhi|meter|rupa|digest|wav> -o <out.elf> [--verify]"
+  [[ -n "$out_elf" ]] || die "usage: honeyspeakc.sh compile-sanskrit --target <sandhi|meter|rupa|word|digest|wav|export|esfr> -o <out.elf> [--verify]"
   local hs_root="${HONEYSPEAK_ROOT:-/home/kingchipo/AGDEV/honeyspeak}"
   [[ -f "$hs_root/src/unified/core.hny" ]] || die "missing HoneySpeak core.hny under $hs_root"
   local tmpd
   tmpd="$(make_tmpd hsc_sanskrit)"
+  build_hs46_bundle() {
+    local dst="$1" ln
+    : > "$dst"
+    while IFS= read -r ln; do
+      ln="${ln%$'\r'}"
+      [[ -z "$ln" || "$ln" == \#* ]] && continue
+      [[ -f "$hs_root/$ln" ]] && { cat "$hs_root/$ln" >> "$dst"; printf '\n' >> "$dst"; }
+    done < "$hs_root/libs.list"
+  }
   case "$target" in
     sandhi)
       local entry='text([todeva(jn(fromany(arg_str(1)), fromany(arg_str(2)), 1)), text(9), toiast(jn(fromany(arg_str(1)), fromany(arg_str(2)), 1))])'
@@ -405,6 +437,20 @@ cmd_compile_sanskrit() {
         printf 'COMPILE_SANSKRIT_VERIFY_OK: target=rupa deva_eq_iast=1 sample=%s\n' "$rd"
       fi
       ;;
+    word)
+      build_hs46_bundle "$tmpd/hs46.hny"
+      local entry='bytes(text([paricaya_any(arg_str(1)), text(10)]))'
+      run_treeshake_fast "$tmpd/hs46.hny" "$entry" "$tmpd/prog.hny" "$tmpd/prog.st"
+      cmd_compile "$tmpd/prog.hny" --allow-until -o "$out_elf"
+      if (( verify == 1 )); then
+        "$out_elf" "गच्छति" > "$tmpd/w_deva.out"
+        "$out_elf" "gacchati" > "$tmpd/w_iast.out"
+        "$hs_root/honeyspeak.sh" word "गच्छति" > "$tmpd/w_ref.out"
+        cmp -s "$tmpd/w_deva.out" "$tmpd/w_ref.out" || die "compile-sanskrit word verify Deva != honeyspeak.sh word"
+        cmp -s "$tmpd/w_deva.out" "$tmpd/w_iast.out" || die "compile-sanskrit word verify Deva != IAST"
+        printf 'COMPILE_SANSKRIT_VERIFY_OK: target=word deva_eq_iast=1 sha256=%s\n' "$(sha256sum "$tmpd/w_deva.out" | awk '{print $1}')"
+      fi
+      ;;
     digest)
       [[ -f "$hs_root/src/unified/native_sound_agent.hny" ]] || die "missing HoneySpeak native_sound_agent.hny under $hs_root"
       cat "$hs_root/src/unified/core.hny" "$hs_root/src/unified/native_sound_agent.hny" > "$tmpd/db.hny"
@@ -449,7 +495,39 @@ WAV_EOF
         printf 'COMPILE_SANSKRIT_VERIFY_OK: target=wav bytes=%s header=%s%s wheel=%s\n' "$wsz" "$wriff" "$wwave" "$(printf '%s' "$wout" | tail -n 1)"
       fi
       ;;
-    *) die "compile-sanskrit: unknown target $target (use sandhi|meter|rupa|digest|wav)" ;;
+    export)
+      build_hs46_bundle "$tmpd/hs46.hny"
+      local entry='bytes(we_export_word(arg_str(1), sg_add_op_sanskrit(sg_add_op_sanskrit(sg_add_inst_sanskrit(sg_add_prim(sg_empty, sg_prim_sanskrit("गोलः", "सुवर्णेन", 14, 14, 14)), 0, "काचेन", 28, 18, 0), "न्यासः", 0, 0 - 1, 0 - 16, 18, 0), "सन्धिः", 1, 2, 6, 0, 0), 3, cm_lens_preset("चित्रपटः", [0, 38, 0 - 104], [6, 18, 0]), [120, 190, 0 - 110], [255, 244, 224], [1, 36, 40, 0 - 30, 255, 190, 110, 220], 0))'
+      run_treeshake_fast "$tmpd/hs46.hny" "$entry" "$tmpd/prog.hny" "$tmpd/prog.st"
+      cmd_compile "$tmpd/prog.hny" --allow-until -o "$out_elf"
+      if (( verify == 1 )); then
+        "$out_elf" "जालचित्रम्" > "$tmpd/nat.wgsl"
+        "$out_elf" "तेजःसूत्रम्" > "$tmpd/nat.glsl"
+        "$out_elf" "विश्वलेखः" > "$tmpd/nat.usda"
+        "$hs_root/honeyspeak.sh" export wgsl "$tmpd/ref.wgsl" >/dev/null
+        "$hs_root/honeyspeak.sh" export glsl "$tmpd/ref.glsl" >/dev/null
+        "$hs_root/honeyspeak.sh" export usda "$tmpd/ref.usda" >/dev/null
+        cmp -s "$tmpd/nat.wgsl" "$tmpd/ref.wgsl" || die "compile-sanskrit export WGSL mismatch"
+        cmp -s "$tmpd/nat.glsl" "$tmpd/ref.glsl" || die "compile-sanskrit export GLSL mismatch"
+        cmp -s "$tmpd/nat.usda" "$tmpd/ref.usda" || die "compile-sanskrit export USDA mismatch"
+        printf 'COMPILE_SANSKRIT_VERIFY_OK: target=export wgsl=%s glsl=%s usda=%s bit_exact_hny=1\n' \
+          "$(stat -c '%s' "$tmpd/nat.wgsl")" "$(stat -c '%s' "$tmpd/nat.glsl")" "$(stat -c '%s' "$tmpd/nat.usda")"
+      fi
+      ;;
+    esfr)
+      build_hs46_bundle "$tmpd/hs46.hny"
+      local entry='bytes(ef_emit_esfr_wgsl(sg_add_op_sanskrit(sg_add_op_sanskrit(sg_add_inst_sanskrit(sg_add_op_sanskrit(sg_add_op_sanskrit(sg_add_prim(sg_add_op_sanskrit(sg_add_prim(sg_add_prim(sg_empty, sg_prim_sanskrit("तलम्", "शिलया", 0, 0, 0)), sg_prim_sanskrit("कङ्कणम्", "सुवर्णेन", 16, 5, 14)), "न्यासः", 1, 0, 0 - 18, 18, 0), sg_prim_sanskrit("गोलः", "रजतेन", 12, 0, 0)), "न्यासः", 3, 0, 20, 14, 0), "सन्धिः", 2, 4, 8, 0, 0), 3, "काचेन", 0, 26, 70), "योगः", 0, 5, 0, 0, 0), "योगः", 7, 6, 0, 0, 0), 8, cm_lens_preset("मध्यमः", [0, 26, 0 - 108], [0, 26, 0]), [120, 190, 0 - 110], [255, 244, 224], [1, 36, 42, 0 - 30, 255, 190, 110, 220], 0))'
+      run_treeshake_fast "$tmpd/hs46.hny" "$entry" "$tmpd/prog.hny" "$tmpd/prog.st"
+      cmd_compile "$tmpd/prog.hny" --allow-until -o "$out_elf"
+      if (( verify == 1 )); then
+        "$out_elf" > "$tmpd/nat_esfr.wgsl"
+        "$hs_root/honeyspeak.sh" esfr "$tmpd/ref_esfr.wgsl" >/dev/null
+        cmp -s "$tmpd/nat_esfr.wgsl" "$tmpd/ref_esfr.wgsl" || die "compile-sanskrit esfr 4D-ESFR WGSL mismatch"
+        printf 'COMPILE_SANSKRIT_VERIFY_OK: target=esfr bytes=%s sha256=%s bit_exact_hny=1\n' \
+          "$(stat -c '%s' "$tmpd/nat_esfr.wgsl")" "$(sha256sum "$tmpd/nat_esfr.wgsl" | awk '{print $1}')"
+      fi
+      ;;
+    *) die "compile-sanskrit: unknown target $target (use sandhi|meter|rupa|word|digest|wav|export|esfr)" ;;
   esac
 }
 
@@ -538,30 +616,8 @@ cmd_compile() {
     [[ -x "$nat_bin" ]] || die "compile: HSC_COMPILE_ENGINE=native requested, but $nat_bin is missing (run build-compiler)"
     use_native=1
   elif [[ "$engine" != "hny" && -x "$nat_bin" ]]; then
-    if ! LC_ALL=C awk '
-      function strip_sc(s, out, q) {
-        out = ""
-        while (match(s, /"|--/)) {
-          if (substr(s, RSTART, 2) == "--") { out = out substr(s, 1, RSTART - 1); s = ""; break }
-          out = out substr(s, 1, RSTART - 1) " "
-          s = substr(s, RSTART + 1); q = index(s, "\"")
-          if (q > 0) { s = substr(s, q + 1) } else { s = ""; break }
-        }
-        return out s
-      }
-      BEGIN { hit = 0 }
-      {
-        c = strip_sc($0)
-        if (c ~ /(^|[^A-Za-z0-9_])(ratio|ratio_num|ratio_den|digest|holding|holding_mod|holding_jump|read|total)[ \t]*\(/ ||
-            c ~ /(^|[^A-Za-z0-9_])(after|anantaram)([^A-Za-z0-9_]|$)/ ||
-            index(c, "अनन्तरम्") > 0) {
-          hit = 1; exit 0
-        }
-      }
-      END { exit (hit ? 0 : 1) }
-    ' "$src_file"; then
-      use_native=1
-    fi
+    # v0.8.0 self-hosted native compiler supports ALL 47 HNY64 routines (including Tag-3 ratio/quotients/convergents/digest/holding/after/holding_jump/read/total, 0-arg memoization, and dynamic growable SYS_mmap heap) — ZERO ~/bin/hny fallback!
+    use_native=1
   fi
 
   mkdir -p "$(dirname "$out_elf")"
@@ -1775,6 +1831,7 @@ main() {
     compile-sanskrit)     cmd_compile_sanskrit "$@" ;;
     build-compiler)       cmd_build_compiler "$@" ;;
     build-treeshaker)     cmd_build_treeshaker "$@" ;;
+    build-auditor)        cmd_build_auditor "$@" ;;
     treeshake)            cmd_treeshake "$@" ;;
     parse)                cmd_parse "$@" ;;
     compile-witness)      cmd_compile_witness "$@" ;;

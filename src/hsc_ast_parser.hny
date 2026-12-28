@@ -16,6 +16,7 @@
 HSA_VERSION    = "v0.5.0"
 HSA_V6_VERSION = "v0.6.0"
 HSA_V7_VERSION = "v0.7.0"
+HSA_V8_VERSION = "v0.8.0"
 hsa_version    = HSA_VERSION
 
 HSA_ERR_OK       = 0
