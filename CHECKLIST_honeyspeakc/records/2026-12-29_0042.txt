@@ -1,0 +1,18 @@
+done 01
+done 02
+done 03
+skip 04 not a game-pipeline repo; verified at item 21 via honeyspeakc v1.5.0 full verification (all 20 pure layers C1-C20 & t01..t34 standalone + libs=20 ADMITTED at --orders 12 with 0 walls & 0 choices; 38/38 pre-run prediction SHA-256 sheets OK; 0 collisions across 20 HSC=7551 / 96 3-layer=20747 / 155 ecosystem=30601 symbols; 0 unlabelled until across 7647 defs; 95-routine HNY64 v1.5.0 Arena+Epistemic Runtime adding C20 #86..#95 bare-metal 12-base MR is_prime/primes/factors/mod_order, all 6 blocks square..twelve + general block(3..120,c)/rank/index/rotations with HE-TWO-01 walls, know_solve CRT, crystal_check & declarative number/know/crystal lowering [101/101 live CPU parity vs hny, 10/10 wall ELFs exit 3]; C16 recursive उपयोगः/use module linker with diamond dedup + E010 cycle / E011 missing / E012 duplicate symbol carets; C18 general compiled --talk server compiler out/hsc_talk_compile.elf serving unmodified core.hny Sanskrit Sandhi at 50000 qps / 20 us/turn & flat 140 kB VmRSS + 425.4 MiB / 2000 turns at flat 976 kB VmRSS; 128 MiB native Graphify builder out/hsc_graphify.elf [263 files, 26446 nodes, 93147 edges, canonical_sha256_match_awk=1]; ALL 11/11 sovereign bare-metal ELFs verified via build-all --verify: out/hsc_compile.elf S0->S1->S2==S3 SHA-256=b683a52b716629e4b68a15ecc228b735b5475de5af29feb4778d0c9b1565433f 813432 B in ~1.15s; 17-tool zero-Python MCP v1.5.0 live verified) plus coordinated HoneySpeak v2.3.0 (commits d65d819 & 6087ad7: verify_all.sh --quick ALL PASS incl. R47/R48/R49 & 47/47 pred SHA-256, test_cli.sh 38/38 PASS, build-native --verify 18/18 22.8x, talk-daemon, verify_skills.sh 19/19 3-way synced, doctor OK)
+done 05
+done 06
+done 07
+skip 08 not a game-pipeline repo; verified at item 21 via honeyspeakc build-all --verify (11/11 ELFs), tests/verify_bootstrap.sh (19/19 checks, S2==S3, 17/17 compile faults, all runtime walls exit 3 incl. HE-TWO-01), full C1-C20 & t01..t34 --orders 12 + sections 7a..7k (0 failures, SIGPIPE-safe 7a1e under pipefail), 17-tool MCP live verification, honeyspeak fuzz/test_cli.sh (38/38 PASS), honeyspeak verify_all.sh --quick (ALL PASS), skills/verify_skills.sh (19/19 PASS), and native Graphify rebuild (commit d55ac85, 263 files, 26446 nodes, 93147 edges)
+done 09
+skip 10 founder directed Phase 1 hygiene/MCP/spec sync (d65d819 / 985fc76) followed by Phase 2 3-track completion for HoneySpeakC v1.5.0 (d55ac85) and HoneySpeak v2.3.0 (6087ad7); all committed locally with no git push; HoneyDev strictly untouched
+done 11
+done 12
+commit d55ac85
+done 13
+done 14
+done 21
+done 22
+done 23
