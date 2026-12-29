@@ -8,19 +8,23 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 HSC_CLI="$ROOT/honeyspeakc.sh"
 HSC_GATE="$ROOT/hsc_gate.sh"
 
-HSC_VER="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '1.4.0')"
+HSC_VER="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo '1.5.0')"
 
-INSTRUCTIONS="HoneySpeakC v${HSC_VER} (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 19-layer (C1-C19) sovereign single-source self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.) backed by 10 self-hosted bare-metal Linux x86-64 executables covering ALL 19 layers with ZERO ~/bin/hny compilation dependency (~/bin/hny is strictly the independent Law-L1 --orders 12 referee): out/hsc_compile.elf (compiled directly from unmodified C1+C5+C14+C18+C15 + progs/hsc_compile_cli.hny with ZERO duplicate compiler code, 85-routine HNY64 v1.4.0 Arena Runtime with turn-scoped arena_mark/arena_reset/arena_used/talk_frame + SYS_munmap slab reclamation, sound C14 AST optimizer hsr_opt_prog, self-tail-call optimization TCO, exact pow2 div/mod strength reduction, persistent 7-worker SYS_clone+SYS_futex multi-arity 2D placed holdings, sign/divisors/digital_root, bilingual यदि...तर्हि...अन्यथा + Sanskrit builtin aliases, arbitrary-precision BigInt ratio & whole() CRT, O(N^3 log T) matrix jumps to T=10^30, SHA-256(S2)==SHA-256(S3)), out/hsc_silicon.elf (unified native C1..C12 GPU/SIMD/RTL/Jump/Dispatch emitter), out/hsc_treeshake.elf, out/hsc_audit_stepping.elf (~150x faster than AWK), out/hsc_witness.elf (native C13 32-family witness compiler), out/hsc_graphify.elf (~31x faster canonical Graphify JSON builder), out/hsc_desugar.elf (C16 bilingual Sanskrit desugarer स्थापय/let, उपयोगः/use, multi-line & file:line:col caret diagnostics E001-E007/W008-W009), out/hsc_unified_silicon.elf (C17 general-AST SPIR-V 1.3 + live 256-bit AVX2 8-lane ELF + Verilog-2001 RTL), out/hsc_talk_builder.elf (C18 bare-metal persistent --talk flat-RAM server builder), and out/hsc_check.elf (C19 bare-metal Honey V1 epistemic & --orders N verifier). All 17 tools run with ZERO Python/Rust/Node."
+INSTRUCTIONS="HoneySpeakC v${HSC_VER} (मधुवाक्संकलकः, /home/kingchipo/AGDEV/honeyspeakc) is the 20-layer (C1-C20) sovereign single-source self-hosted 100% pure-HoneySpeak compiler (zero Rust/C/Python/JS, JUMPS & HOLDINGS ONLY, Nothing stepped.) backed by 11 self-hosted bare-metal Linux x86-64 executables covering ALL 20 layers with ZERO ~/bin/hny compilation dependency (~/bin/hny is strictly the independent Law-L1 --orders 12 referee): out/hsc_compile.elf (compiled directly from unmodified C1+C5+C14+C18+C20+C15 + progs/hsc_compile_cli.hny with ZERO duplicate compiler code, 95-routine HNY64 v1.5.0 Arena+Epistemic Runtime: #82..#85 turn-scoped arena_mark/arena_reset/arena_used/talk_frame + SYS_munmap reclamation, #86..#95 bare-metal 12-base Miller-Rabin is_prime/primes/factors/mod_order, all 6 quasicrystal blocks square..twelve + general block(n,c) + rank/index/rotations with HE-TWO-01 walls, know_solve CRT, crystal_check & declarative number/know/crystal lowering, sound C14 AST optimizer hsr_opt_prog, self-tail-call optimization TCO, exact pow2 div/mod strength reduction, persistent 7-worker multi-arity 2D placed holdings, bilingual यदि...तर्हि...अन्यथा + Sanskrit builtin aliases, BigInt ratio & whole() CRT, O(N^3 log T) matrix jumps to T=10^30, SHA-256(S2)==SHA-256(S3)), out/hsc_talk_compile.elf (general bare-metal persistent --talk server compiler for ANY HoneySpeak program/library at flat VmRSS), out/hsc_silicon.elf (unified native C1..C12 GPU/SIMD/RTL/Jump/Dispatch emitter), out/hsc_treeshake.elf, out/hsc_audit_stepping.elf (~150x faster than AWK), out/hsc_witness.elf (native C13 32-family witness compiler), out/hsc_graphify.elf (~31x faster canonical Graphify JSON builder), out/hsc_desugar.elf (C16 bilingual Sanskrit desugarer, recursive उपयोगः/use module linker with E010 cycle/E011 missing/E012 dup & file:line:col caret diagnostics), out/hsc_unified_silicon.elf (C17 general-AST SPIR-V 1.3 + live 256-bit AVX2 8-lane ELF + Verilog-2001 RTL), out/hsc_talk_builder.elf (C18 demo --talk builder), and out/hsc_check.elf (C19 bare-metal Honey V1 epistemic & --orders N verifier). All 17 tools run with ZERO Python/Rust/Node."
 
 TOOLS_JSON='[
   {
     "name": "hsc_compile",
-    "description": "C14 (वाक्यविन्यासः) + C18 (वार्ताकोशः) + C15 (यन्त्रसंकलकः) v1.4.0 Sovereign Single-Source Self-Hosted Native HoneySpeak-to-x86-64 HNY64 ELF-64 Compiler (0 Rust/C/LLVM/Assembler/Python, ZERO ~/bin/hny fallback, ZERO duplicate compiler code): auto-desugars C16 स्थापय/let/उपयोगः/use syntax, optimizes AST via hsr_opt_prog, and compiles multi-function HoneySpeak programs and unmodified Layers 1-12 directly via self-hosted out/hsc_compile.elf (85-routine HNY64 v1.4.0 Arena Runtime: #82..#85 arena_mark/arena_reset/arena_used/talk_frame + SYS_munmap reclamation, self-tail-call optimization TCO, exact pow-2 div/mod strength reduction, persistent 7-worker SYS_clone+SYS_futex multi-arity 2D placed holdings square(2)/hexagonal(2), sign/divisors/digital_root, bilingual यदि...तर्हि...अन्यथा + Sanskrit builtin aliases Deva==IAST, arbitrary-precision BigInt ratio/quotients/convergents/whole() CRT, along/here/zero/lift/file/[a..b], O(N^3 log T) 2D linear matrix jumps to T=10^30, BigInt + bytes(val,n), HE-NLM-02 texts, Tuples, gcd/lcm, FIPS 180-4 SHA-256 digest) into standalone bare-metal Linux x86-64 executables.",
+    "description": "C14 + C18 + C20 + C15 v1.5.0 Sovereign Single-Source Self-Hosted Native HoneySpeak-to-x86-64 HNY64 ELF-64 Compiler (0 Rust/C/LLVM/Assembler/Python, ZERO ~/bin/hny fallback, 95-routine runtime): supports optional C16 --resolve recursive उपयोगः/use module linking, C20 bare-metal quasicrystals/primes/know_solve/crystal_check + declarative number/know/crystal lowering, C18 --talk persistent flat-RAM daemon compilation, and full unmodified Layers 1-12 compilation.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "src":         { "type": "string", "description": "HoneySpeak source code string OR absolute path to a .hny file." },
         "out":         { "type": "string", "description": "Output executable ELF-64 path." },
+        "resolve":     { "type": "boolean", "description": "Recursively resolve and link उपयोगः/upayogaḥ/use modules via C16 before compiling." },
+        "lib_dirs":    { "type": "array", "items": { "type": "string" }, "description": "Optional extra module search directories when resolve=true." },
+        "talk":        { "type": "boolean", "description": "Compile into a persistent bare-metal flat-RAM --talk server ELF (C18 general daemon mode)." },
+        "prim_kb":     { "type": "integer", "description": "Primary arena slab size in KB when talk=true (default 1024)." },
         "allow_until": { "type": "boolean", "description": "Allow unannotated until() loops when compiling verified upstream libraries (default false enforces -- choice annotations)." },
         "verify":      { "type": "boolean", "description": "Execute compiled binary and cross-check bit-exact stdout parity against ~/bin/hny --values." },
         "run":         { "type": "boolean", "description": "Execute the compiled native binary and include its stdout." },
@@ -235,13 +239,14 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_desugar",
-    "description": "C16 Bilingual Sanskrit Language Frontend & Diagnostics (out/hsc_desugar.elf): lowers स्थापय/let local bindings, उपयोगः/use imports, multi-line definitions, nested यदि...तर्हि...अन्यथा & 13 Sanskrit builtin aliases to canonical Deva==IAST Honey V1, or emits bilingual file:line:col caret diagnostics (E001-E007, W008-W009).",
+    "description": "C16 Bilingual Sanskrit Language Frontend, Recursive Module Linker & Diagnostics (out/hsc_desugar.elf): lowers स्थापय/let local bindings, multi-line definitions, nested यदि...तर्हि...अन्यथा & 13 Sanskrit builtin aliases, recursively resolves & links उपयोगः/upayogaḥ/use modules (mode=resolve, with diamond deduplication, E010 circular import, E011 missing module, E012 duplicate symbol), or emits bilingual file:line:col caret diagnostics (E001-E012, W008-W009).",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "src":  { "type": "string", "description": "HoneySpeak source string OR absolute path to a .hny file." },
-        "mode": { "type": "string", "enum": ["desugar", "diag", "check-syntax", "imports"], "description": "Operation mode (default desugar)." },
-        "out":  { "type": "string", "description": "Optional output file path for desugared canonical .hny." }
+        "src":      { "type": "string", "description": "HoneySpeak source string OR absolute path to a .hny file." },
+        "mode":     { "type": "string", "enum": ["desugar", "resolve", "diag", "check-syntax", "imports"], "description": "Operation mode (default desugar)." },
+        "lib_dirs": { "type": "array", "items": { "type": "string" }, "description": "Optional extra search directories when mode=resolve." },
+        "out":      { "type": "string", "description": "Optional output file path for desugared/resolved canonical .hny." }
       },
       "required": ["src"]
     }
@@ -262,12 +267,17 @@ TOOLS_JSON='[
   },
   {
     "name": "hsc_talk_build",
-    "description": "C18 Persistent Native Arena & --talk Server Builder (out/hsc_talk_builder.elf): builds a bare-metal Linux x86-64 persistent --talk server ELF using turn-scoped arena_mark/arena_reset + SYS_munmap reclamation (flat 544 kB VmRSS across 2,000 turns / 1.22 GiB allocated).",
+    "description": "C18 Persistent Native Arena & General --talk Server Builder: when src is provided, compiles ANY HoneySpeak program/library stack via out/hsc_talk_compile.elf into a persistent flat-RAM bare-metal --talk server ELF (pre-warmed 0-arg constants + turn-scoped arena_reset + SYS_munmap); when src is omitted, builds the benchmark --talk demo server ELF via out/hsc_talk_builder.elf.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "out":  { "type": "string", "description": "Output executable ELF-64 server path." },
-        "leak": { "type": "boolean", "description": "Build A/B leak-control ELF without arena reset (default false)." }
+        "out":         { "type": "string", "description": "Output executable ELF-64 server path." },
+        "src":         { "type": "string", "description": "Optional HoneySpeak source string OR absolute .hny path to compile into a general persistent --talk server." },
+        "resolve":     { "type": "boolean", "description": "Recursively resolve उपयोगः/use imports before compiling when src is set." },
+        "lib_dirs":    { "type": "array", "items": { "type": "string" }, "description": "Optional extra module search dirs when resolve=true." },
+        "allow_until": { "type": "boolean", "description": "Allow unannotated until() loops when compiling verified libraries with src." },
+        "prim_kb":     { "type": "integer", "description": "Primary arena slab size in KB when src is set (default 1024)." },
+        "leak":        { "type": "boolean", "description": "Build A/B leak-control demo ELF without arena reset (when src is omitted)." }
       },
       "required": ["out"]
     }
@@ -321,15 +331,28 @@ run_tool() {
 
   case "$name" in
     hsc_compile)
-      local src outp ver dorun allowu
+      local src outp ver dorun allowu dores dotalk primkb
       src="$(jq -r '.src // empty' <<< "$args_json")"
       outp="$(jq -r '.out // empty' <<< "$args_json")"
       ver="$(jq -r '.verify // false' <<< "$args_json")"
       dorun="$(jq -r '.run // false' <<< "$args_json")"
       allowu="$(jq -r '.allow_until // false' <<< "$args_json")"
+      dores="$(jq -r '.resolve // false' <<< "$args_json")"
+      dotalk="$(jq -r '.talk // false' <<< "$args_json")"
+      primkb="$(jq -r '.prim_kb // empty' <<< "$args_json")"
       [[ -n "$src" ]] || { reply_tool "$id_json" true "hsc_compile requires non-empty src"; return; }
       is_safe_path "$outp" || { reply_tool "$id_json" true "hsc_compile requires valid out path"; return; }
       local cmd=("$HSC_CLI" compile "$src" -o "$outp")
+      [[ "$dores" == "true" ]] && cmd+=(--resolve)
+      local -a ldirs=()
+      mapfile -t ldirs < <(jq -r '(.lib_dirs // [])[]' <<< "$args_json")
+      local ld
+      for ld in "${ldirs[@]}"; do
+        is_safe_path "$ld" || { reply_tool "$id_json" true "invalid lib_dir: $ld"; return; }
+        cmd+=(--lib-dir "$ld")
+      done
+      [[ "$dotalk" == "true" ]] && cmd+=(--talk)
+      [[ -n "$primkb" ]] && cmd+=(--prim-kb "$primkb")
       [[ "$allowu" == "true" ]] && cmd+=(--allow-until)
       [[ "$ver" == "true" ]] && cmd+=(--verify)
       [[ "$dorun" == "true" ]] && cmd+=(--run)
@@ -793,10 +816,18 @@ run_tool() {
         printf '%s\n' "$src" > "$tmpf"
         in_path="$tmpf"
       fi
+      local -a ldirs=()
+      mapfile -t ldirs < <(jq -r '(.lib_dirs // [])[]' <<< "$args_json")
       local cmd=()
       case "$mode" in
-        desugar)
+        desugar|resolve)
           cmd=("$HSC_CLI" desugar "$in_path")
+          [[ "$mode" == "resolve" ]] && cmd+=(--resolve)
+          local ld
+          for ld in "${ldirs[@]}"; do
+            is_safe_path "$ld" || { [[ -n "$tmpf" ]] && rm -f "$tmpf"; reply_tool "$id_json" true "invalid lib_dir: $ld"; return; }
+            cmd+=(--lib-dir "$ld")
+          done
           if [[ -n "$outp" ]]; then
             is_safe_path "$outp" || { [[ -n "$tmpf" ]] && rm -f "$tmpf"; reply_tool "$id_json" true "invalid out path"; return; }
             cmd+=(-o "$outp")
@@ -805,7 +836,7 @@ run_tool() {
         diag)         cmd=("$HSC_CLI" diag "$in_path") ;;
         check-syntax) cmd=("$HSC_CLI" check-syntax "$in_path") ;;
         imports)      cmd=("$HSC_CLI" imports "$in_path") ;;
-        *) [[ -n "$tmpf" ]] && rm -f "$tmpf"; reply_tool "$id_json" true "hsc_desugar mode must be desugar|diag|check-syntax|imports"; return ;;
+        *) [[ -n "$tmpf" ]] && rm -f "$tmpf"; reply_tool "$id_json" true "hsc_desugar mode must be desugar|resolve|diag|check-syntax|imports"; return ;;
       esac
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       [[ -n "$tmpf" ]] && rm -f "$tmpf"
@@ -844,12 +875,31 @@ run_tool() {
       reply_tool "$id_json" "$([[ $rc -eq 0 ]] && echo false || echo true)" "$out"
       ;;
     hsc_talk_build)
-      local outp leak
+      local outp leak src dores allowu primkb
       outp="$(jq -r '.out // empty' <<< "$args_json")"
       leak="$(jq -r '.leak // false' <<< "$args_json")"
+      src="$(jq -r '.src // empty' <<< "$args_json")"
+      dores="$(jq -r '.resolve // false' <<< "$args_json")"
+      allowu="$(jq -r '.allow_until // false' <<< "$args_json")"
+      primkb="$(jq -r '.prim_kb // empty' <<< "$args_json")"
       is_safe_path "$outp" || { reply_tool "$id_json" true "hsc_talk_build requires valid out path"; return; }
-      local cmd=("$HSC_CLI" talk-build "$outp")
-      [[ "$leak" == "true" ]] && cmd+=(--leak)
+      local cmd=()
+      if [[ -n "$src" ]]; then
+        cmd=("$HSC_CLI" compile "$src" --talk -o "$outp")
+        [[ "$dores" == "true" ]] && cmd+=(--resolve)
+        local -a ldirs=()
+        mapfile -t ldirs < <(jq -r '(.lib_dirs // [])[]' <<< "$args_json")
+        local ld
+        for ld in "${ldirs[@]}"; do
+          is_safe_path "$ld" || { reply_tool "$id_json" true "invalid lib_dir: $ld"; return; }
+          cmd+=(--lib-dir "$ld")
+        done
+        [[ "$allowu" == "true" ]] && cmd+=(--allow-until)
+        [[ -n "$primkb" ]] && cmd+=(--prim-kb "$primkb")
+      else
+        cmd=("$HSC_CLI" talk-build "$outp")
+        [[ "$leak" == "true" ]] && cmd+=(--leak)
+      fi
       out="$("${cmd[@]}" 2>&1)" || rc=$?
       if (( rc == 0 )) && [[ -f "$outp" ]]; then
         local sz sha

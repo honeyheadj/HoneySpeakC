@@ -1,0 +1,135 @@
+-- TEST 32: HONEYSPEAKC LAYER C16 RECURSIVE MODULE RESOLUTION & LINKER (`उपयोगः`/`upayogaḥ`/`use`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t32_c16_module_linker.hny
+-- Prediction Sheet: tests/36_c16_module_linker.pred.md (.pred.sha256)
+-- Gate: ./hsc_gate.sh tests/t32_c16_module_linker.hny --standalone --extra src/hsc_ir.hny --extra src/hsc_ast_parser.hny --extra src/hsc_desugar.hny --orders 12 --assert-pass
+-- Gate (full 19 libs): ./hsc_gate.sh tests/t32_c16_module_linker.hny --libs 19 --orders 12 --assert-pass
+-- Strict t32_ prefix, ZERO `until()` loops, ZERO `\` escapes, ZERO forward refs.
+
+-- =============================================================================
+-- 1. METADATA, BACKWARD COMPATIBILITY & NEW LINKER ERROR CODES (`E010`, `E011`, `E012`)
+-- =============================================================================
+t32_meta_ok = (HSD_VERSION == "v0.1.0") * (hsd_version == "v0.1.0") * (HSD_V2_VERSION == "v0.2.0") * (hsd_linker_version == "v0.2.0") * (HSD_ERR_CYCLE == 10) * (HSD_ERR_MOD_MISSING == 11) * (HSD_ERR_MOD_DUP == 12) * (hsd_code_tag(HSD_SEV_ERR, HSD_ERR_CYCLE) == "E010") * (hsd_code_tag(HSD_SEV_ERR, HSD_ERR_MOD_MISSING) == "E011") * (hsd_code_tag(HSD_SEV_ERR, HSD_ERR_MOD_DUP) == "E012") * (length(HSD_DEF_LIB_DIRS) == 3) * (hsa_len(HSD_DEF_LIB_DIRS_C) == 3) * (HSD_DEF_LIB_DIR_0 == "/home/kingchipo/AGDEV/honeyspeak/src/unified") * (HSD_DEF_LIB_DIR_1 == "/home/kingchipo/AGDEV/honeyspeak/src") * (HSD_DEF_LIB_DIR_2 == "/home/kingchipo/AGDEV/honeyspeakc/src")
+
+ask ["T32_META_CODES_PASS", t32_meta_ok]
+
+-- =============================================================================
+-- 2. IMPORT LOCATION EXTRACTOR (`hsd_extract_imports_loc`)
+-- =============================================================================
+t32_imp_src = text(["-- imports header", HSI_NL, "use ", HSI_DQ, "alpha", HSI_DQ, HSI_NL, "उपयोगः ", HSI_DQ, "beta", HSI_DQ, " ।", HSI_NL, "upayogaḥ ", HSI_DQ, "gamma", HSI_DQ, HSI_NL, "ask 1", HSI_NL])
+t32_imp_loc = hsd_extract_imports_loc(t32_imp_src)
+t32_il0     = hsd_cons_nth(t32_imp_loc, 0, ["", 0, 0])
+t32_il1     = hsd_cons_nth(t32_imp_loc, 1, ["", 0, 0])
+t32_il2     = hsd_cons_nth(t32_imp_loc, 2, ["", 0, 0])
+t32_imp_ok  = (hsa_len(t32_imp_loc) == 3) * ((t32_il0 at [0]) == "alpha") * ((t32_il0 at [1]) == 2) * ((t32_il0 at [2]) == 5) * ((t32_il1 at [0]) == "beta") * ((t32_il1 at [1]) == 3) * ((t32_il1 at [2]) == 8) * ((t32_il2 at [0]) == "gamma") * ((t32_il2 at [1]) == 4) * ((t32_il2 at [2]) == 10)
+
+ask ["T32_IMPORTS_LOC_PASS", t32_imp_ok]
+
+-- =============================================================================
+-- 3. PURE PATH HELPERS (`hsd_dirname`, `hsd_has_ext_hny`, `hsd_norm_path`, `hsd_cand_paths`)
+-- =============================================================================
+t32_dn_ok  = (hsd_dirname("foo.hny") == ".") * (hsd_dirname("") == ".") * (hsd_dirname("/foo.hny") == "/") * (hsd_dirname("/") == "/") * (hsd_dirname("a/b/c.hny") == "a/b") * (hsd_dirname("/tmp/mods/main.hny") == "/tmp/mods")
+t32_ext_ok = (hsd_has_ext_hny("math.hny") == 1) * (hsd_has_ext_hny(".hny") == 1) * (hsd_has_ext_hny("math") == 0) * (hsd_has_ext_hny("hny") == 0) * (hsd_has_ext_hny("") == 0) * (hsd_has_ext_hny("math.HNY") == 0)
+t32_np_ok  = (hsd_norm_path("/tmp/mods/sub/../base.hny") == "/tmp/mods/base.hny") * (hsd_norm_path("./base.hny") == "base.hny") * (hsd_norm_path("/tmp//./a/b/../c.hny") == "/tmp/a/c.hny") * (hsd_norm_path("../x.hny") == "../x.hny") * (hsd_norm_path("/") == "/") * (hsd_norm_path(".") == ".")
+
+t32_cp_abs1 = hsd_cand_paths("/proj", "/abs/mod", ["/lib1"])
+t32_cp_abs2 = hsd_cand_paths("/proj", "/abs/mod.hny", ["/lib1"])
+t32_cp_rel1 = hsd_cand_paths("/proj", "math", ["/lib1", "/proj", "/lib2"])
+t32_cp_rel2 = hsd_cand_paths("/proj", "math.hny", ["/lib1"])
+t32_cp_ok   = (hsa_len(t32_cp_abs1) == 2) * (hsd_cons_nth(t32_cp_abs1, 0, "") == "/abs/mod.hny") * (hsd_cons_nth(t32_cp_abs1, 1, "") == "/abs/mod") * (hsa_len(t32_cp_abs2) == 1) * (hsd_cons_nth(t32_cp_abs2, 0, "") == "/abs/mod.hny") * (hsa_len(t32_cp_rel1) == 6) * (hsd_cons_nth(t32_cp_rel1, 0, "") == "/proj/math.hny") * (hsd_cons_nth(t32_cp_rel1, 1, "") == "/proj/math") * (hsd_cons_nth(t32_cp_rel1, 2, "") == "/lib1/math.hny") * (hsd_cons_nth(t32_cp_rel1, 3, "") == "/lib1/math") * (hsd_cons_nth(t32_cp_rel1, 4, "") == "/lib2/math.hny") * (hsd_cons_nth(t32_cp_rel1, 5, "") == "/lib2/math") * (hsa_len(t32_cp_rel2) == 2) * (hsd_cons_nth(t32_cp_rel2, 0, "") == "/proj/math.hny") * (hsd_cons_nth(t32_cp_rel2, 1, "") == "/lib1/math.hny")
+
+t32_path_ok = t32_dn_ok * t32_ext_ok * t32_np_ok * t32_cp_ok
+
+ask ["T32_PATH_HELPERS_PASS", t32_path_ok]
+
+-- =============================================================================
+-- 4. PURE IN-MEMORY RECURSIVE LINKER: LINEAR CHAIN, DIAMOND DEDUP, ASK STRIPPING & POLYFILL
+-- =============================================================================
+-- 4a. Linear chain: main -> mid -> base
+t32_base_src = text(["base_add(x, y) = x + y", HSI_NL, "ask base_add(1, 2)", HSI_NL])
+t32_mid_src  = text(["use ", HSI_DQ, "base", HSI_DQ, HSI_NL, "mid_dbl(x) = base_add(x, x)", HSI_NL, "पृच्छ mid_dbl(9)", HSI_NL])
+t32_lin_root = text(["use ", HSI_DQ, "mid", HSI_DQ, HSI_NL, "main_val(x) = mid_dbl(x) + 1", HSI_NL, "ask main_val(5)", HSI_NL])
+t32_lin_res  = hsd_link_modules("main.hny", t32_lin_root, [["base", t32_base_src], ["mid", t32_mid_src]])
+t32_lin_out  = hsd_link_out(t32_lin_res)
+t32_lin_pg   = hsa_parse_program(t32_lin_out)
+t32_lin_exp  = text(["base_add(x, y) = (x + y)", HSI_NL, "mid_dbl(x) = base_add(x, x)", HSI_NL, "main_val(x) = (mid_dbl(x) + 1)", HSI_NL, "ask main_val(5)", HSI_NL])
+t32_lin_ok   = hsd_link_ok(t32_lin_res) * (hsd_link_err(t32_lin_res) == 0) * (t32_lin_out == t32_lin_exp) * hsa_prog_ok(t32_lin_pg) * (hsa_prog_nfuncs(t32_lin_pg) == 3) * (hsa_prog_nasks(t32_lin_pg) == 1)
+
+-- 4b. Diamond import with mixed `"base"` vs `"base.hny"`, non-root `ask` stripping, and shared `min` polyfill!
+t32_d_base = text(["कार्यम् b_sq(x) =", HSI_NL, "  स्थापय r = x * x", HSI_NL, "  अन्तः न्यूनतमम्(r, 100)", HSI_NL, "ask b_sq(99)", HSI_NL])
+t32_d_b    = text(["उपयोगः ", HSI_DQ, "base", HSI_DQ, HSI_NL, "b_fn(x) = b_sq(x) + 1", HSI_NL, "ask b_fn(2)", HSI_NL])
+t32_d_c    = text(["use ", HSI_DQ, "base.hny", HSI_DQ, HSI_NL, "c_fn(x) = b_sq(x) * 2", HSI_NL, "pṛccha c_fn(3)", HSI_NL])
+t32_d_main = text(["use ", HSI_DQ, "mod_b", HSI_DQ, HSI_NL, "use ", HSI_DQ, "mod_c", HSI_DQ, HSI_NL, "top_fn(x) = न्यूनतमम्(b_fn(x), c_fn(x))", HSI_NL, "ask top_fn(4)", HSI_NL])
+t32_d_res  = hsd_link_modules("diamond.hny", t32_d_main, [["base.hny", t32_d_base], ["mod_b", t32_d_b], ["mod_c", t32_d_c]])
+t32_d_out  = hsd_link_out(t32_d_res)
+t32_d_pg   = hsa_parse_program(t32_d_out)
+-- Expect exactly 5 functions: `min` (polyfilled ONCE!), `b_sq` (emitted ONCE!), `b_fn`, `c_fn`, `top_fn`, and 1 ask!
+t32_d_ok   = hsd_link_ok(t32_d_res) * (hsd_link_err(t32_d_res) == 0) * hsa_prog_ok(t32_d_pg) * (hsa_prog_nfuncs(t32_d_pg) == 5) * (hsa_prog_nasks(t32_d_pg) == 1)
+
+-- 4c. Zero-import root links cleanly
+t32_z_res  = hsd_link_modules("solo.hny", text(["f(x) = x + 1", HSI_NL, "ask f(10)", HSI_NL]), [])
+t32_z_ok   = hsd_link_ok(t32_z_res) * (hsd_link_out(t32_z_res) == text(["f(x) = (x + 1)", HSI_NL, "ask f(10)", HSI_NL]))
+
+t32_topo_ok = t32_lin_ok * t32_d_ok * t32_z_ok
+
+ask ["T32_TOPOLOGICAL_DIAMOND_PASS", t32_topo_ok]
+
+-- =============================================================================
+-- 5. BILINGUAL `Deva == IAST == English` BYTE-FOR-BYTE LINKED OUTPUT IDENTITY
+-- =============================================================================
+t32_mm_dv = text(["कार्यम् m_clamp(x) =", HSI_NL, "  स्थापय t = x + 3", HSI_NL, "  अन्तः यदि t > 10 तर्हि 10 अन्यथा t", HSI_NL, "पृच्छ m_clamp(1)", HSI_NL])
+t32_mm_ia = text(["kāryam m_clamp(x) =", HSI_NL, "  sthāpaya t = x + 3", HSI_NL, "  antaḥ yadi t > 10 tarhi 10 anyathā t", HSI_NL, "pṛccha m_clamp(1)", HSI_NL])
+t32_mm_en = text(["m_clamp(x) =", HSI_NL, "  let t = x + 3", HSI_NL, "  in यदि t > 10 तर्हि 10 अन्यथा t", HSI_NL, "ask m_clamp(1)", HSI_NL])
+
+t32_rt_dv = text(["उपयोगः ", HSI_DQ, "math_mod", HSI_DQ, " ।", HSI_NL, "कार्यम् run(k) = स्थापय v = m_clamp(k) अन्तः (v विभज्य 2) + (v शेषः 3)", HSI_NL, "पृच्छ run(9)", HSI_NL])
+t32_rt_ia = text(["upayogaḥ ", HSI_DQ, "math_mod", HSI_DQ, HSI_NL, "kāryam run(k) = sthāpaya v = m_clamp(k) antaḥ (v vibhajya 2) + (v śeṣaḥ 3)", HSI_NL, "pṛccha run(9)", HSI_NL])
+t32_rt_en = text(["use ", HSI_DQ, "math_mod", HSI_DQ, HSI_NL, "run(k) = let v = m_clamp(k) in (v div 2) + (v mod 3)", HSI_NL, "ask run(9)", HSI_NL])
+
+t32_lk_dv = hsd_link_modules("main_deva.hny", t32_rt_dv, [["math_mod", t32_mm_dv]])
+t32_lk_ia = hsd_link_modules("main_iast.hny", t32_rt_ia, [["math_mod", t32_mm_ia]])
+t32_lk_en = hsd_link_modules("main_en.hny", t32_rt_en, [["math_mod", t32_mm_en]])
+t32_bi_pg = hsa_parse_program(hsd_link_out(t32_lk_dv))
+
+t32_bi_ok = hsd_link_ok(t32_lk_dv) * hsd_link_ok(t32_lk_ia) * hsd_link_ok(t32_lk_en) * (length(hsd_link_out(t32_lk_dv)) > 30) * (hsd_link_out(t32_lk_dv) == hsd_link_out(t32_lk_ia)) * (hsd_link_out(t32_lk_dv) == hsd_link_out(t32_lk_en)) * hsa_prog_ok(t32_bi_pg) * (hsa_prog_nfuncs(t32_bi_pg) == 2) * (hsa_prog_nasks(t32_bi_pg) == 1)
+
+ask ["T32_BILINGUAL_DEVA_IAST_PASS", t32_bi_ok]
+
+-- =============================================================================
+-- 6. PLANTED FAULTS: CYCLES (`E010`), MISSING MODULES (`E011`), DUPLICATE SYMBOLS (`E012`) & SYNTAX
+-- =============================================================================
+-- 6a. Direct self-cycle (`self.hny -> self.hny`)
+t32_c1 = hsd_link_modules("self.hny", text(["use ", HSI_DQ, "self", HSI_DQ, HSI_NL, "ask 1", HSI_NL]), [])
+t32_c1_ok = (hsd_link_ok(t32_c1) == 0) * (hsd_link_err(t32_c1) == HSD_ERR_CYCLE) * hsd_str_contains(hsd_link_diag(t32_c1), "(E010)") * hsd_str_contains(hsd_link_diag(t32_c1), "self.hny:1:5") * hsd_str_contains(hsd_link_diag(t32_c1), "self.hny -> self.hny") * hsd_str_contains(hsd_link_diag(t32_c1), "चक्रीयः") * hsd_str_contains(hsd_link_diag(t32_c1), "^")
+
+-- 6b. Indirect 2-cycle (`cyc_a -> cyc_b -> cyc_a`)
+t32_ca_src = text(["use ", HSI_DQ, "cyc_b", HSI_DQ, HSI_NL, "ca(x) = x + 1", HSI_NL, "ask ca(1)", HSI_NL])
+t32_cb_src = text(["-- imports back", HSI_NL, "use ", HSI_DQ, "cyc_a", HSI_DQ, HSI_NL, "cb(x) = x + 2", HSI_NL])
+t32_c2 = hsd_link_modules("cyc_a", t32_ca_src, [["cyc_b", t32_cb_src]])
+t32_c2_ok = (hsd_link_ok(t32_c2) == 0) * (hsd_link_err(t32_c2) == HSD_ERR_CYCLE) * hsd_str_contains(hsd_link_diag(t32_c2), "(E010)") * hsd_str_contains(hsd_link_diag(t32_c2), "cyc_b:2:5") * hsd_str_contains(hsd_link_diag(t32_c2), "cyc_a -> cyc_b -> cyc_a") * hsd_str_contains(hsd_link_diag(t32_c2), "^")
+
+-- 6c. 3-cycle (`main -> x -> y -> z -> x`)
+t32_c3 = hsd_link_modules("main.hny", text(["use ", HSI_DQ, "x", HSI_DQ, HSI_NL, "ask 1"]), [["x", text(["use ", HSI_DQ, "y", HSI_DQ])], ["y", text(["use ", HSI_DQ, "z", HSI_DQ])], ["z", text(["use ", HSI_DQ, "x", HSI_DQ])]])
+t32_c3_ok = (hsd_link_ok(t32_c3) == 0) * (hsd_link_err(t32_c3) == HSD_ERR_CYCLE) * hsd_str_contains(hsd_link_diag(t32_c3), "(E010)") * hsd_str_contains(hsd_link_diag(t32_c3), "x -> y -> z -> x")
+
+-- 6d. Missing direct module (`main.hny -> ghost_mod`) & transitive missing module (`main.hny -> helper -> missing_leaf`)
+t32_m1 = hsd_link_modules("main.hny", text(["-- top", HSI_NL, "use ", HSI_DQ, "ghost_mod", HSI_DQ, HSI_NL, "ask 1"]), [])
+t32_m1_ok = (hsd_link_ok(t32_m1) == 0) * (hsd_link_err(t32_m1) == HSD_ERR_MOD_MISSING) * hsd_str_contains(hsd_link_diag(t32_m1), "(E011)") * hsd_str_contains(hsd_link_diag(t32_m1), "main.hny:2:5") * hsd_str_contains(hsd_link_diag(t32_m1), "ghost_mod") * hsd_str_contains(hsd_link_diag(t32_m1), "भागः") * hsd_str_contains(hsd_link_diag(t32_m1), "^")
+
+t32_m2 = hsd_link_modules("main.hny", text(["use ", HSI_DQ, "helper", HSI_DQ, HSI_NL, "ask 1"]), [["helper", text(["h1(x) = x", HSI_NL, "use ", HSI_DQ, "missing_leaf", HSI_DQ])]])
+t32_m2_ok = (hsd_link_ok(t32_m2) == 0) * (hsd_link_err(t32_m2) == HSD_ERR_MOD_MISSING) * hsd_str_contains(hsd_link_diag(t32_m2), "(E011)") * hsd_str_contains(hsd_link_diag(t32_m2), "helper:2:5") * hsd_str_contains(hsd_link_diag(t32_m2), "missing_leaf")
+
+-- 6e. Cross-module duplicate top-level symbol (`E012`)
+t32_dup = hsd_link_modules("app.hny", text(["use ", HSI_DQ, "m1", HSI_DQ, HSI_NL, "use ", HSI_DQ, "m2", HSI_DQ, HSI_NL, "ask clash_fn(1)"]), [["m1", text(["clash_fn(x) = x + 1", HSI_NL])], ["m2", text(["-- second def", HSI_NL, "clash_fn(x) = x + 2", HSI_NL])]])
+t32_dup_ok = (hsd_link_ok(t32_dup) == 0) * (hsd_link_err(t32_dup) == HSD_ERR_MOD_DUP) * hsd_str_contains(hsd_link_diag(t32_dup), "(E012)") * hsd_str_contains(hsd_link_diag(t32_dup), "m2:2:1") * hsd_str_contains(hsd_link_diag(t32_dup), "clash_fn") * hsd_str_contains(hsd_link_diag(t32_dup), "m1") * hsd_str_contains(hsd_link_diag(t32_dup), "पुनरुक्तं") * hsd_str_contains(hsd_link_diag(t32_dup), "^")
+
+-- 6f. Syntax error inside an imported module (`E002` unclosed `(`)
+t32_syn = hsd_link_modules("root.hny", text(["use ", HSI_DQ, "bad_mod", HSI_DQ, HSI_NL, "ask 1"]), [["bad_mod", "broken(x) = (x + 1"]])
+t32_syn_ok = (hsd_link_ok(t32_syn) == 0) * (hsd_link_err(t32_syn) == HSD_DIAG_UNMATCHED_OPEN) * hsd_str_contains(hsd_link_diag(t32_syn), "(E002)") * hsd_str_contains(hsd_link_diag(t32_syn), "bad_mod:1:13")
+
+t32_faults_ok = t32_c1_ok * t32_c2_ok * t32_c3_ok * t32_m1_ok * t32_m2_ok * t32_dup_ok * t32_syn_ok
+
+ask ["T32_PLANTED_FAULTS_E010_E011_E012_PASS", t32_faults_ok]
+
+-- =============================================================================
+-- 7. OVERALL LAYER C16 MODULE LINKER GATE VERDICT
+-- =============================================================================
+ask ["T32_ALL_PASS", t32_meta_ok * t32_imp_ok * t32_path_ok * t32_topo_ok * t32_bi_ok * t32_faults_ok]

@@ -1,0 +1,857 @@
+-- HONEYSPEAKC LAYER C20: BARE-METAL x86-64 NATIVE EPISTEMIC, QUASICRYSTAL & NUMBER-THEORY CODEGEN
+-- (`सङ्ख्यायन्त्रम्` / `saṅkhyāyantram`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_epistemic_native.hny
+-- Version: v1.5.0
+--
+-- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO C++, ZERO LLVM, ZERO Assembler, ZERO Python, ZERO JS!)
+-- Depends ONLY on Layers C1 (`src/hsc_ir.hny`), C5 (`src/hsc_silicon.hny`), and C14 (`src/hsc_ast_parser.hny`)
+-- so Layer C20 slots cleanly directly before Layer C15 (`src/hsc_native_x86.hny`) in `libs.list`.
+-- Pure library ONLY: zero top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
+-- Strict symbol prefix: ALL top-level identifiers use `hsqn_` or `HSQN_` (0 ecosystem collisions).
+-- Every unavoidable variable-length `until()` carries `-- choice <sym>: <why>` on its preceding line.
+--
+-- Sections:
+--   1. Version, Routine IDs (#86..#95), ABI Constants & Intel SDM Vol. 2 x86-64 Encoders
+--   2. Symbolic Chunked x86-64 Assembler & Balanced O(N log N) Linker
+--   3. Shared Bare-Metal Arithmetic & Ring-Order Leaf Helpers (GCD, 128-bit PowMod, EGCD, Phi, Ramified, LocalOrder)
+--   4. Bare-Metal x86-64 Number-Theory Routines (#86 __hny_is_prime .. #89 __hny_mod_order)
+--   5. Bare-Metal x86-64 Quasicrystal Block Routines (#90 __hny_block_mk .. #93 __hny_block_rotations)
+--   6. Bare-Metal x86-64 Epistemic Routines (#94 __hny_know_solve, #95 __hny_crystal_check) & Unified Block Emitter
+--   7. Pure-HoneySpeak Order-Independent Declarative `number`/`know`/`crystal`/`plant` Lowerer (`hsqn_lower_decl`)
+--   8. Standalone Live x86-64 CPU Selftest & Wall ELF-64 Emitter (`hsqn_emit_selftest_elf`)
+
+-- =============================================================================
+-- SECTION 1: VERSION, ROUTINE IDS (#86..#95), ABI CONSTANTS & x86-64 ENCODERS
+-- =============================================================================
+HSQN_VERSION      = "v1.5.0"
+hsqn_version      = HSQN_VERSION
+HSQN_NAME_DEVA    = "सङ्ख्यायन्त्रम्"
+HSQN_NAME_IAST    = "saṅkhyāyantram"
+HSQN_CMD_ID       = 21
+hsqn_is_cmd(w)    = ((w == HSQN_NAME_DEVA) + (w == HSQN_NAME_IAST)) > 0
+
+-- Reserved C15 Phase-2 HNY64 runtime routine IDs (#86..#95, immediately following HSB_LB_RT14_MAX = 85)
+HSQN_LB_IS_PRIME        = 86
+HSQN_LB_PRIMES          = 87
+HSQN_LB_FACTORS         = 88
+HSQN_LB_MOD_ORDER       = 89
+HSQN_LB_BLOCK_MK        = 90
+HSQN_LB_BLOCK_RANK      = 91
+HSQN_LB_BLOCK_INDEX     = 92
+HSQN_LB_BLOCK_ROTATIONS = 93
+HSQN_LB_KNOW_SOLVE      = 94
+HSQN_LB_CRYSTAL_CHECK   = 95
+HSQN_LB_RT15_MAX        = 95
+
+-- Epistemic standings & crystal_check wall reason codes
+HSQN_ST_DECIDED   = 1
+HSQN_ST_CHOICE    = 2
+HSQN_ST_WALL      = 3
+HSQN_CW_BAD_BLK   = 1
+HSQN_CW_BAD_SIZE  = 2
+HSQN_CW_BAD_STAGE = 3
+HSQN_CW_RAMIFIED  = 4
+HSQN_CW_BAD_PLANT = 5
+HSQN_CW_CONFLICT  = 6
+
+-- Signed 62-bit Tag-0 integer upper bound (2^61 - 1, Mersenne prime)
+HSQN_T0_MAX       = 2305843009213693951
+HSQN_BLK_KIND     = 9
+HSQN_BLK_BYTES    = 56
+
+-- Exact Intel SDM Vol. 2 x86-64 encoders (built strictly on C1 `hsi_*` + C5 `hss_*`, `Nothing stepped.`)
+hsqn_x86_push(r)              = [hsi_b1(80 + (r mod 8)), hsi_cat(hsi_b1(65), hsi_b1(80 + (r mod 8)))] at [(r >= 8)]
+hsqn_x86_pop(r)               = [hsi_b1(88 + (r mod 8)), hsi_cat(hsi_b1(65), hsi_b1(88 + (r mod 8)))] at [(r >= 8)]
+hsqn_x86_inc(r)               = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(255), hsi_b1(192 + (r mod 8)))
+hsqn_x86_dec(r)               = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(255), hsi_b1(200 + (r mod 8)))
+hsqn_x86_neg(r)               = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(247), hsi_b1(216 + (r mod 8)))
+hsqn_x86_idiv(r)              = hsi_cat3(hsi_b1(72 + (r div 8)), hsi_b1(247), hsi_b1(248 + (r mod 8)))
+hsqn_x86_add_i8(r, d)         = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(131), hsi_b1(192 + (r mod 8)), hsi_i8(d))
+hsqn_x86_sub_i8(r, d)         = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(131), hsi_b1(232 + (r mod 8)), hsi_i8(d))
+hsqn_x86_and_i8(r, d)         = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(131), hsi_b1(224 + (r mod 8)), hsi_i8(d))
+hsqn_x86_cmp_i8(r, d)         = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(131), hsi_b1(248 + (r mod 8)), hsi_i8(d))
+hsqn_x86_add_i32(r, v)        = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(129), hsi_b1(192 + (r mod 8)), hsi_i32le(v))
+hsqn_x86_sub_i32(r, v)        = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(129), hsi_b1(232 + (r mod 8)), hsi_i32le(v))
+hsqn_x86_cmp_i32(r, v)        = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(129), hsi_b1(248 + (r mod 8)), hsi_i32le(v))
+hsqn_x86_shl_i8(r, k)         = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(193), hsi_b1(224 + (r mod 8)), hsi_b1(k))
+hsqn_x86_shr_i8(r, k)         = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(193), hsi_b1(232 + (r mod 8)), hsi_b1(k))
+hsqn_x86_sar_i8(r, k)         = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(193), hsi_b1(248 + (r mod 8)), hsi_b1(k))
+hsqn_x86_sub(rm, rg)          = hsi_cat3(hsi_b1(72 + (4 * (rg div 8)) + (rm div 8)), hsi_b1(41), hsi_b1(192 + (8 * (rg mod 8)) + (rm mod 8)))
+hsqn_x86_or(rm, rg)           = hsi_cat3(hsi_b1(72 + (4 * (rg div 8)) + (rm div 8)), hsi_b1(9), hsi_b1(192 + (8 * (rg mod 8)) + (rm mod 8)))
+hsqn_x86_cmp(rm, rg)          = hsi_cat3(hsi_b1(72 + (4 * (rg div 8)) + (rm div 8)), hsi_b1(57), hsi_b1(192 + (8 * (rg mod 8)) + (rm mod 8)))
+hsqn_x86_imul(rg, rm)         = hsi_cat4(hsi_b1(72 + (4 * (rg div 8)) + (rm div 8)), hsi_b1(15), hsi_b1(175), hsi_b1(192 + (8 * (rg mod 8)) + (rm mod 8)))
+hsqn_x86_mov32(r, v)          = [hsi_cat(hsi_b1(184 + (r mod 8)), hsi_u32le(v)), hsi_cat3(hsi_b1(65), hsi_b1(184 + (r mod 8)), hsi_u32le(v))] at [(r >= 8)]
+hsqn_x86_mov_i32(r, v)        = hsi_cat4(hsi_b1(72 + (r div 8)), hsi_b1(199), hsi_b1(192 + (r mod 8)), hsi_i32le(v))
+
+hsqn_x86_ld64(dst, bs, d8)    = [hsi_cat4(hsi_b1(72 + (4 * (dst div 8)) + (bs div 8)), hsi_b1(139), hsi_b1(64 + (8 * (dst mod 8)) + (bs mod 8)), hsi_i8(d8)), hsi_cat5(hsi_b1(72 + (4 * (dst div 8)) + (bs div 8)), hsi_b1(139), hsi_b1(68 + (8 * (dst mod 8))), hsi_b1(36), hsi_i8(d8))] at [((bs mod 8) == 4)]
+hsqn_x86_st64(bs, d8, src)    = [hsi_cat4(hsi_b1(72 + (4 * (src div 8)) + (bs div 8)), hsi_b1(137), hsi_b1(64 + (8 * (src mod 8)) + (bs mod 8)), hsi_i8(d8)), hsi_cat5(hsi_b1(72 + (4 * (src div 8)) + (bs div 8)), hsi_b1(137), hsi_b1(68 + (8 * (src mod 8))), hsi_b1(36), hsi_i8(d8))] at [((bs mod 8) == 4)]
+hsqn_x86_st64_i32(bs, d8, v)  = [hsi_cat5(hsi_b1(72 + (bs div 8)), hsi_b1(199), hsi_b1(64 + (bs mod 8)), hsi_i8(d8), hsi_i32le(v)), hsi_cat6(hsi_b1(72 + (bs div 8)), hsi_b1(199), hsi_b1(68), hsi_b1(36), hsi_i8(d8), hsi_i32le(v))] at [((bs mod 8) == 4)]
+hsqn_x86_ld64_d32(dst, bs, d) = [hsi_cat4(hsi_b1(72 + (4 * (dst div 8)) + (bs div 8)), hsi_b1(139), hsi_b1(128 + (8 * (dst mod 8)) + (bs mod 8)), hsi_i32le(d)), hsi_cat5(hsi_b1(72 + (4 * (dst div 8)) + (bs div 8)), hsi_b1(139), hsi_b1(132 + (8 * (dst mod 8))), hsi_b1(36), hsi_i32le(d))] at [((bs mod 8) == 4)]
+hsqn_x86_st64_d32(bs, d, src) = [hsi_cat4(hsi_b1(72 + (4 * (src div 8)) + (bs div 8)), hsi_b1(137), hsi_b1(128 + (8 * (src mod 8)) + (bs mod 8)), hsi_i32le(d)), hsi_cat5(hsi_b1(72 + (4 * (src div 8)) + (bs div 8)), hsi_b1(137), hsi_b1(132 + (8 * (src mod 8))), hsi_b1(36), hsi_i32le(d))] at [((bs mod 8) == 4)]
+hsqn_x86_lea_d8(dst, bs, d8)  = [hsi_cat4(hsi_b1(72 + (4 * (dst div 8)) + (bs div 8)), hsi_b1(141), hsi_b1(64 + (8 * (dst mod 8)) + (bs mod 8)), hsi_i8(d8)), hsi_cat5(hsi_b1(72 + (4 * (dst div 8)) + (bs div 8)), hsi_b1(141), hsi_b1(68 + (8 * (dst mod 8))), hsi_b1(36), hsi_i8(d8))] at [((bs mod 8) == 4)]
+hsqn_x86_lea_d32(dst, bs, d)  = [hsi_cat4(hsi_b1(72 + (4 * (dst div 8)) + (bs div 8)), hsi_b1(141), hsi_b1(128 + (8 * (dst mod 8)) + (bs mod 8)), hsi_i32le(d)), hsi_cat5(hsi_b1(72 + (4 * (dst div 8)) + (bs div 8)), hsi_b1(141), hsi_b1(132 + (8 * (dst mod 8))), hsi_b1(36), hsi_i32le(d))] at [((bs mod 8) == 4)]
+hsqn_x86_ld64_idx8(dst, bs, ix, d8)      = hsi_cat5(hsi_b1(72 + (4 * (dst div 8)) + (2 * (ix div 8)) + (bs div 8)), hsi_b1(139), hsi_b1(68 + (8 * (dst mod 8))), hsi_b1(192 + (8 * (ix mod 8)) + (bs mod 8)), hsi_i8(d8))
+hsqn_x86_st64_idx8(bs, ix, d8, src)      = hsi_cat5(hsi_b1(72 + (4 * (src div 8)) + (2 * (ix div 8)) + (bs div 8)), hsi_b1(137), hsi_b1(68 + (8 * (src mod 8))), hsi_b1(192 + (8 * (ix mod 8)) + (bs mod 8)), hsi_i8(d8))
+hsqn_x86_ld64_idx8_d32(dst, bs, ix, d32) = hsi_cat5(hsi_b1(72 + (4 * (dst div 8)) + (2 * (ix div 8)) + (bs div 8)), hsi_b1(139), hsi_b1(132 + (8 * (dst mod 8))), hsi_b1(192 + (8 * (ix mod 8)) + (bs mod 8)), hsi_i32le(d32))
+hsqn_x86_st64_idx8_d32(bs, ix, d32, src) = hsi_cat5(hsi_b1(72 + (4 * (src div 8)) + (2 * (ix div 8)) + (bs div 8)), hsi_b1(137), hsi_b1(132 + (8 * (src mod 8))), hsi_b1(192 + (8 * (ix mod 8)) + (bs mod 8)), hsi_i32le(d32))
+hsqn_x86_ldu8_idx(dst, bs, ix, d8)       = hsi_cat6(hsi_b1(72 + (4 * (dst div 8)) + (2 * (ix div 8)) + (bs div 8)), hsi_b1(15), hsi_b1(182), hsi_b1(68 + (8 * (dst mod 8))), hsi_b1((8 * (ix mod 8)) + (bs mod 8)), hsi_i8(d8))
+hsqn_x86_stu8_d8(bs, d8, src)            = [hsi_cat4(hsi_b1(64 + (4 * (src div 8)) + (bs div 8)), hsi_b1(136), hsi_b1(64 + (8 * (src mod 8)) + (bs mod 8)), hsi_i8(d8)), hsi_cat5(hsi_b1(64 + (4 * (src div 8)) + (bs div 8)), hsi_b1(136), hsi_b1(68 + (8 * (src mod 8))), hsi_b1(36), hsi_i8(d8))] at [((bs mod 8) == 4)]
+hsqn_x86_stu8_imm(bs, d8, imm)           = [hsi_cat5(hsi_b1(64 + (bs div 8)), hsi_b1(198), hsi_b1(64 + (bs mod 8)), hsi_i8(d8), hsi_b1(imm)), hsi_cat6(hsi_b1(64 + (bs div 8)), hsi_b1(198), hsi_b1(68), hsi_b1(36), hsi_i8(d8), hsi_b1(imm))] at [((bs mod 8) == 4)]
+hsqn_x86_cmp_m64_i8(bs, d8, imm)         = [hsi_cat5(hsi_b1(72 + (bs div 8)), hsi_b1(131), hsi_b1(120 + (bs mod 8)), hsi_i8(d8), hsi_i8(imm)), hsi_cat6(hsi_b1(72 + (bs div 8)), hsi_b1(131), hsi_b1(124), hsi_b1(36), hsi_i8(d8), hsi_i8(imm))] at [((bs mod 8) == 4)]
+hsqn_x86_cmp_r_m64(rg, bs, d8)           = [hsi_cat4(hsi_b1(72 + (4 * (rg div 8)) + (bs div 8)), hsi_b1(59), hsi_b1(64 + (8 * (rg mod 8)) + (bs mod 8)), hsi_i8(d8)), hsi_cat5(hsi_b1(72 + (4 * (rg div 8)) + (bs div 8)), hsi_b1(59), hsi_b1(68 + (8 * (rg mod 8))), hsi_b1(36), hsi_i8(d8))] at [((bs mod 8) == 4)]
+
+hsqn_x86_je_r8(d)    = hsi_cat(hsi_b1(116), hsi_i8(d))
+hsqn_x86_jne_r8(d)   = hsi_cat(hsi_b1(117), hsi_i8(d))
+hsqn_x86_jb_r8(d)    = hsi_cat(hsi_b1(114), hsi_i8(d))
+hsqn_x86_ja_r8(d)    = hsi_cat(hsi_b1(119), hsi_i8(d))
+hsqn_x86_jl_r8(d)    = hsi_cat(hsi_b1(124), hsi_i8(d))
+hsqn_x86_jge_r8(d)   = hsi_cat(hsi_b1(125), hsi_i8(d))
+hsqn_x86_jle_r8(d)   = hsi_cat(hsi_b1(126), hsi_i8(d))
+hsqn_x86_jg_r8(d)    = hsi_cat(hsi_b1(127), hsi_i8(d))
+hsqn_x86_jmp_r8(d)   = hsi_cat(hsi_b1(235), hsi_i8(d))
+
+HSQN_X86_RET         = hsi_b1(195)
+HSQN_X86_CQO         = hsi_cat(hsi_b1(72), hsi_b1(153))
+HSQN_X86_PROLOGUE    = hsi_cat(hsqn_x86_push(5), hss_x86_mov_r64_r64(5, 4))
+HSQN_X86_EPILOGUE    = hsi_cat3(hss_x86_mov_r64_r64(4, 5), hsqn_x86_pop(5), HSQN_X86_RET)
+HSQN_X86_FRAME_PRO   = hsi_cat3(HSQN_X86_PROLOGUE, hsqn_x86_push(3), hsqn_x86_push(12))
+HSQN_X86_FRAME_EPI   = hsi_cat4(hsqn_x86_lea_d8(4, 5, 0 - 16), hsqn_x86_pop(12), hsqn_x86_pop(3), HSQN_X86_EPILOGUE)
+HSQN_X86_WALL_RAW    = hsi_cat3(hsqn_x86_mov32(7, 3), hsqn_x86_mov32(0, 231), HSS_X86_SYSCALL)
+HSQN_X86_EXIT0_RAW   = hsi_cat3(hss_x86_xor_r32_r32(7), hsqn_x86_mov32(0, 231), HSS_X86_SYSCALL)
+
+-- Rel32 fixup prefixes (jo=128, jb=130, jae=131, je=132, jne=133, jbe=134, ja=135, jl=140, jge=141, jle=142, jg=143)
+HSQN_CC_JO           = 128
+HSQN_CC_JB           = 130
+HSQN_CC_JAE          = 131
+HSQN_CC_JE           = 132
+HSQN_CC_JNE          = 133
+HSQN_CC_JBE          = 134
+HSQN_CC_JA           = 135
+HSQN_CC_JL           = 140
+HSQN_CC_JGE          = 141
+HSQN_CC_JLE          = 142
+HSQN_CC_JG           = 143
+HSQN_PFX_CALL        = hsi_b1(232)
+HSQN_PFX_JMP         = hsi_b1(233)
+hsqn_pfx_jcc(cc)     = hsi_cat(hsi_b1(15), hsi_b1(cc))
+hsqn_pfx_lea_rip(r)  = hsi_cat3(hsi_b1(72 + (4 * (r div 8))), hsi_b1(141), hsi_b1(5 + (8 * (r mod 8))))
+
+-- =============================================================================
+-- SECTION 2: SYMBOLIC CHUNKED x86-64 ASSEMBLER & BALANCED O(N log N) LINKER
+-- =============================================================================
+-- Chunk buffer: `[chunks_cons, cur_off, lbls_cons]`.
+-- Each chunk: `[0, bin]` (literal) or `[1, pfx_bin, target_lid, patch_off]` (rel32 fixup).
+hsqn_cb_new                = [HSA_EMPTY, 0, HSA_EMPTY]
+hsqn_cb_off(cb)            = cb at [1]
+hsqn_cb_lbls(cb)           = cb at [2]
+hsqn_cb_lit(cb, bin)       = [hsa_push(cb at [0], [0, bin]), (cb at [1]) + hsi_len(bin), cb at [2]]
+hsqn_cb_fix(cb, pf, lid)   = [hsa_push(cb at [0], [1, pf, lid, (cb at [1]) + hsi_len(pf)]), (cb at [1]) + hsi_len(pf) + 4, cb at [2]]
+hsqn_cb_lbl(cb, lid)       = [cb at [0], cb at [1], hsa_push(cb at [2], [lid, cb at [1]])]
+hsqn_cb_ext(cb, lid, off)  = [cb at [0], cb at [1], hsa_push(cb at [2], [lid, off])]
+hsqn_cb_call(cb, lid)      = hsqn_cb_fix(cb, HSQN_PFX_CALL, lid)
+hsqn_cb_jmp(cb, lid)       = hsqn_cb_fix(cb, HSQN_PFX_JMP, lid)
+hsqn_cb_jcc(cb, cc, lid)   = hsqn_cb_fix(cb, hsqn_pfx_jcc(cc), lid)
+hsqn_cb_lea(cb, dst, lid)  = hsqn_cb_fix(cb, hsqn_pfx_lea_rip(dst), lid)
+
+-- Resolve label offset from label cons-list
+hsqn_fl_step(rem, lid, hit) = [hsa_pop(rem), lid, [hit, [1, (hsa_top(rem)) at [1]]] at [((hit at [0]) == 0) * (((hsa_top(rem)) at [0]) == lid)]]
+hsqn_fl_done(rem, lid, hit) = ((hsa_len(rem) == 0) + (hit at [0])) > 0
+-- choice hsqn_find_lbl: bounded symbolic label lookup in C20 chunk assembler
+hsqn_find_lbl(lbls, lid) = until(hsqn_fl_step(lbls, lid, [0, 0]), hsqn_fl_done) at 2
+
+-- Balanced O(N log N) pairwise concatenation of C1 byte-stream cons-list
+hsqn_pp_two(rem, acc)  = [hsa_pop(hsa_pop(rem)), hsa_push(acc, hsi_cat(hsa_top(rem), hsa_top(hsa_pop(rem))))]
+hsqn_pp_step(rem, acc) = [[hsa_pop(rem), hsa_push(acc, hsa_top(rem))], hsqn_pp_two(rem, acc)] at [(hsa_len(rem) >= 2)]
+hsqn_pp_done(rem, acc) = hsa_len(rem) == 0
+-- choice hsqn_pair_pass: one pairwise merge round of binary chunks
+hsqn_pair_pass(bins) = hsa_rev(until(hsqn_pp_step(bins, HSA_EMPTY), hsqn_pp_done) at 1)
+
+hsqn_fb_step(bins) = [hsqn_pair_pass(bins)]
+hsqn_fb_done(bins) = hsa_len(bins) <= 1
+-- choice hsqn_fold_bins: O(log N) balanced binary tree merge of machine-code chunks
+hsqn_fold_bins(bins) = [HSI_EMPTY, hsa_top(until(hsqn_fb_step(bins), hsqn_fb_done) at 0)] at [(hsa_len(bins) >= 1)]
+
+-- Resolve all rel32 fixups in reverse-ordered chunk list -> forward-ordered linked binary stream
+hsqn_res_one(ch, lbls) = [ch at [1], hsi_cat(ch at [1], hsi_i32le(((hsqn_find_lbl(lbls, ch at [2])) at [1]) - ((ch at [3]) + 4)))] at [((ch at [0]) == 1)]
+hsqn_rc_step(rem, acc, lbls) = [hsa_pop(rem), hsa_push(acc, hsqn_res_one(hsa_top(rem), lbls)), lbls]
+hsqn_rc_done(rem, acc, lbls) = hsa_len(rem) == 0
+-- choice hsqn_link_cb: resolve rel32 fixups and link assembled x86-64 machine code
+hsqn_link_cb(cb) = hsqn_fold_bins(until(hsqn_rc_step(cb at [0], HSA_EMPTY, cb at [2]), hsqn_rc_done) at 1)
+
+-- Symbolic label IDs for the C20 runtime block (`#86..#95` + shared private helpers)
+HSQN_L_ALLOC        = 1
+HSQN_L_WALL         = 2
+HSQN_L_RT86         = 86
+HSQN_L_RT87         = 87
+HSQN_L_RT88         = 88
+HSQN_L_RT89         = 89
+HSQN_L_RT90         = 90
+HSQN_L_RT91         = 91
+HSQN_L_RT92         = 92
+HSQN_L_RT93         = 93
+HSQN_L_RT94         = 94
+HSQN_L_RT95         = 95
+
+-- Private leaf helper labels (100..199)
+HSQN_L_H_GCD        = 100
+HSQN_L_H_GCD_LP     = 101
+HSQN_L_H_GCD_DN     = 102
+HSQN_L_H_POWMOD     = 110
+HSQN_L_H_PM_LP      = 111
+HSQN_L_H_PM_SK      = 112
+HSQN_L_H_PM_DN      = 113
+HSQN_L_H_EGCD       = 120
+HSQN_L_H_EG_LP      = 121
+HSQN_L_H_EG_DN      = 122
+HSQN_L_H_RAM        = 130
+HSQN_L_H_RAM_LP1    = 131
+HSQN_L_H_RAM_FND    = 132
+HSQN_L_H_RAM_LP2    = 133
+HSQN_L_H_RAM_ONE    = 134
+HSQN_L_H_RAM_PRM    = 135
+HSQN_L_H_EPHI       = 140
+HSQN_L_H_EP_D2      = 141
+HSQN_L_H_EP_D2E     = 142
+HSQN_L_H_EP_D3      = 143
+HSQN_L_H_EP_D3E     = 144
+HSQN_L_H_EP_WL      = 145
+HSQN_L_H_EP_WD      = 146
+HSQN_L_H_EP_WDE     = 147
+HSQN_L_H_EP_FIN     = 148
+HSQN_L_H_EP_RET     = 149
+HSQN_L_H_MODPOS     = 150
+HSQN_L_H_LORDER     = 160
+HSQN_L_H_LO_SQ      = 161
+HSQN_L_H_LO_SQL     = 162
+HSQN_L_H_LO_HX      = 163
+HSQN_L_H_LO_HXN     = 164
+HSQN_L_H_LO_HXL     = 165
+HSQN_L_H_LO_R4      = 166
+HSQN_L_H_LO_R4L     = 167
+HSQN_L_H_LO_R4_N5   = 168
+HSQN_L_H_LO_R4_N10  = 169
+HSQN_L_H_LO_R4_N12  = 170
+HSQN_L_H_LO_R4_MS   = 171
+HSQN_L_H_LO_R4_TI5  = 172
+HSQN_L_H_LO_R4_TI10 = 173
+HSQN_L_H_LO_R4_TI12 = 174
+HSQN_L_H_LO_R4_SB   = 175
+HSQN_L_H_LO_R4_EQ   = 176
+HSQN_L_H_LO_RET1    = 177
+HSQN_L_H_LO_RET     = 178
+HSQN_L_H_LO_FB      = 179
+HSQN_L_MR_TBL       = 190
+
+-- Routine-local labels (200..699)
+HSQN_L_IP_LP1       = 200
+HSQN_L_IP_TZ        = 201
+HSQN_L_IP_MR        = 202
+HSQN_L_IP_SQ        = 203
+HSQN_L_IP_NEXT      = 204
+HSQN_L_IP_TRUE      = 205
+HSQN_L_IP_FALSE     = 206
+HSQN_L_IP_DONE      = 207
+HSQN_L_IP_AFTER1    = 208
+
+HSQN_L_PR_EMPTY     = 220
+HSQN_L_PR_P1        = 221
+HSQN_L_PR_P1_SK     = 222
+HSQN_L_PR_P1_DN     = 223
+HSQN_L_PR_P2        = 224
+HSQN_L_PR_P2_SK     = 225
+HSQN_L_PR_P2_DN     = 226
+HSQN_L_PR_RET       = 227
+
+HSQN_L_FA_D2        = 240
+HSQN_L_FA_D2E       = 241
+HSQN_L_FA_D3        = 242
+HSQN_L_FA_D3E       = 243
+HSQN_L_FA_WL        = 244
+HSQN_L_FA_WD        = 245
+HSQN_L_FA_WDE       = 246
+HSQN_L_FA_PUSH_REM  = 247
+HSQN_L_FA_ALLOC     = 248
+HSQN_L_FA_CP        = 249
+HSQN_L_FA_RET       = 250
+
+HSQN_L_MO_LP        = 270
+HSQN_L_MO_SK        = 271
+HSQN_L_MO_RET1      = 272
+HSQN_L_MO_RET       = 273
+
+HSQN_L_BM_N3        = 300
+HSQN_L_BM_N4        = 301
+HSQN_L_BM_N5        = 302
+HSQN_L_BM_N6        = 303
+HSQN_L_BM_N8        = 304
+HSQN_L_BM_N10       = 305
+HSQN_L_BM_N12       = 306
+HSQN_L_BM_GEN       = 307
+HSQN_L_BM_GLP       = 308
+HSQN_L_BM_GPW       = 309
+HSQN_L_BM_GPWE      = 310
+HSQN_L_BM_GDV       = 311
+HSQN_L_BM_GDV_SK    = 312
+HSQN_L_BM_GDV_DN    = 313
+HSQN_L_BM_GLP_NX    = 314
+HSQN_L_BM_GDN       = 315
+HSQN_L_BM_FIN       = 316
+
+HSQN_L_BR_LP        = 340
+HSQN_L_BR_SK        = 341
+HSQN_L_BR_CP        = 342
+HSQN_L_BR_RET       = 343
+
+HSQN_L_KS_LP        = 360
+HSQN_L_KS_CF        = 361
+HSQN_L_KS_CF_LP     = 362
+HSQN_L_KS_CF_NX     = 363
+HSQN_L_KS_CF_HIT    = 364
+HSQN_L_KS_DONE      = 365
+HSQN_L_KS_CHOICE    = 366
+HSQN_L_KS_RET       = 367
+
+HSQN_L_CC_RET_W1    = 400
+HSQN_L_CC_RET_W2    = 401
+HSQN_L_CC_RET_W3    = 402
+HSQN_L_CC_RET_W4    = 403
+HSQN_L_CC_RET_W5    = 404
+HSQN_L_CC_RET_W6    = 405
+HSQN_L_CC_RET_OK    = 406
+HSQN_L_CC_RET_P     = 407
+HSQN_L_CC_ELP       = 408
+HSQN_L_CC_L4        = 409
+HSQN_L_CC_SG_DN     = 410
+HSQN_L_CC_P_OUT     = 411
+HSQN_L_CC_P_IN      = 412
+HSQN_L_CC_P_OK      = 413
+HSQN_L_CC_P_NX      = 414
+
+-- =============================================================================
+-- SECTION 3: SHARED BARE-METAL ARITHMETIC & RING-ORDER LEAF HELPERS
+-- =============================================================================
+-- 3.1 `HSQN_L_H_GCD`: rdi=a, rsi=b -> rax=gcd(|a|, |b|). Clobbers rax, rdx, rdi, rsi.
+HSQN_H_GCD_ABS = hsi_cat6(hss_x86_test_r64_r64(7), hsqn_x86_jge_r8(3), hsqn_x86_neg(7), hss_x86_test_r64_r64(6), hsqn_x86_jge_r8(3), hsqn_x86_neg(6))
+hsqn_emit_h_gcd(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_GCD), HSQN_H_GCD_ABS), HSQN_L_H_GCD_LP), hss_x86_test_r64_r64(6)), HSQN_CC_JE, HSQN_L_H_GCD_DN), hsi_cat5(hss_x86_mov_r64_r64(0, 7), hss_x86_xor_r32_r32(2), hss_x86_div_r64(6), hss_x86_mov_r64_r64(7, 6), hss_x86_mov_r64_r64(6, 2))), HSQN_L_H_GCD_LP), HSQN_L_H_GCD_DN), hsi_cat(hss_x86_mov_r64_r64(0, 7), HSQN_X86_RET))
+
+-- 3.2 `HSQN_L_H_POWMOD`: rdi=base (u64), rsi=exp (u64), rdx=mod (>=1) -> rax=(base^exp) mod m (128-bit mul; div).
+-- Clobbers rax, rdx, r8, r9, r10, r11. Preserves rcx, rbx, rbp, rdi, rsi, r12..r15.
+HSQN_H_PM_INI = hsi_cat8(hss_x86_mov_r64_r64(8, 2), hss_x86_mov_r64_r64(0, 7), hss_x86_xor_r32_r32(2), hss_x86_div_r64(8), hss_x86_mov_r64_r64(9, 2), hsi_cat4(hsqn_x86_mov32(0, 1), hss_x86_xor_r32_r32(2), hss_x86_div_r64(8), hss_x86_mov_r64_r64(10, 2)), hss_x86_mov_r64_r64(11, 6), HSI_EMPTY)
+HSQN_H_PM_MUL = hsi_cat4(hss_x86_mov_r64_r64(0, 10), hss_x86_mul_r64(9), hss_x86_div_r64(8), hss_x86_mov_r64_r64(10, 2))
+HSQN_H_PM_SQR = hsi_cat5(hss_x86_mov_r64_r64(0, 9), hss_x86_mul_r64(9), hss_x86_div_r64(8), hss_x86_mov_r64_r64(9, 2), hss_x86_shr_r64_1(11))
+hsqn_emit_h_powmod(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_POWMOD), HSQN_H_PM_INI), HSQN_L_H_PM_LP), hss_x86_test_r64_r64(11)), HSQN_CC_JE, HSQN_L_H_PM_DN), hss_x86_test_r8hi_i8(11, 1)), HSQN_CC_JE, HSQN_L_H_PM_SK), HSQN_H_PM_MUL), HSQN_L_H_PM_SK), HSQN_H_PM_SQR), HSQN_L_H_PM_LP), HSQN_L_H_PM_DN), hsi_cat(hss_x86_mov_r64_r64(0, 10), HSQN_X86_RET))
+
+-- 3.3 `HSQN_L_H_EGCD`: rdi=a (>=0), rsi=b (>=0) -> rax=g, rdx=u (a*u + b*v = g). Clobbers rax, rcx, rdx, r8..r11.
+HSQN_H_EG_INI = hsi_cat4(hss_x86_mov_r64_r64(8, 7), hss_x86_mov_r64_r64(9, 6), hsqn_x86_mov32(10, 1), hss_x86_xor_r32_r32(11))
+HSQN_H_EG_BD  = hsi_cat8(hss_x86_mov_r64_r64(0, 8), hss_x86_xor_r32_r32(2), hss_x86_div_r64(9), hss_x86_mov_r64_r64(8, 9), hss_x86_mov_r64_r64(9, 2), hsqn_x86_imul(0, 11), hsi_cat(hss_x86_mov_r64_r64(1, 10), hsqn_x86_sub(1, 0)), hsi_cat(hss_x86_mov_r64_r64(10, 11), hss_x86_mov_r64_r64(11, 1)))
+hsqn_emit_h_egcd(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_EGCD), HSQN_H_EG_INI), HSQN_L_H_EG_LP), hss_x86_test_r64_r64(9)), HSQN_CC_JE, HSQN_L_H_EG_DN), HSQN_H_EG_BD), HSQN_L_H_EG_LP), HSQN_L_H_EG_DN), hsi_cat3(hss_x86_mov_r64_r64(0, 8), hss_x86_mov_r64_r64(2, 10), HSQN_X86_RET))
+
+-- 3.4 `HSQN_L_H_RAM`: rdi=n (>=2) -> rax=ramified_prime(n) (p if n=p^k or 2*p^k with p odd prime, else 1).
+HSQN_H_RM_HALF = hsi_cat5(hss_x86_mov_r64_r64(0, 8), hss_x86_shr_r64_1(0), hss_x86_test_r8hi_i8(0, 1), hsqn_x86_je_r8(hsi_len(hss_x86_mov_r64_r64(8, 0))), hss_x86_mov_r64_r64(8, 0))
+HSQN_H_RM_INI  = hsi_cat5(hss_x86_mov_r64_r64(8, 7), hss_x86_test_r8hi_i8(8, 1), hsqn_x86_jne_r8(hsi_len(HSQN_H_RM_HALF)), HSQN_H_RM_HALF, hsqn_x86_mov32(9, 2))
+HSQN_H_RM_L1A  = hsi_cat3(hss_x86_mov_r64_r64(0, 9), hsqn_x86_imul(0, 9), hsqn_x86_cmp(0, 8))
+HSQN_H_RM_L1B  = hsi_cat4(hss_x86_mov_r64_r64(0, 8), hss_x86_xor_r32_r32(2), hss_x86_div_r64(9), hss_x86_test_r64_r64(2))
+HSQN_H_RM_L2A  = hsi_cat4(hss_x86_mov_r64_r64(0, 8), hss_x86_xor_r32_r32(2), hss_x86_div_r64(9), hss_x86_test_r64_r64(2))
+HSQN_H_RM_R1   = hsi_cat(hsqn_x86_mov32(0, 1), HSQN_X86_RET)
+hsqn_emit_h_ram1(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_RAM), HSQN_H_RM_INI), HSQN_L_H_RAM_LP1), HSQN_H_RM_L1A), HSQN_CC_JG, HSQN_L_H_RAM_PRM), HSQN_H_RM_L1B), HSQN_CC_JE, HSQN_L_H_RAM_FND), hsqn_x86_inc(9)), HSQN_L_H_RAM_LP1)
+hsqn_emit_h_ram2(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lbl(cb, HSQN_L_H_RAM_FND), HSQN_L_H_RAM_LP2), HSQN_H_RM_L2A), HSQN_CC_JNE, HSQN_L_H_RAM_ONE), hss_x86_mov_r64_r64(8, 0)), HSQN_L_H_RAM_LP2), HSQN_L_H_RAM_ONE), hsi_cat5(hsqn_x86_cmp_i8(8, 1), hsqn_x86_je_r8(hsi_len(HSQN_H_RM_R1)), HSQN_H_RM_R1, hss_x86_mov_r64_r64(0, 9), HSQN_X86_RET)), HSQN_L_H_RAM_PRM), hsi_cat(hss_x86_mov_r64_r64(0, 8), HSQN_X86_RET))
+hsqn_emit_h_ram(cb)  = hsqn_emit_h_ram2(hsqn_emit_h_ram1(cb))
+
+-- 3.5 `HSQN_L_H_EPHI`: rdi=n (>=1) -> rax=euler_phi(n) (wheel + #86 is_prime early exit).
+-- Frame: rbx=rem, r12=res, [rbp-24]=d, [rbp-32]=step.
+hsqn_emit_h_ephi1(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_EPHI), hsi_cat6(HSQN_X86_FRAME_PRO, hsqn_x86_sub_i8(4, 32), hss_x86_mov_r64_r64(3, 7), hss_x86_mov_r64_r64(12, 7), hsqn_x86_cmp_i8(3, 1), HSI_EMPTY)), HSQN_CC_JLE, HSQN_L_H_EP_RET), hss_x86_test_r8hi_i8(3, 1)), HSQN_CC_JNE, HSQN_L_H_EP_D2E)
+hsqn_emit_h_ephi2(cb) = hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(cb, hsi_cat3(hss_x86_mov_r64_r64(0, 12), hss_x86_shr_r64_1(0), hsqn_x86_sub(12, 0))), HSQN_L_H_EP_D2), hss_x86_test_r8hi_i8(3, 1)), HSQN_CC_JNE, HSQN_L_H_EP_D2E), hss_x86_shr_r64_1(3)), HSQN_L_H_EP_D2), HSQN_L_H_EP_D2E)
+HSQN_H_EP_C3 = hsi_cat5(hss_x86_mov_r64_r64(0, 3), hss_x86_xor_r32_r32(2), hsqn_x86_mov32(1, 3), hss_x86_div_r64(1), hss_x86_test_r64_r64(2))
+HSQN_H_EP_U3 = hsi_cat5(hss_x86_mov_r64_r64(0, 12), hss_x86_xor_r32_r32(2), hsqn_x86_mov32(1, 3), hss_x86_div_r64(1), hsqn_x86_sub(12, 0))
+hsqn_emit_h_ephi3(cb) = hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(cb, HSQN_H_EP_C3), HSQN_CC_JNE, HSQN_L_H_EP_D3E), HSQN_H_EP_U3), HSQN_L_H_EP_D3), HSQN_H_EP_C3), HSQN_CC_JNE, HSQN_L_H_EP_D3E), hss_x86_mov_r64_r64(3, 0)), HSQN_L_H_EP_D3), HSQN_L_H_EP_D3E)
+HSQN_H_EP_W0 = hsi_cat4(hsqn_x86_st64_i32(5, 0 - 24, 5), hsqn_x86_st64_i32(5, 0 - 32, 2), hsqn_x86_cmp_i8(3, 1), HSI_EMPTY)
+hsqn_emit_h_ephi4(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(cb, HSQN_H_EP_W0), HSQN_CC_JLE, HSQN_L_H_EP_RET), hsi_cat(hss_x86_mov_r64_r64(0, 3), hsqn_x86_shl_i8(0, 2))), HSQN_L_RT86), hss_x86_test_r64_r64(0)), HSQN_CC_JNE, HSQN_L_H_EP_FIN)
+HSQN_H_EP_WLH = hsi_cat4(hsqn_x86_ld64(8, 5, 0 - 24), hss_x86_mov_r64_r64(0, 8), hsqn_x86_imul(0, 8), hsqn_x86_cmp(0, 3))
+HSQN_H_EP_WCK = hsi_cat4(hss_x86_mov_r64_r64(0, 3), hss_x86_xor_r32_r32(2), hss_x86_div_r64(8), hss_x86_test_r64_r64(2))
+HSQN_H_EP_WUP = hsi_cat4(hss_x86_mov_r64_r64(0, 12), hss_x86_xor_r32_r32(2), hss_x86_div_r64(8), hsqn_x86_sub(12, 0))
+HSQN_L_H_EP_WDX = 151
+hsqn_emit_h_ephi5_ok(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_EP_WL), HSQN_H_EP_WLH), HSQN_CC_JG, HSQN_L_H_EP_FIN), HSQN_H_EP_WCK), HSQN_CC_JNE, HSQN_L_H_EP_WDE), HSQN_H_EP_WUP), HSQN_L_H_EP_WD), HSQN_H_EP_WCK), HSQN_CC_JNE, HSQN_L_H_EP_WDX), hss_x86_mov_r64_r64(3, 0)), HSQN_L_H_EP_WD), HSQN_L_H_EP_WDX), hsqn_x86_cmp_i8(3, 1)), HSQN_CC_JLE, HSQN_L_H_EP_RET), hsi_cat(hss_x86_mov_r64_r64(0, 3), hsqn_x86_shl_i8(0, 2))), HSQN_L_RT86), hss_x86_test_r64_r64(0)), HSQN_CC_JNE, HSQN_L_H_EP_FIN)
+HSQN_H_EP_ADV = hsi_cat6(hsqn_x86_ld64(8, 5, 0 - 24), hsqn_x86_ld64(9, 5, 0 - 32), hss_x86_add_r64_r64(8, 9), hsqn_x86_st64(5, 0 - 24, 8), hsi_cat(hsqn_x86_mov32(10, 6), hsqn_x86_sub(10, 9)), hsqn_x86_st64(5, 0 - 32, 10))
+HSQN_H_EP_FNB = hsi_cat5(hss_x86_mov_r64_r64(0, 12), hss_x86_xor_r32_r32(2), hss_x86_div_r64(3), hsqn_x86_sub(12, 0), HSI_EMPTY)
+hsqn_emit_h_ephi6(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_EP_WDE), HSQN_H_EP_ADV), HSQN_L_H_EP_WL), HSQN_L_H_EP_FIN), hsqn_x86_cmp_i8(3, 1)), HSQN_CC_JLE, HSQN_L_H_EP_RET), HSQN_H_EP_FNB), HSQN_L_H_EP_RET), hsi_cat(hss_x86_mov_r64_r64(0, 12), HSQN_X86_FRAME_EPI))
+hsqn_emit_h_ephi_ok(cb) = hsqn_emit_h_ephi6(hsqn_emit_h_ephi5_ok(hsqn_emit_h_ephi4(hsqn_emit_h_ephi3(hsqn_emit_h_ephi2(hsqn_emit_h_ephi1(cb))))))
+
+-- 3.6 `HSQN_L_H_MODPOS`: rax=signed val, rsi=m (>0) -> rax=((val mod m)+m) mod m. Clobbers rax, rdx.
+HSQN_H_MP_BODY = hsi_cat7(HSQN_X86_CQO, hsqn_x86_idiv(6), hss_x86_mov_r64_r64(0, 2), hss_x86_test_r64_r64(0), hsqn_x86_jge_r8(3), hss_x86_add_r64_r64(0, 6), HSQN_X86_RET)
+hsqn_emit_h_modpos(cb) = hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_MODPOS), HSQN_H_MP_BODY)
+
+-- 3.7 `HSQN_L_H_LORDER`: Exact local crystal clock order `local_order(rdi=blk_ptr, rsi=stage, rdx=x, rcx=y) -> rax`
+-- Frame: rbx=blk_ptr, r12=stage, [rbp-24]=zx, [rbp-32]=zy, [rbp-40]=c, [rbp-48]=n, [rbp-56]=ua, [rbp-64]=ub,
+-- [rbp-72]=wa, [rbp-80]=wb, [rbp-88]=lim, [rbp-96]=k, lv[0..3]=[rbp-128..-104], rv[0..3]=[rbp-160..-136], tmp=[rbp-168].
+hsqn_emit_lo_pro_ok(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_LORDER), hsi_cat7(HSQN_X86_FRAME_PRO, hsqn_x86_sub_i32(4, 192), hss_x86_mov_r64_r64(3, 7), hss_x86_mov_r64_r64(12, 6), hsqn_x86_st64(5, 0 - 24, 2), hsqn_x86_st64(5, 0 - 32, 1), hsqn_x86_cmp_i8(12, 1))), HSQN_CC_JLE, HSQN_L_H_LO_RET1), hsi_cat(hsqn_x86_ld64(0, 5, 0 - 24), hss_x86_mov_r64_r64(6, 12))), HSQN_L_H_MODPOS), hsi_cat3(hsqn_x86_st64(5, 0 - 24, 0), hsqn_x86_ld64(0, 5, 0 - 32), hss_x86_mov_r64_r64(6, 12))), HSQN_L_H_MODPOS), hsi_cat5(hsqn_x86_st64(5, 0 - 32, 0), hsqn_x86_ld64(8, 5, 0 - 24), hsqn_x86_or(8, 0), hss_x86_test_r64_r64(8), HSI_EMPTY)), HSQN_CC_JE, HSQN_L_H_LO_RET1), hsi_cat5(hsqn_x86_ld64(8, 3, 16), hsqn_x86_st64(5, 0 - 40, 8), hsqn_x86_ld64(9, 3, 24), hsqn_x86_st64(5, 0 - 48, 9), hsqn_x86_cmp_i8(9, 4))), HSQN_CC_JE, HSQN_L_H_LO_SQ), hsqn_x86_cmp_i8(9, 3)), HSQN_CC_JE, HSQN_L_H_LO_HX), hsqn_x86_cmp_i8(9, 6)), HSQN_CC_JE, HSQN_L_H_LO_HXN), hsqn_x86_cmp_i8(9, 5)), HSQN_CC_JE, HSQN_L_H_LO_R4), hsqn_x86_cmp_i8(9, 8)), HSQN_CC_JE, HSQN_L_H_LO_R4), hsqn_x86_cmp_i8(9, 10)), HSQN_CC_JE, HSQN_L_H_LO_R4), hsqn_x86_cmp_i8(9, 12)), HSQN_CC_JE, HSQN_L_H_LO_R4)
+
+-- Fallback for other high-order blocks: return stage
+hsqn_emit_lo_fb(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_LO_FB), hss_x86_mov_r64_r64(0, 12)), HSQN_L_H_LO_RET)
+
+-- Square case (n=4): inv = egcd(idx, m).u mod m; gc = (c^2+1)%2==0 ? 2 : 1; ua = ((c^2-1)/gc * inv) mod m; ub = ((2c)/gc * inv) mod m
+HSQN_LO_SQ_INI = hsi_cat(hsqn_x86_ld64(7, 3, 40), hss_x86_mov_r64_r64(6, 12))
+HSQN_LO_SQ_UAB = hsi_cat8(hsqn_x86_st64(5, 0 - 88, 0), hsqn_x86_ld64(8, 5, 0 - 40), hss_x86_mov_r64_r64(9, 8), hsqn_x86_imul(9, 9), hsi_cat6(hss_x86_mov_r64_r64(10, 9), hsqn_x86_inc(10), hsqn_x86_mov32(1, 1), hss_x86_test_r8hi_i8(10, 1), hsqn_x86_jne_r8(hsi_len(hsqn_x86_mov32(1, 2))), hsqn_x86_mov32(1, 2)), hsqn_x86_st64(5, 0 - 96, 1), hsi_cat6(hss_x86_mov_r64_r64(0, 9), hsqn_x86_dec(0), HSQN_X86_CQO, hsqn_x86_idiv(1), hsqn_x86_ld64(11, 5, 0 - 88), hsqn_x86_imul(0, 11)), hss_x86_mov_r64_r64(6, 12))
+HSQN_LO_SQ_UB  = hsi_cat8(hsqn_x86_st64(5, 0 - 56, 0), hsqn_x86_ld64(0, 5, 0 - 40), hsqn_x86_shl_i8(0, 1), hsqn_x86_ld64(1, 5, 0 - 96), HSQN_X86_CQO, hsqn_x86_idiv(1), hsi_cat(hsqn_x86_ld64(11, 5, 0 - 88), hsqn_x86_imul(0, 11)), hss_x86_mov_r64_r64(6, 12))
+HSQN_LO_SQ_L0  = hsi_cat8(hsqn_x86_st64(5, 0 - 64, 0), hsqn_x86_ld64(8, 5, 0 - 24), hsqn_x86_st64(5, 0 - 72, 8), hsqn_x86_ld64(8, 5, 0 - 32), hsqn_x86_st64(5, 0 - 80, 8), hsqn_x86_st64_i32(5, 0 - 96, 0), hsi_cat7(hss_x86_mov_r64_r64(8, 12), hsqn_x86_imul(8, 12), hsqn_x86_add_i8(8, 2), hsqn_x86_cmp_i32(8, 20000), hsqn_x86_jle_r8(hsi_len(hsqn_x86_mov32(8, 20000))), hsqn_x86_mov32(8, 20000), hsqn_x86_st64(5, 0 - 88, 8)), HSI_EMPTY)
+HSQN_LO_SQ_NA  = hsi_cat8(hsqn_x86_ld64(0, 5, 0 - 56), hsqn_x86_ld64(8, 5, 0 - 72), hsqn_x86_imul(0, 8), hsqn_x86_ld64(9, 5, 0 - 64), hsqn_x86_ld64(10, 5, 0 - 80), hsqn_x86_imul(9, 10), hsqn_x86_sub(0, 9), hss_x86_mov_r64_r64(6, 12))
+HSQN_LO_SQ_NB  = hsi_cat8(hsqn_x86_st64_d32(5, 0 - 168, 0), hsqn_x86_ld64(0, 5, 0 - 56), hsqn_x86_ld64(8, 5, 0 - 80), hsqn_x86_imul(0, 8), hsqn_x86_ld64(9, 5, 0 - 64), hsqn_x86_ld64(10, 5, 0 - 72), hsi_cat(hsqn_x86_imul(9, 10), hss_x86_add_r64_r64(0, 9)), hss_x86_mov_r64_r64(6, 12))
+HSQN_LO_SQ_CK  = hsi_cat8(hsqn_x86_st64(5, 0 - 80, 0), hsqn_x86_ld64_d32(8, 5, 0 - 168), hsqn_x86_st64(5, 0 - 72, 8), hsqn_x86_ld64(0, 5, 0 - 96), hsqn_x86_inc(0), hsqn_x86_st64(5, 0 - 96, 0), hsqn_x86_cmp_r_m64(8, 5, 0 - 24), HSI_EMPTY)
+HSQN_L_H_LO_SQC = 180
+HSQN_L_H_LO_HXC = 181
+hsqn_emit_lo_sq_ok(cb) = hsqn_cb_jmp(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_LO_SQ), HSQN_LO_SQ_INI), HSQN_L_H_EGCD), hsi_cat(hss_x86_mov_r64_r64(0, 2), hss_x86_mov_r64_r64(6, 12))), HSQN_L_H_MODPOS), HSQN_LO_SQ_UAB), HSQN_L_H_MODPOS), HSQN_LO_SQ_UB), HSQN_L_H_MODPOS), HSQN_LO_SQ_L0), HSQN_L_H_LO_SQL), HSQN_LO_SQ_NA), HSQN_L_H_MODPOS), HSQN_LO_SQ_NB), HSQN_L_H_MODPOS), HSQN_LO_SQ_CK), HSQN_CC_JNE, HSQN_L_H_LO_SQC), hsi_cat(hsqn_x86_ld64(9, 5, 0 - 80), hsqn_x86_cmp_r_m64(9, 5, 0 - 32))), HSQN_CC_JE, HSQN_L_H_LO_RET), HSQN_L_H_LO_SQC), hsqn_x86_cmp_r_m64(0, 5, 0 - 88)), HSQN_CC_JL, HSQN_L_H_LO_SQL), HSQN_L_H_LO_RET)
+
+-- Hexagonal case (n=3, or n=6 with c=-c): norm = c^2+c+1, gc = (norm%3==0)?3:1; ua = ((c^2-1)/gc * inv) mod m; ub = ((-2c-1)/gc * inv) mod m
+HSQN_LO_HX_UAB = hsi_cat8(hsqn_x86_st64(5, 0 - 88, 0), hsqn_x86_ld64(8, 5, 0 - 40), hss_x86_mov_r64_r64(9, 8), hsqn_x86_imul(9, 9), hsi_cat8(hss_x86_mov_r64_r64(0, 9), hss_x86_add_r64_r64(0, 8), hsqn_x86_inc(0), HSQN_X86_CQO, hsqn_x86_mov32(1, 3), hsqn_x86_idiv(1), hsqn_x86_mov32(1, 1), hsi_cat3(hss_x86_test_r64_r64(2), hsqn_x86_jne_r8(5), hsqn_x86_mov32(1, 3))), hsqn_x86_st64(5, 0 - 96, 1), hsi_cat6(hss_x86_mov_r64_r64(0, 9), hsqn_x86_dec(0), HSQN_X86_CQO, hsqn_x86_idiv(1), hsqn_x86_ld64(11, 5, 0 - 88), hsqn_x86_imul(0, 11)), hss_x86_mov_r64_r64(6, 12))
+HSQN_LO_HX_UB  = hsi_cat8(hsqn_x86_st64(5, 0 - 56, 0), hsqn_x86_ld64(0, 5, 0 - 40), hsqn_x86_shl_i8(0, 1), hsqn_x86_neg(0), hsqn_x86_dec(0), hsi_cat3(hsqn_x86_ld64(1, 5, 0 - 96), HSQN_X86_CQO, hsqn_x86_idiv(1)), hsi_cat(hsqn_x86_ld64(11, 5, 0 - 88), hsqn_x86_imul(0, 11)), hss_x86_mov_r64_r64(6, 12))
+HSQN_LO_HX_NB  = hsi_cat8(hsqn_x86_st64_d32(5, 0 - 168, 0), hsqn_x86_ld64(0, 5, 0 - 56), hsqn_x86_ld64(8, 5, 0 - 80), hsqn_x86_imul(0, 8), hsqn_x86_ld64(9, 5, 0 - 64), hsqn_x86_ld64(10, 5, 0 - 72), hsi_cat5(hsqn_x86_imul(9, 10), hss_x86_add_r64_r64(0, 9), hsqn_x86_ld64(9, 5, 0 - 64), hsqn_x86_imul(9, 8), hsqn_x86_sub(0, 9)), hss_x86_mov_r64_r64(6, 12))
+hsqn_emit_lo_hx(cb) = hsqn_cb_jmp(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_LO_HXN), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 40), hsqn_x86_neg(8), hsqn_x86_st64(5, 0 - 40, 8))), HSQN_L_H_LO_HX), HSQN_LO_SQ_INI), HSQN_L_H_EGCD), hsi_cat(hss_x86_mov_r64_r64(0, 2), hss_x86_mov_r64_r64(6, 12))), HSQN_L_H_MODPOS), HSQN_LO_HX_UAB), HSQN_L_H_MODPOS), HSQN_LO_HX_UB), HSQN_L_H_MODPOS), HSQN_LO_SQ_L0), HSQN_L_H_LO_HXL), HSQN_LO_SQ_NA), HSQN_L_H_MODPOS), HSQN_LO_HX_NB), HSQN_L_H_MODPOS), HSQN_LO_SQ_CK), HSQN_CC_JNE, HSQN_L_H_LO_HXC), hsi_cat(hsqn_x86_ld64(9, 5, 0 - 80), hsqn_x86_cmp_r_m64(9, 5, 0 - 32))), HSQN_CC_JE, HSQN_L_H_LO_RET), HSQN_L_H_LO_HXC), hsqn_x86_cmp_r_m64(0, 5, 0 - 88)), HSQN_CC_JL, HSQN_L_H_LO_HXL), HSQN_L_H_LO_RET)
+
+-- Rank-4 case (n in {5, 8, 10, 12}): simultaneous `lv = mul_s(lv)`, `rv = mul_sb(rv)` until `lv == rv`!
+-- lv=[rbp-128..-104], rv=[rbp-160..-136], p4 in r11, p0..p3 in r7,r8,r9,r10 -> mod_pos into lv; then tv in r7..r10 -> rv = c*rv - tv mod m.
+HSQN_LO_R4_INI = hsi_cat8(hsqn_x86_ld64(8, 5, 0 - 24), hsqn_x86_ld64(9, 5, 0 - 32), hsqn_x86_st64_d32(5, 0 - 128, 8), hsqn_x86_st64_d32(5, 0 - 120, 9), hsqn_x86_st64_d32(5, 0 - 160, 8), hsqn_x86_st64_d32(5, 0 - 152, 9), hsi_cat5(hss_x86_xor_r32_r32(0), hsqn_x86_st64_d32(5, 0 - 112, 0), hsqn_x86_st64_d32(5, 0 - 104, 0), hsqn_x86_st64_d32(5, 0 - 144, 0), hsqn_x86_st64_d32(5, 0 - 136, 0)), hsqn_x86_st64_i32(5, 0 - 96, 0))
+-- Step A: compute p0=c*lv0 (r7), p1=c*lv1-lv0 (r8), p2=c*lv2-lv1 (r9), p3=c*lv3-lv2 (r10), p4=-lv3 (r11)
+HSQN_LO_R4_S1  = hsi_cat8(hsqn_x86_ld64(1, 5, 0 - 40), hsqn_x86_ld64_d32(7, 5, 0 - 128), hsqn_x86_ld64_d32(8, 5, 0 - 120), hsqn_x86_ld64_d32(9, 5, 0 - 112), hsqn_x86_ld64_d32(10, 5, 0 - 104), hsi_cat(hss_x86_mov_r64_r64(11, 10), hsqn_x86_neg(11)), hsi_cat6(hsqn_x86_imul(10, 1), hsqn_x86_sub(10, 9), hsqn_x86_imul(9, 1), hsqn_x86_sub(9, 8), hsqn_x86_imul(8, 1), hsqn_x86_sub(8, 7)), hsi_cat3(hsqn_x86_imul(7, 1), hsqn_x86_sub(7, 11), hsqn_x86_ld64(1, 5, 0 - 48)))
+hsqn_emit_lo_r4_s_ok(cb) = hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_LO_R4L), hsi_cat(HSQN_LO_R4_S1, hsqn_x86_cmp_i8(1, 5))), HSQN_CC_JE, HSQN_L_H_LO_R4_N5), hsqn_x86_cmp_i8(1, 10)), HSQN_CC_JE, HSQN_L_H_LO_R4_N10), hsqn_x86_cmp_i8(1, 12)), HSQN_CC_JE, HSQN_L_H_LO_R4_N12), HSQN_L_H_LO_R4_MS), HSQN_L_H_LO_R4_N5), hsi_cat3(hsqn_x86_sub(8, 11), hsqn_x86_sub(9, 11), hsqn_x86_sub(10, 11))), HSQN_L_H_LO_R4_MS), HSQN_L_H_LO_R4_N10), hsi_cat3(hss_x86_add_r64_r64(8, 11), hsqn_x86_sub(9, 11), hss_x86_add_r64_r64(10, 11))), HSQN_L_H_LO_R4_MS), HSQN_L_H_LO_R4_N12), hss_x86_add_r64_r64(9, 11)), HSQN_L_H_LO_R4_MS)
+-- Store mod_pos(r7..r10) -> lv[0..3]
+hsqn_emit_lo_r4_mstore(cb, base_d) = hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_r64(0, 7), hss_x86_mov_r64_r64(6, 12))), HSQN_L_H_MODPOS), hsi_cat(hsqn_x86_st64_d32(5, base_d, 0), hss_x86_mov_r64_r64(0, 8))), HSQN_L_H_MODPOS), hsi_cat(hsqn_x86_st64_d32(5, base_d + 8, 0), hss_x86_mov_r64_r64(0, 9))), HSQN_L_H_MODPOS), hsi_cat(hsqn_x86_st64_d32(5, base_d + 16, 0), hss_x86_mov_r64_r64(0, 10))), HSQN_L_H_MODPOS), hsqn_x86_st64_d32(5, base_d + 24, 0))
+-- Step B: compute tv = t^{-1} * rv into r7..r10, then r7..r10 = c*rv - tv!
+-- Base (n=8): tv0=rv1, tv1=rv2, tv2=rv3, tv3=-rv0.
+-- n=12: tv1 += rv0; n=5: tv0-=rv0, tv1-=rv0, tv2-=rv0; n=10: tv0+=rv0, tv1-=rv0, tv2+=rv0.
+HSQN_LO_R4_TI1 = hsi_cat7(hsqn_x86_ld64_d32(11, 5, 0 - 160), hsqn_x86_ld64_d32(7, 5, 0 - 152), hsqn_x86_ld64_d32(8, 5, 0 - 144), hsqn_x86_ld64_d32(9, 5, 0 - 136), hsi_cat(hss_x86_mov_r64_r64(10, 11), hsqn_x86_neg(10)), hsqn_x86_ld64(1, 5, 0 - 48), hsqn_x86_cmp_i8(1, 5))
+HSQN_LO_R4_SB1 = hsi_cat8(hsqn_x86_ld64(1, 5, 0 - 40), hsi_cat3(hsqn_x86_ld64_d32(0, 5, 0 - 160), hsqn_x86_imul(0, 1), hsqn_x86_sub(0, 7)), hss_x86_mov_r64_r64(7, 0), hsi_cat3(hsqn_x86_ld64_d32(0, 5, 0 - 152), hsqn_x86_imul(0, 1), hsqn_x86_sub(0, 8)), hss_x86_mov_r64_r64(8, 0), hsi_cat3(hsqn_x86_ld64_d32(0, 5, 0 - 144), hsqn_x86_imul(0, 1), hsqn_x86_sub(0, 9)), hss_x86_mov_r64_r64(9, 0), hsi_cat4(hsqn_x86_ld64_d32(0, 5, 0 - 136), hsqn_x86_imul(0, 1), hsqn_x86_sub(0, 10), hss_x86_mov_r64_r64(10, 0)))
+hsqn_emit_lo_r4_sb(cb) = hsqn_emit_lo_r4_mstore(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(cb, HSQN_LO_R4_TI1), HSQN_CC_JE, HSQN_L_H_LO_R4_TI5), hsqn_x86_cmp_i8(1, 10)), HSQN_CC_JE, HSQN_L_H_LO_R4_TI10), hsqn_x86_cmp_i8(1, 12)), HSQN_CC_JE, HSQN_L_H_LO_R4_TI12), HSQN_L_H_LO_R4_SB), HSQN_L_H_LO_R4_TI5), hsi_cat3(hsqn_x86_sub(7, 11), hsqn_x86_sub(8, 11), hsqn_x86_sub(9, 11))), HSQN_L_H_LO_R4_SB), HSQN_L_H_LO_R4_TI10), hsi_cat3(hss_x86_add_r64_r64(7, 11), hsqn_x86_sub(8, 11), hss_x86_add_r64_r64(9, 11))), HSQN_L_H_LO_R4_SB), HSQN_L_H_LO_R4_TI12), hss_x86_add_r64_r64(8, 11)), HSQN_L_H_LO_R4_SB), HSQN_LO_R4_SB1), 0 - 160)
+-- Compare lv[0..3] == rv[0..3], k++, loop if not equal & k < 20000
+hsqn_emit_lo_r4_cmp(cb) = hsqn_cb_jmp(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(cb, hsi_cat6(hsqn_x86_ld64(0, 5, 0 - 96), hsqn_x86_inc(0), hsqn_x86_st64(5, 0 - 96, 0), hsqn_x86_ld64_d32(8, 5, 0 - 128), hsqn_x86_ld64_d32(9, 5, 0 - 160), hsqn_x86_cmp(8, 9))), HSQN_CC_JNE, HSQN_L_H_LO_R4_EQ), hsi_cat3(hsqn_x86_ld64_d32(8, 5, 0 - 120), hsqn_x86_ld64_d32(9, 5, 0 - 152), hsqn_x86_cmp(8, 9))), HSQN_CC_JNE, HSQN_L_H_LO_R4_EQ), hsi_cat3(hsqn_x86_ld64_d32(8, 5, 0 - 112), hsqn_x86_ld64_d32(9, 5, 0 - 144), hsqn_x86_cmp(8, 9))), HSQN_CC_JNE, HSQN_L_H_LO_R4_EQ), hsi_cat3(hsqn_x86_ld64_d32(8, 5, 0 - 104), hsqn_x86_ld64_d32(9, 5, 0 - 136), hsqn_x86_cmp(8, 9))), HSQN_CC_JE, HSQN_L_H_LO_RET), HSQN_L_H_LO_R4_EQ), hsqn_x86_cmp_i32(0, 20000)), HSQN_CC_JL, HSQN_L_H_LO_R4L), HSQN_L_H_LO_RET)
+hsqn_emit_lo_r4(cb) = hsqn_emit_lo_r4_cmp(hsqn_emit_lo_r4_sb(hsqn_emit_lo_r4_mstore(hsqn_emit_lo_r4_s_ok(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_LO_R4), HSQN_LO_R4_INI)), 0 - 128)))
+hsqn_emit_lo_end(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_H_LO_RET1), hsqn_x86_mov32(0, 1)), HSQN_L_H_LO_RET), HSQN_X86_FRAME_EPI)
+hsqn_emit_h_lorder(cb) = hsqn_emit_lo_end(hsqn_emit_lo_r4(hsqn_emit_lo_hx(hsqn_emit_lo_sq_ok(hsqn_emit_lo_fb(hsqn_emit_lo_pro_ok(cb))))))
+
+-- 12-base deterministic Miller-Rabin witness table (exact for all n < 3.317e24 > 2^64!)
+HSQN_MR_TBL_BIN = hsi_cat(hsi_cat6(hsi_b1(2), hsi_b1(3), hsi_b1(5), hsi_b1(7), hsi_b1(11), hsi_b1(13)), hsi_cat6(hsi_b1(17), hsi_b1(19), hsi_b1(23), hsi_b1(29), hsi_b1(31), hsi_b1(37)))
+hsqn_emit_mr_tbl(cb) = hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_MR_TBL), HSQN_MR_TBL_BIN)
+
+-- =============================================================================
+-- SECTION 4: BARE-METAL x86-64 NUMBER-THEORY ROUTINES (#86..#89)
+-- =============================================================================
+-- #86 `__hny_is_prime(rax = n_tag)` -> Tag-0 `0` or `4` (1 << 2); walls on non-Tag-0.
+-- Frame: rbx=n, r12=tbl_ptr, [rbp-24]=d, [rbp-32]=s, [rbp-40]=i, [rbp-48]=n-1.
+hsqn_emit_rt86_a(cb) = hsqn_cb_lea(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_RT86), hss_x86_test_r8hi_i8(0, 3)), HSQN_CC_JNE, HSQN_L_WALL), hsi_cat5(HSQN_X86_FRAME_PRO, hsqn_x86_sub_i8(4, 48), hsqn_x86_sar_i8(0, 2), hss_x86_mov_r64_r64(3, 0), hsqn_x86_cmp_i8(3, 1))), HSQN_CC_JLE, HSQN_L_IP_FALSE), 12, HSQN_L_MR_TBL)
+-- Pass 1: check all 12 small primes: if n == p -> TRUE; if n % p == 0 -> FALSE; after all 12, if n < 1681 -> TRUE.
+hsqn_emit_rt86_b(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(cb, hss_x86_xor_r32_r32(1)), HSQN_L_IP_LP1), hsqn_x86_cmp_i8(1, 12)), HSQN_CC_JGE, HSQN_L_IP_AFTER1), hsi_cat(hsqn_x86_ldu8_idx(8, 12, 1, 0), hsqn_x86_cmp(3, 8))), HSQN_CC_JE, HSQN_L_IP_TRUE), hsi_cat4(hss_x86_mov_r64_r64(0, 3), hss_x86_xor_r32_r32(2), hss_x86_div_r64(8), hss_x86_test_r64_r64(2))), HSQN_CC_JE, HSQN_L_IP_FALSE), hsqn_x86_inc(1)), HSQN_L_IP_LP1), HSQN_L_IP_AFTER1), hsqn_x86_cmp_i32(3, 1681)), HSQN_CC_JL, HSQN_L_IP_TRUE)
+-- Strip factors of 2 from n - 1 -> d ([rbp-24]), s ([rbp-32]), n-1 ([rbp-48])
+HSQN_IP_TZ0 = hsi_cat5(hss_x86_mov_r64_r64(8, 3), hsqn_x86_dec(8), hsqn_x86_st64(5, 0 - 48, 8), hss_x86_xor_r32_r32(9), HSI_EMPTY)
+hsqn_emit_rt86_c(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(cb, HSQN_IP_TZ0), HSQN_L_IP_TZ), hss_x86_test_r8hi_i8(8, 1)), HSQN_CC_JNE, HSQN_L_IP_MR), hsi_cat(hss_x86_shr_r64_1(8), hsqn_x86_inc(9))), HSQN_L_IP_TZ), HSQN_L_IP_MR), hsi_cat3(hsqn_x86_st64(5, 0 - 24, 8), hsqn_x86_st64(5, 0 - 32, 9), hsqn_x86_st64_i32(5, 0 - 40, 0)))
+-- Loop i = 0..11 over witnesses: call POWMOD(a, d, n) -> x; if x==1 || x==n-1 -> NEXT; else square s-1 times!
+HSQN_L_IP_MRL = 209
+hsqn_emit_rt86_d(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_IP_MRL), hsi_cat(hsqn_x86_ld64(1, 5, 0 - 40), hsqn_x86_cmp_i8(1, 12))), HSQN_CC_JGE, HSQN_L_IP_TRUE), hsi_cat3(hsqn_x86_ldu8_idx(7, 12, 1, 0), hsqn_x86_ld64(6, 5, 0 - 24), hss_x86_mov_r64_r64(2, 3))), HSQN_L_H_POWMOD), hsqn_x86_cmp_i8(0, 1)), HSQN_CC_JE, HSQN_L_IP_NEXT), hsqn_x86_cmp_r_m64(0, 5, 0 - 48)), HSQN_CC_JE, HSQN_L_IP_NEXT)
+-- Inner squaring loop: rcx=x, r8=r (1..s-1), r9=s
+hsqn_emit_rt86_e(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(cb, hsi_cat3(hss_x86_mov_r64_r64(1, 0), hsqn_x86_mov32(8, 1), hsqn_x86_ld64(9, 5, 0 - 32))), HSQN_L_IP_SQ), hsqn_x86_cmp(8, 9)), HSQN_CC_JGE, HSQN_L_IP_FALSE), hsi_cat5(hss_x86_mov_r64_r64(0, 1), hss_x86_mul_r64(1), hss_x86_div_r64(3), hss_x86_mov_r64_r64(1, 2), hsqn_x86_cmp_r_m64(1, 5, 0 - 48))), HSQN_CC_JE, HSQN_L_IP_NEXT), hsqn_x86_inc(8)), HSQN_L_IP_SQ), HSQN_L_IP_NEXT), hsi_cat3(hsqn_x86_ld64(1, 5, 0 - 40), hsqn_x86_inc(1), hsqn_x86_st64(5, 0 - 40, 1))), HSQN_L_IP_MRL), HSQN_L_IP_TRUE), hsi_cat(hsqn_x86_mov32(0, 4), HSQN_X86_FRAME_EPI)), HSQN_L_IP_FALSE), hsi_cat(hss_x86_xor_r32_r32(0), HSQN_X86_FRAME_EPI))
+hsqn_emit_rt86(cb) = hsqn_emit_rt86_e(hsqn_emit_rt86_d(hsqn_emit_rt86_c(hsqn_emit_rt86_b(hsqn_emit_rt86_a(cb)))))
+
+-- #87 `__hny_primes(rax = limit_tag)` -> Tag-1 List of Tag-0 primes <= limit (0 <= limit <= 100000; else WALL).
+-- Frame: rbx=limit, r12=cnt/ptr, [rbp-24]=k, [rbp-32]=idx.
+hsqn_emit_rt87_a(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_RT87), hss_x86_test_r8hi_i8(0, 3)), HSQN_CC_JNE, HSQN_L_WALL), hsi_cat5(HSQN_X86_FRAME_PRO, hsqn_x86_sub_i8(4, 32), hsqn_x86_sar_i8(0, 2), hss_x86_mov_r64_r64(3, 0), hss_x86_test_r64_r64(3))), HSQN_CC_JL, HSQN_L_WALL), hsqn_x86_cmp_i32(3, 100000)), HSQN_CC_JG, HSQN_L_WALL), hsqn_x86_cmp_i8(3, 2)), HSQN_CC_JL, HSQN_L_PR_EMPTY)
+-- Pass 1: count primes (cnt=1 for p=2, k=3..limit step 2)
+hsqn_emit_rt87_b(cb) = hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(cb, hsi_cat(hsqn_x86_mov32(12, 1), hsqn_x86_st64_i32(5, 0 - 24, 3))), HSQN_L_PR_P1), hsi_cat(hsqn_x86_ld64(0, 5, 0 - 24), hsqn_x86_cmp(0, 3))), HSQN_CC_JG, HSQN_L_PR_P1_DN), hsqn_x86_shl_i8(0, 2)), HSQN_L_RT86), hss_x86_test_r64_r64(0)), HSQN_CC_JE, HSQN_L_PR_P1_SK), hsqn_x86_inc(12)), HSQN_L_PR_P1_SK), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 24), hsqn_x86_add_i8(8, 2), hsqn_x86_st64(5, 0 - 24, 8))), HSQN_L_PR_P1), HSQN_L_PR_P1_DN)
+-- Alloc (cnt+1)*8 bytes, store len=cnt, elem[0]=8 (2<<2), Pass 2 fill elem[1..]
+hsqn_emit_rt87_c(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat3(hss_x86_mov_r64_r64(7, 12), hsqn_x86_inc(7), hsqn_x86_shl_i8(7, 3))), HSQN_L_ALLOC), hsi_cat6(hsqn_x86_st64(0, 0, 12), hsqn_x86_st64_i32(0, 8, 8), hss_x86_mov_r64_r64(12, 0), hsqn_x86_st64_i32(5, 0 - 24, 3), hsqn_x86_st64_i32(5, 0 - 32, 1), HSI_EMPTY)), HSQN_L_PR_P2), hsi_cat(hsqn_x86_ld64(0, 5, 0 - 24), hsqn_x86_cmp(0, 3))), HSQN_CC_JG, HSQN_L_PR_P2_DN), hsqn_x86_shl_i8(0, 2)), HSQN_L_RT86), hss_x86_test_r64_r64(0)), HSQN_CC_JE, HSQN_L_PR_P2_SK), hsi_cat6(hsqn_x86_ld64(8, 5, 0 - 24), hsqn_x86_shl_i8(8, 2), hsqn_x86_ld64(1, 5, 0 - 32), hsqn_x86_st64_idx8(12, 1, 8, 8), hsqn_x86_inc(1), hsqn_x86_st64(5, 0 - 32, 1))), HSQN_L_PR_P2_SK), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 24), hsqn_x86_add_i8(8, 2), hsqn_x86_st64(5, 0 - 24, 8))), HSQN_L_PR_P2), HSQN_L_PR_P2_DN), hsi_cat3(hss_x86_mov_r64_r64(0, 12), hsqn_x86_inc(0), HSQN_X86_FRAME_EPI)), HSQN_L_PR_EMPTY), hsqn_x86_mov32(7, 8)), HSQN_L_ALLOC), HSQN_L_PR_RET), hsi_cat3(hsqn_x86_st64_i32(0, 0, 0), hsqn_x86_inc(0), HSQN_X86_FRAME_EPI))
+hsqn_emit_rt87(cb) = hsqn_emit_rt87_c(hsqn_emit_rt87_b(hsqn_emit_rt87_a(cb)))
+
+-- #88 `__hny_factors(rax = n_tag)` -> Tag-1 List of ascending Tag-0 prime factors with multiplicity (n >= 1; else WALL).
+-- Frame: rbx=rem, r12=cnt, [rbp-24]=d, [rbp-32]=step, [rbp-544..-40]=buf[0..63] (64 qwords).
+-- Note: r12 is NOT used as SIB index! Use rcx (1) for buf indexing.
+hsqn_emit_rt88_a(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_RT88), hss_x86_test_r8hi_i8(0, 3)), HSQN_CC_JNE, HSQN_L_WALL), hsi_cat6(HSQN_X86_FRAME_PRO, hsqn_x86_sub_i32(4, 544), hsqn_x86_sar_i8(0, 2), hss_x86_mov_r64_r64(3, 0), hss_x86_xor_r32_r32(12), hsqn_x86_cmp_i8(3, 1))), HSQN_CC_JL, HSQN_L_WALL)
+-- Factor out 2s
+hsqn_emit_rt88_b(cb) = hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_FA_D2), hss_x86_test_r8hi_i8(3, 1)), HSQN_CC_JNE, HSQN_L_FA_D2E), hsi_cat5(hss_x86_mov_r64_r64(1, 12), hsqn_x86_mov32(8, 8), hsqn_x86_st64_idx8_d32(5, 1, 0 - 544, 8), hsqn_x86_inc(12), hss_x86_shr_r64_1(3))), HSQN_L_FA_D2), HSQN_L_FA_D2E)
+-- Factor out 3s
+HSQN_FA_C3 = hsi_cat5(hss_x86_mov_r64_r64(0, 3), hss_x86_xor_r32_r32(2), hsqn_x86_mov32(1, 3), hss_x86_div_r64(1), hss_x86_test_r64_r64(2))
+hsqn_emit_rt88_c(cb) = hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_FA_D3), HSQN_FA_C3), HSQN_CC_JNE, HSQN_L_FA_D3E), hsi_cat5(hss_x86_mov_r64_r64(3, 0), hss_x86_mov_r64_r64(1, 12), hsqn_x86_mov32(8, 12), hsqn_x86_st64_idx8_d32(5, 1, 0 - 544, 8), hsqn_x86_inc(12))), HSQN_L_FA_D3), HSQN_L_FA_D3E)
+-- Early prime check before wheel
+hsqn_emit_rt88_d(cb) = hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(cb, hsqn_x86_cmp_i8(3, 1)), HSQN_CC_JLE, HSQN_L_FA_ALLOC), hsi_cat(hss_x86_mov_r64_r64(0, 3), hsqn_x86_shl_i8(0, 2))), HSQN_L_RT86), hss_x86_test_r64_r64(0)), HSQN_CC_JNE, HSQN_L_FA_PUSH_REM), hsi_cat(hsqn_x86_st64_i32(5, 0 - 24, 5), hsqn_x86_st64_i32(5, 0 - 32, 2)))
+-- 6k +/- 1 wheel with #86 early exit after dividing
+HSQN_L_FA_WDX = 251
+hsqn_emit_rt88_e(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_FA_WL), HSQN_H_EP_WLH), HSQN_CC_JG, HSQN_L_FA_PUSH_REM), HSQN_H_EP_WCK), HSQN_CC_JNE, HSQN_L_FA_WDE), HSQN_L_FA_WD), HSQN_H_EP_WCK), HSQN_CC_JNE, HSQN_L_FA_WDX), hsi_cat7(hss_x86_mov_r64_r64(3, 0), hss_x86_mov_r64_r64(1, 12), hss_x86_mov_r64_r64(9, 8), hsqn_x86_shl_i8(9, 2), hsqn_x86_st64_idx8_d32(5, 1, 0 - 544, 9), hsqn_x86_inc(12), HSI_EMPTY)), HSQN_L_FA_WD), HSQN_L_FA_WDX), hsqn_x86_cmp_i8(3, 1)), HSQN_CC_JLE, HSQN_L_FA_ALLOC), hsi_cat(hss_x86_mov_r64_r64(0, 3), hsqn_x86_shl_i8(0, 2))), HSQN_L_RT86), hss_x86_test_r64_r64(0)), HSQN_CC_JNE, HSQN_L_FA_PUSH_REM), HSQN_L_FA_WDE), HSQN_H_EP_ADV), HSQN_L_FA_WL)
+-- Push final rem (if >1), alloc Tag-1 List, copy buf[0..cnt-1] -> return ptr + 1
+hsqn_emit_rt88_f(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_FA_PUSH_REM), hsi_cat5(hss_x86_mov_r64_r64(1, 12), hss_x86_mov_r64_r64(8, 3), hsqn_x86_shl_i8(8, 2), hsqn_x86_st64_idx8_d32(5, 1, 0 - 544, 8), hsqn_x86_inc(12))), HSQN_L_FA_ALLOC), hsi_cat3(hss_x86_mov_r64_r64(7, 12), hsqn_x86_inc(7), hsqn_x86_shl_i8(7, 3))), HSQN_L_ALLOC), hsi_cat(hsqn_x86_st64(0, 0, 12), hss_x86_xor_r32_r32(1))), HSQN_L_FA_CP), hsqn_x86_cmp(1, 12)), HSQN_CC_JGE, HSQN_L_FA_RET), hsi_cat3(hsqn_x86_ld64_idx8_d32(8, 5, 1, 0 - 544), hsqn_x86_st64_idx8(0, 1, 8, 8), hsqn_x86_inc(1))), HSQN_L_FA_CP), HSQN_L_FA_RET), hsi_cat(hsqn_x86_inc(0), HSQN_X86_FRAME_EPI))
+hsqn_emit_rt88(cb) = hsqn_emit_rt88_f(hsqn_emit_rt88_e(hsqn_emit_rt88_d(hsqn_emit_rt88_c(hsqn_emit_rt88_b(hsqn_emit_rt88_a(cb))))))
+
+-- #89 `__hny_mod_order(rax = a_tag, rcx = m_tag)` -> Tag-0 multiplicative order of a mod m (m >= 2, gcd(a,m)==1; else WALL).
+-- Frame: rbx=a_norm, r12=m, [rbp-24]=ord, [rbp-32]=pf_ptr, [rbp-40]=pf_len, [rbp-48]=i, [rbp-56]=cand.
+hsqn_emit_rt89_a_ok(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_RT89), hsi_cat3(hss_x86_mov_r64_r64(8, 0), hsqn_x86_or(8, 1), hss_x86_test_r8hi_i8(8, 3))), HSQN_CC_JNE, HSQN_L_WALL), hsi_cat6(HSQN_X86_FRAME_PRO, hsqn_x86_sub_i8(4, 64), hsqn_x86_sar_i8(0, 2), hsqn_x86_sar_i8(1, 2), hss_x86_mov_r64_r64(12, 1), hsqn_x86_cmp_i8(12, 2))), HSQN_CC_JL, HSQN_L_WALL), hss_x86_mov_r64_r64(6, 12)), HSQN_L_H_MODPOS), hsi_cat3(hss_x86_mov_r64_r64(3, 0), hss_x86_mov_r64_r64(7, 3), hss_x86_mov_r64_r64(6, 12))), HSQN_L_H_GCD), hsqn_x86_cmp_i8(0, 1)), HSQN_CC_JNE, HSQN_L_WALL), hsqn_x86_cmp_i8(3, 1)), HSQN_CC_JE, HSQN_L_MO_RET1)
+hsqn_emit_rt89_b_ok(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hss_x86_mov_r64_r64(7, 12)), HSQN_L_H_EPHI), hsi_cat(hsqn_x86_st64(5, 0 - 24, 0), hsqn_x86_shl_i8(0, 2))), HSQN_L_RT88), hsi_cat5(hsqn_x86_dec(0), hsqn_x86_st64(5, 0 - 32, 0), hsqn_x86_ld64(8, 0, 0), hsqn_x86_st64(5, 0 - 40, 8), hsqn_x86_st64_i32(5, 0 - 48, 0))), HSQN_L_MO_LP), hsi_cat(hsqn_x86_ld64(1, 5, 0 - 48), hsqn_x86_cmp_r_m64(1, 5, 0 - 40))), HSQN_CC_JGE, HSQN_L_MO_RET), hsi_cat8(hsqn_x86_ld64(8, 5, 0 - 32), hsqn_x86_ld64_idx8(9, 8, 1, 8), hsqn_x86_sar_i8(9, 2), hsqn_x86_ld64(0, 5, 0 - 24), hss_x86_xor_r32_r32(2), hss_x86_div_r64(9), hsqn_x86_st64(5, 0 - 56, 0), hsi_cat3(hss_x86_mov_r64_r64(7, 3), hss_x86_mov_r64_r64(6, 0), hss_x86_mov_r64_r64(2, 12)))), HSQN_L_H_POWMOD), hsqn_x86_cmp_i8(0, 1)), HSQN_CC_JNE, HSQN_L_MO_SK), hsi_cat(hsqn_x86_ld64(0, 5, 0 - 56), hsqn_x86_st64(5, 0 - 24, 0))), HSQN_L_MO_SK), hsi_cat3(hsqn_x86_ld64(1, 5, 0 - 48), hsqn_x86_inc(1), hsqn_x86_st64(5, 0 - 48, 1))), HSQN_L_MO_LP), HSQN_L_MO_RET1), hsi_cat(hsqn_x86_mov32(0, 4), HSQN_X86_FRAME_EPI)), HSQN_L_MO_RET), hsi_cat3(hsqn_x86_ld64(0, 5, 0 - 24), hsqn_x86_shl_i8(0, 2), HSQN_X86_FRAME_EPI))
+hsqn_emit_rt89(cb) = hsqn_emit_rt89_b_ok(hsqn_emit_rt89_a_ok(cb))
+
+-- =============================================================================
+-- SECTION 5: BARE-METAL x86-64 QUASICRYSTAL BLOCK ROUTINES (#90..#93)
+-- =============================================================================
+-- #90 `__hny_block_mk(rax = n_tag, rcx = c_tag)` -> Tag-3 kind=9 `[9, blk_id, c, n, rank, index, rot]` (56 bytes).
+-- Enforces `3 <= n <= 120`, `|c| >= 2`, `index > 1` (HE-TWO-01!), and signed 62-bit Tag-0 fit; walls exit 3 on violation!
+-- Frame: rbx=n, r12=c, [rbp-24]=blk_id, [rbp-32]=rank, [rbp-40]=rot, [rbp-48]=ram, [rbp-56]=phi_val,
+-- General divisor tables: ds[0..15] at [rbp-208], pv[0..15] at [rbp-336], cnt at [rbp-64], d at [rbp-72].
+hsqn_emit_rt90_a(cb) = hsqn_cb_jmp(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_RT90), hsi_cat3(hss_x86_mov_r64_r64(8, 0), hsqn_x86_or(8, 1), hss_x86_test_r8hi_i8(8, 3))), HSQN_CC_JNE, HSQN_L_WALL), hsi_cat7(HSQN_X86_FRAME_PRO, hsqn_x86_sub_i32(4, 352), hsqn_x86_sar_i8(0, 2), hsqn_x86_sar_i8(1, 2), hss_x86_mov_r64_r64(3, 0), hss_x86_mov_r64_r64(12, 1), hsqn_x86_cmp_i8(3, 3))), HSQN_CC_JL, HSQN_L_WALL), hsqn_x86_cmp_i8(3, 120)), HSQN_CC_JG, HSQN_L_WALL), hsi_cat5(hss_x86_mov_r64_r64(8, 12), hss_x86_test_r64_r64(8), hsqn_x86_jge_r8(3), hsqn_x86_neg(8), hsqn_x86_cmp_i8(8, 2))), HSQN_CC_JL, HSQN_L_WALL), hsqn_x86_cmp_i8(3, 4)), HSQN_CC_JE, HSQN_L_BM_N4), hsqn_x86_cmp_i8(3, 3)), HSQN_CC_JE, HSQN_L_BM_N3), hsqn_x86_cmp_i8(3, 5)), HSQN_CC_JE, HSQN_L_BM_N5), hsqn_x86_cmp_i8(3, 6)), HSQN_CC_JE, HSQN_L_BM_N6), hsqn_x86_cmp_i8(3, 8)), HSQN_CC_JE, HSQN_L_BM_N8), hsqn_x86_cmp_i8(3, 10)), HSQN_CC_JE, HSQN_L_BM_N10), hsqn_x86_cmp_i8(3, 12)), HSQN_CC_JE, HSQN_L_BM_N12), HSQN_L_BM_GEN)
+
+-- Helper: store block metadata `[blk_id, rank, rot, ram]` in frame slots
+hsqn_bm_meta(bid, rnk, rot, ram) = hsi_cat4(hsqn_x86_st64_i32(5, 0 - 24, bid), hsqn_x86_st64_i32(5, 0 - 32, rnk), hsqn_x86_st64_i32(5, 0 - 40, rot), hsqn_x86_st64_i32(5, 0 - 48, ram))
+-- Fast-path closed forms with signed overflow check (`jo WALL`):
+-- n=4 (`square`): c^2 + 1
+hsqn_emit_rt90_n4(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_BM_N4), hsi_cat3(hsqn_bm_meta(0, 2, 4, 2), hss_x86_mov_r64_r64(0, 12), hsqn_x86_imul(0, 12))), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_add_i8(0, 1)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_st64(5, 0 - 56, 0)), HSQN_L_BM_FIN)
+-- n=3 (`hexagonal`): c^2 + c + 1
+hsqn_emit_rt90_n3(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_BM_N3), hsi_cat3(hsqn_bm_meta(1, 2, 6, 3), hss_x86_mov_r64_r64(0, 12), hsqn_x86_imul(0, 12))), HSQN_CC_JO, HSQN_L_WALL), hss_x86_add_r64_r64(0, 12)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_add_i8(0, 1)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_st64(5, 0 - 56, 0)), HSQN_L_BM_FIN)
+-- n=6 (`block(6, c)`): c^2 - c + 1
+hsqn_emit_rt90_n6(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_BM_N6), hsi_cat3(hsqn_bm_meta(6, 2, 6, 3), hss_x86_mov_r64_r64(0, 12), hsqn_x86_imul(0, 12))), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_sub(0, 12)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_add_i8(0, 1)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_st64(5, 0 - 56, 0)), HSQN_L_BM_FIN)
+-- n=5 (`five`): Horner (((c+1)*c+1)*c+1)*c+1 (3 multiplies!)
+hsqn_emit_rt90_n5_ok(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_BM_N5), hsi_cat4(hsqn_bm_meta(2, 4, 10, 5), hss_x86_mov_r64_r64(0, 12), hsqn_x86_add_i8(0, 1), hsqn_x86_imul(0, 12))), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_add_i8(0, 1)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_imul(0, 12)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_add_i8(0, 1)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_imul(0, 12)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_add_i8(0, 1)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_st64(5, 0 - 56, 0)), HSQN_L_BM_FIN)
+-- n=10 (`ten`): c^4 - c^3 + c^2 - c + 1 = (((c - 1)*c + 1)*c - 1)*c + 1 (3 multiplies!)
+hsqn_emit_rt90_n10(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_BM_N10), hsi_cat4(hsqn_bm_meta(4, 4, 10, 5), hss_x86_mov_r64_r64(0, 12), hsqn_x86_sub_i8(0, 1), hsqn_x86_imul(0, 12))), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_add_i8(0, 1)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_imul(0, 12)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_sub_i8(0, 1)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_imul(0, 12)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_add_i8(0, 1)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_st64(5, 0 - 56, 0)), HSQN_L_BM_FIN)
+-- n=8 (`eight`): (c^2)^2 + 1
+hsqn_emit_rt90_n8(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_BM_N8), hsi_cat3(hsqn_bm_meta(3, 4, 8, 2), hss_x86_mov_r64_r64(0, 12), hsqn_x86_imul(0, 12))), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_imul(0, 0)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_add_i8(0, 1)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_st64(5, 0 - 56, 0)), HSQN_L_BM_FIN)
+-- n=12 (`twelve`): c^4 - c^2 + 1 = (c^2 - 1) * c^2 + 1
+hsqn_emit_rt90_n12(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_BM_N12), hsi_cat3(hsqn_bm_meta(5, 4, 12, 1), hss_x86_mov_r64_r64(0, 12), hsqn_x86_imul(0, 12))), HSQN_CC_JO, HSQN_L_WALL), hsi_cat3(hss_x86_mov_r64_r64(8, 0), hsqn_x86_sub_i8(8, 1), hsqn_x86_imul(0, 8))), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_add_i8(0, 1)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_st64(5, 0 - 56, 0)), HSQN_L_BM_FIN)
+
+-- General path (other n in 3..120): exact divisor recurrence Phi_d(c) = (c^d - 1) / prod_{k|d, k<d} Phi_k(c)
+hsqn_emit_rt90_gen1(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_BM_GEN), hsi_cat3(hsqn_x86_st64(5, 0 - 24, 3), hsqn_x86_st64_i32(5, 0 - 64, 0), hsqn_x86_st64_i32(5, 0 - 72, 1))), HSQN_L_BM_GLP), hsi_cat(hsqn_x86_ld64(8, 5, 0 - 72), hsqn_x86_cmp(8, 3))), HSQN_CC_JG, HSQN_L_BM_GDN), hsi_cat4(hss_x86_mov_r64_r64(0, 3), hss_x86_xor_r32_r32(2), hss_x86_div_r64(8), hss_x86_test_r64_r64(2))), HSQN_CC_JNE, HSQN_L_BM_GLP_NX)
+-- Compute c^d with overflow check -> v = c^d - 1 in r9
+hsqn_emit_rt90_gen2(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(cb, hsi_cat(hsqn_x86_mov32(9, 1), hss_x86_mov_r64_r64(10, 8))), HSQN_L_BM_GPW), hss_x86_test_r64_r64(10)), HSQN_CC_JLE, HSQN_L_BM_GPWE), hsqn_x86_imul(9, 12)), HSQN_CC_JO, HSQN_L_WALL), hsqn_x86_dec(10)), HSQN_L_BM_GPW), HSQN_L_BM_GPWE), hsqn_x86_sub_i8(9, 1)), HSQN_CC_JO, HSQN_L_WALL)
+-- Divide v (r9) by all earlier pv[j] where ds[j] | d, then store ds[cnt]=d, pv[cnt]=v, cnt++
+hsqn_emit_rt90_gen3(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(cb, hss_x86_xor_r32_r32(1)), HSQN_L_BM_GDV), hsqn_x86_cmp_r_m64(1, 5, 0 - 64)), HSQN_CC_JGE, HSQN_L_BM_GDV_DN), hsi_cat5(hsqn_x86_ld64_idx8_d32(10, 5, 1, 0 - 208), hss_x86_mov_r64_r64(0, 8), hss_x86_xor_r32_r32(2), hss_x86_div_r64(10), hss_x86_test_r64_r64(2))), HSQN_CC_JNE, HSQN_L_BM_GDV_SK), hsi_cat5(hsqn_x86_ld64_idx8_d32(11, 5, 1, 0 - 336), hss_x86_mov_r64_r64(0, 9), HSQN_X86_CQO, hsqn_x86_idiv(11), hss_x86_mov_r64_r64(9, 0))), HSQN_L_BM_GDV_SK), hsqn_x86_inc(1)), HSQN_L_BM_GDV), HSQN_L_BM_GDV_DN), hsi_cat5(hsqn_x86_ld64(1, 5, 0 - 64), hsqn_x86_st64_idx8_d32(5, 1, 0 - 208, 8), hsqn_x86_st64_idx8_d32(5, 1, 0 - 336, 9), hsqn_x86_inc(1), hsqn_x86_st64(5, 0 - 64, 1))), HSQN_L_BM_GLP_NX), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 72), hsqn_x86_inc(8), hsqn_x86_st64(5, 0 - 72, 8))), HSQN_L_BM_GLP)
+-- General done: phi = pv[cnt-1], ram = RAM(n), rank = EPHI(n), rot = lcm(2, n)
+hsqn_emit_rt90_gen4(cb) = hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_BM_GDN), hsi_cat5(hsqn_x86_ld64(1, 5, 0 - 64), hsqn_x86_dec(1), hsqn_x86_ld64_idx8_d32(0, 5, 1, 0 - 336), hsqn_x86_st64(5, 0 - 56, 0), hss_x86_mov_r64_r64(7, 3))), HSQN_L_H_RAM), hsi_cat(hsqn_x86_st64(5, 0 - 48, 0), hss_x86_mov_r64_r64(7, 3))), HSQN_L_H_EPHI), hsi_cat6(hsqn_x86_st64(5, 0 - 32, 0), hss_x86_mov_r64_r64(8, 3), hss_x86_test_r8hi_i8(8, 1), hsqn_x86_je_r8(hsi_len(hsqn_x86_shl_i8(8, 1))), hsqn_x86_shl_i8(8, 1), hsqn_x86_st64(5, 0 - 40, 8)))
+-- Common tail `BM_FIN`: index = |phi| / gcd(|phi|, ram); check 1 < index <= HSQN_T0_MAX; alloc 56B Tag-3 kind=9!
+HSQN_BM_FIN1 = hsi_cat6(hsqn_x86_ld64(7, 5, 0 - 56), hss_x86_test_r64_r64(7), hsqn_x86_jge_r8(3), hsqn_x86_neg(7), hsqn_x86_st64(5, 0 - 56, 7), hsqn_x86_ld64(6, 5, 0 - 48))
+HSQN_BM_FIN2 = hsi_cat5(hss_x86_mov_r64_r64(1, 0), hsqn_x86_ld64(0, 5, 0 - 56), hss_x86_xor_r32_r32(2), hss_x86_div_r64(1), hsqn_x86_cmp_i8(0, 1))
+hsqn_bm_t0max_chk = hsi_cat(hss_x86_mov_r64_imm64(8, HSQN_T0_MAX), hsqn_x86_cmp(0, 8))
+HSQN_BM_FILL = hsi_cat8(hsqn_x86_st64_i32(0, 0, HSQN_BLK_KIND), hsi_cat(hsqn_x86_ld64(8, 5, 0 - 24), hsqn_x86_st64(0, 8, 8)), hsqn_x86_st64(0, 16, 12), hsqn_x86_st64(0, 24, 3), hsi_cat(hsqn_x86_ld64(8, 5, 0 - 32), hsqn_x86_st64(0, 32, 8)), hsi_cat(hsqn_x86_ld64(8, 5, 0 - 56), hsqn_x86_st64(0, 40, 8)), hsi_cat(hsqn_x86_ld64(8, 5, 0 - 40), hsqn_x86_st64(0, 48, 8)), hsi_cat(hsqn_x86_add_i8(0, 3), HSQN_X86_FRAME_EPI))
+hsqn_emit_rt90_fin(cb) = hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_BM_FIN), HSQN_BM_FIN1), HSQN_L_H_GCD), HSQN_BM_FIN2), HSQN_CC_JLE, HSQN_L_WALL), hsqn_bm_t0max_chk), HSQN_CC_JG, HSQN_L_WALL), hsi_cat(hsqn_x86_st64(5, 0 - 56, 0), hsqn_x86_mov32(7, HSQN_BLK_BYTES))), HSQN_L_ALLOC), HSQN_BM_FILL)
+hsqn_emit_rt90(cb) = hsqn_emit_rt90_fin(hsqn_emit_rt90_gen4(hsqn_emit_rt90_gen3(hsqn_emit_rt90_gen2(hsqn_emit_rt90_gen1(hsqn_emit_rt90_n12(hsqn_emit_rt90_n10(hsqn_emit_rt90_n8(hsqn_emit_rt90_n6(hsqn_emit_rt90_n5_ok(hsqn_emit_rt90_n3(hsqn_emit_rt90_n4(hsqn_emit_rt90_a(cb)))))))))))))
+
+-- #91 `__hny_block_rank(rax = blk_tag)` -> Tag-0 rank (`[ptr+32] << 2`); walls on non-block.
+hsqn_emit_rt91(cb) = hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_RT91), hsi_cat3(hss_x86_mov_r64_r64(8, 0), hsqn_x86_and_i8(8, 3), hsqn_x86_cmp_i8(8, 3))), HSQN_CC_JNE, HSQN_L_WALL), hsqn_x86_cmp_m64_i8(0, 0 - 3, HSQN_BLK_KIND)), HSQN_CC_JNE, HSQN_L_WALL), hsi_cat3(hsqn_x86_ld64(0, 0, 29), hsqn_x86_shl_i8(0, 2), HSQN_X86_RET))
+
+-- #92 `__hny_block_index(rax = blk_tag)` -> Tag-0 index (`[ptr+40] << 2`); walls on non-block.
+hsqn_emit_rt92(cb) = hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_RT92), hsi_cat3(hss_x86_mov_r64_r64(8, 0), hsqn_x86_and_i8(8, 3), hsqn_x86_cmp_i8(8, 3))), HSQN_CC_JNE, HSQN_L_WALL), hsqn_x86_cmp_m64_i8(0, 0 - 3, HSQN_BLK_KIND)), HSQN_CC_JNE, HSQN_L_WALL), hsi_cat3(hsqn_x86_ld64(0, 0, 37), hsqn_x86_shl_i8(0, 2), HSQN_X86_RET))
+
+-- #93 `__hny_block_rotations(rax = blk_tag)` -> Tag-1 List of sorted divisors of rot_order `[ptr+48]`; walls on non-block.
+-- Frame: rbx=rot_order, r12=cnt, buf[0..31] at [rbp-288].
+hsqn_emit_rt93_a(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_RT93), hsi_cat3(hss_x86_mov_r64_r64(8, 0), hsqn_x86_and_i8(8, 3), hsqn_x86_cmp_i8(8, 3))), HSQN_CC_JNE, HSQN_L_WALL), hsqn_x86_cmp_m64_i8(0, 0 - 3, HSQN_BLK_KIND)), HSQN_CC_JNE, HSQN_L_WALL)
+HSQN_L_BR_CLP = 344
+HSQN_L_BR_DN  = 345
+hsqn_emit_rt93_ok(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_emit_rt93_a(cb), hsi_cat5(HSQN_X86_FRAME_PRO, hsqn_x86_sub_i32(4, 288), hsqn_x86_ld64(3, 0, 45), hss_x86_xor_r32_r32(12), hsqn_x86_mov32(8, 1))), HSQN_L_BR_LP), hsqn_x86_cmp(8, 3)), HSQN_CC_JG, HSQN_L_BR_CP), hsi_cat4(hss_x86_mov_r64_r64(0, 3), hss_x86_xor_r32_r32(2), hss_x86_div_r64(8), hss_x86_test_r64_r64(2))), HSQN_CC_JNE, HSQN_L_BR_SK), hsi_cat5(hss_x86_mov_r64_r64(1, 12), hss_x86_mov_r64_r64(9, 8), hsqn_x86_shl_i8(9, 2), hsqn_x86_st64_idx8_d32(5, 1, 0 - 288, 9), hsqn_x86_inc(12))), HSQN_L_BR_SK), hsqn_x86_inc(8)), HSQN_L_BR_LP), HSQN_L_BR_CP), hsi_cat3(hss_x86_mov_r64_r64(7, 12), hsqn_x86_inc(7), hsqn_x86_shl_i8(7, 3))), HSQN_L_ALLOC), hsi_cat(hsqn_x86_st64(0, 0, 12), hss_x86_xor_r32_r32(1))), HSQN_L_BR_CLP), hsqn_x86_cmp(1, 12)), HSQN_CC_JGE, HSQN_L_BR_DN), hsi_cat3(hsqn_x86_ld64_idx8_d32(8, 5, 1, 0 - 288), hsqn_x86_st64_idx8(0, 1, 8, 8), hsqn_x86_inc(1))), HSQN_L_BR_CLP), HSQN_L_BR_DN), hsi_cat(hsqn_x86_inc(0), HSQN_X86_FRAME_EPI))
+
+-- =============================================================================
+-- SECTION 6: BARE-METAL x86-64 EPISTEMIC ROUTINES (#94..#95) & UNIFIED BLOCK
+-- =============================================================================
+-- #94 `__hny_know_solve(rax = pairs_tag, rcx = q_tag)` -> Tag-1 List:
+--   decided: `[1, val mod q, 1]`
+--   choice:  `[2, R, M]`
+--   wall:    `[3, g, m1, r1, m2, r2]` (exact conflicting premise witness!)
+-- Frame: rbx=pairs_ptr, r12=len, [rbp-24]=q, [rbp-32]=M, [rbp-40]=R, [rbp-48]=i,
+--   [rbp-56]=m, [rbp-64]=r, [rbp-72]=g, [rbp-80]=u, [rbp-88]=diff, [rbp-96]=j, [rbp-104]=m1, [rbp-112]=r1.
+hsqn_emit_rt94_a(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_RT94), hsi_cat3(hss_x86_mov_r64_r64(8, 0), hsqn_x86_and_i8(8, 3), hsqn_x86_cmp_i8(8, 1))), HSQN_CC_JNE, HSQN_L_WALL), hss_x86_test_r8hi_i8(1, 3)), HSQN_CC_JNE, HSQN_L_WALL), hsi_cat8(HSQN_X86_FRAME_PRO, hsqn_x86_sub_i8(4, 112), hsqn_x86_sar_i8(1, 2), hsqn_x86_st64(5, 0 - 24, 1), hsi_cat(hss_x86_mov_r64_r64(3, 0), hsqn_x86_dec(3)), hsqn_x86_ld64(12, 3, 0), hsi_cat3(hsqn_x86_st64_i32(5, 0 - 32, 1), hsqn_x86_st64_i32(5, 0 - 40, 0), hsqn_x86_st64_i32(5, 0 - 48, 0)), hsqn_x86_cmp_i8(1, 1))), HSQN_CC_JL, HSQN_L_WALL)
+-- Loop i = 0..len-1: validate pair `[m, r]`, normalize r mod m, call EGCD(M, m) -> g, u
+hsqn_emit_rt94_b(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_KS_LP), hsi_cat(hsqn_x86_ld64(1, 5, 0 - 48), hsqn_x86_cmp(1, 12))), HSQN_CC_JGE, HSQN_L_KS_DONE), hsi_cat4(hsqn_x86_ld64_idx8(8, 3, 1, 8), hss_x86_mov_r64_r64(9, 8), hsqn_x86_and_i8(9, 3), hsqn_x86_cmp_i8(9, 1))), HSQN_CC_JNE, HSQN_L_WALL), hsi_cat(hsqn_x86_dec(8), hsqn_x86_cmp_m64_i8(8, 0, 2))), HSQN_CC_JNE, HSQN_L_WALL), hsi_cat5(hsqn_x86_ld64(9, 8, 8), hsqn_x86_ld64(10, 8, 16), hss_x86_mov_r64_r64(11, 9), hsqn_x86_or(11, 10), hss_x86_test_r8hi_i8(11, 3))), HSQN_CC_JNE, HSQN_L_WALL), hsi_cat4(hsqn_x86_sar_i8(9, 2), hsqn_x86_sar_i8(10, 2), hsqn_x86_st64(5, 0 - 56, 9), hsqn_x86_cmp_i8(9, 1))), HSQN_CC_JL, HSQN_L_WALL), hsi_cat(hss_x86_mov_r64_r64(0, 10), hss_x86_mov_r64_r64(6, 9))), HSQN_L_H_MODPOS), hsi_cat3(hsqn_x86_st64(5, 0 - 64, 0), hsqn_x86_ld64(7, 5, 0 - 32), hsqn_x86_ld64(6, 5, 0 - 56))), HSQN_L_H_EGCD), hsi_cat5(hsqn_x86_st64(5, 0 - 72, 0), hsqn_x86_st64(5, 0 - 80, 2), hsqn_x86_ld64(0, 5, 0 - 64), hsqn_x86_ld64(8, 5, 0 - 40), hsi_cat3(hsqn_x86_sub(0, 8), hsqn_x86_st64(5, 0 - 88, 0), hsqn_x86_ld64(6, 5, 0 - 72)))), HSQN_L_H_MODPOS), hss_x86_test_r64_r64(0)), HSQN_CC_JNE, HSQN_L_KS_CF)
+-- Consistent CRT merge: m_g = m/g; t = (diff/g) mod m_g; u_n = u mod m_g; k = (t * u_n) mod m_g; M_new = (M/g)*m; R = R + M*k!
+HSQN_KS_MG1 = hsi_cat8(hsqn_x86_ld64(0, 5, 0 - 56), hss_x86_xor_r32_r32(2), hsqn_x86_ld64(8, 5, 0 - 72), hss_x86_div_r64(8), hsqn_x86_st64(5, 0 - 104, 0), hsqn_x86_ld64(0, 5, 0 - 88), HSQN_X86_CQO, hsi_cat(hsqn_x86_idiv(8), hsqn_x86_ld64(6, 5, 0 - 104)))
+HSQN_KS_MG2 = hsi_cat3(hsqn_x86_st64(5, 0 - 112, 0), hsqn_x86_ld64(0, 5, 0 - 80), hsqn_x86_ld64(6, 5, 0 - 104))
+HSQN_KS_MG3 = hsi_cat8(hsqn_x86_ld64(8, 5, 0 - 112), hss_x86_mul_r64(8), hsqn_x86_ld64(9, 5, 0 - 104), hss_x86_div_r64(9), hss_x86_mov_r64_r64(10, 2), hsi_cat6(hsqn_x86_ld64(0, 5, 0 - 32), hss_x86_mov_r64_r64(11, 0), hsqn_x86_imul(11, 10), hsqn_x86_ld64(8, 5, 0 - 40), hss_x86_add_r64_r64(8, 11), hsqn_x86_st64(5, 0 - 40, 8)), hsi_cat4(hss_x86_xor_r32_r32(2), hsqn_x86_ld64(8, 5, 0 - 72), hss_x86_div_r64(8), hsqn_x86_ld64(9, 5, 0 - 56)), hsqn_x86_imul(0, 9))
+hsqn_emit_rt94_c(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, HSQN_KS_MG1), HSQN_L_H_MODPOS), HSQN_KS_MG2), HSQN_L_H_MODPOS), HSQN_KS_MG3), HSQN_CC_JO, HSQN_L_WALL), hsqn_bm_t0max_chk), HSQN_CC_JG, HSQN_L_WALL), hsi_cat4(hsqn_x86_st64(5, 0 - 32, 0), hsqn_x86_ld64(1, 5, 0 - 48), hsqn_x86_inc(1), hsqn_x86_st64(5, 0 - 48, 1))), HSQN_L_KS_LP)
+-- Conflict scanner `KS_CF`: find earlier j < i where gcd(m1, m) does not divide (r1 - r); return `[3, g12, m1, r1, m, r]`
+hsqn_emit_rt94_d(cb) = hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_KS_CF), hsqn_x86_st64_i32(5, 0 - 96, 0)), HSQN_L_KS_CF_LP), hsi_cat(hsqn_x86_ld64(1, 5, 0 - 96), hsqn_x86_cmp_r_m64(1, 5, 0 - 48))), HSQN_CC_JGE, HSQN_L_KS_CF_HIT), hsi_cat7(hsqn_x86_ld64_idx8(8, 3, 1, 8), hsqn_x86_dec(8), hsqn_x86_ld64(9, 8, 8), hsqn_x86_sar_i8(9, 2), hsqn_x86_st64(5, 0 - 104, 9), hsqn_x86_ld64(0, 8, 16), hsi_cat(hsqn_x86_sar_i8(0, 2), hss_x86_mov_r64_r64(6, 9)))), HSQN_L_H_MODPOS), hsi_cat3(hsqn_x86_st64(5, 0 - 112, 0), hsqn_x86_ld64(7, 5, 0 - 104), hsqn_x86_ld64(6, 5, 0 - 56))), HSQN_L_H_GCD), hsi_cat5(hsqn_x86_st64(5, 0 - 72, 0), hss_x86_mov_r64_r64(6, 0), hsqn_x86_ld64(0, 5, 0 - 112), hsqn_x86_ld64(8, 5, 0 - 64), hsqn_x86_sub(0, 8))), HSQN_L_H_MODPOS), hss_x86_test_r64_r64(0)), HSQN_CC_JNE, HSQN_L_KS_CF_HIT), HSQN_L_KS_CF_NX), hsi_cat3(hsqn_x86_ld64(1, 5, 0 - 96), hsqn_x86_inc(1), hsqn_x86_st64(5, 0 - 96, 1))), HSQN_L_KS_CF_LP), HSQN_L_KS_CF_HIT), hsqn_x86_mov32(7, 56)), HSQN_L_ALLOC), hsi_cat8(hsqn_x86_st64_i32(0, 0, 6), hsqn_x86_st64_i32(0, 8, 12), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 72), hsqn_x86_shl_i8(8, 2), hsqn_x86_st64(0, 16, 8)), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 104), hsqn_x86_shl_i8(8, 2), hsqn_x86_st64(0, 24, 8)), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 112), hsqn_x86_shl_i8(8, 2), hsqn_x86_st64(0, 32, 8)), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 56), hsqn_x86_shl_i8(8, 2), hsqn_x86_st64(0, 40, 8)), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 64), hsqn_x86_shl_i8(8, 2), hsqn_x86_st64(0, 48, 8)), hsi_cat(hsqn_x86_inc(0), HSQN_X86_FRAME_EPI)))
+-- Done: if M % q == 0 -> `[1, R mod q, 1]` else `[2, R, M]`
+hsqn_emit_rt94_e(cb) = hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_KS_DONE), hsi_cat5(hsqn_x86_ld64(0, 5, 0 - 32), hss_x86_xor_r32_r32(2), hsqn_x86_ld64(8, 5, 0 - 24), hss_x86_div_r64(8), hss_x86_test_r64_r64(2))), HSQN_CC_JNE, HSQN_L_KS_CHOICE), hsi_cat7(hsqn_x86_ld64(0, 5, 0 - 40), hss_x86_xor_r32_r32(2), hsqn_x86_ld64(8, 5, 0 - 24), hss_x86_div_r64(8), hsqn_x86_st64(5, 0 - 88, 2), hsqn_x86_mov32(7, 32), HSI_EMPTY)), HSQN_L_ALLOC), hsi_cat6(hsqn_x86_st64_i32(0, 0, 3), hsqn_x86_st64_i32(0, 8, 4), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 88), hsqn_x86_shl_i8(8, 2), hsqn_x86_st64(0, 16, 8)), hsqn_x86_st64_i32(0, 24, 4), hsqn_x86_inc(0), HSQN_X86_FRAME_EPI)), HSQN_L_KS_CHOICE), hsqn_x86_mov32(7, 32)), HSQN_L_ALLOC), hsi_cat6(hsqn_x86_st64_i32(0, 0, 3), hsqn_x86_st64_i32(0, 8, 8), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 40), hsqn_x86_shl_i8(8, 2), hsqn_x86_st64(0, 16, 8)), hsi_cat3(hsqn_x86_ld64(8, 5, 0 - 32), hsqn_x86_shl_i8(8, 2), hsqn_x86_st64(0, 24, 8)), hsqn_x86_inc(0), HSQN_X86_FRAME_EPI))
+hsqn_emit_rt94(cb) = hsqn_emit_rt94_e(hsqn_emit_rt94_d(hsqn_emit_rt94_c(hsqn_emit_rt94_b(hsqn_emit_rt94_a(cb)))))
+
+-- #95 `__hny_crystal_check([rbp+16]=blk, [rbp+24]=size, [rbp+32]=stage, [rbp+40]=plants)` -> `[1, 0]` or `[3, reason]`.
+-- Frame: rbx=blk_ptr, r12=stage, [rbp-24]=rad, [rbp-32]=plants_ptr, [rbp-40]=plen, [rbp-48]=enr_ptr,
+--   [rbp-56]=i, [rbp-64]=j, [rbp-72]=turn, [rbp-80]=sgn, [rbp-88]=x, [rbp-96]=y, [rbp-104]=ret_st, [rbp-112]=ret_cd.
+hsqn_emit_rt95_a(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_RT95), hsi_cat6(HSQN_X86_FRAME_PRO, hsqn_x86_sub_i8(4, 112), hsqn_x86_ld64(0, 5, 16), hss_x86_mov_r64_r64(8, 0), hsqn_x86_and_i8(8, 3), hsqn_x86_cmp_i8(8, 3))), HSQN_CC_JNE, HSQN_L_CC_RET_W1), hsqn_x86_cmp_m64_i8(0, 0 - 3, HSQN_BLK_KIND)), HSQN_CC_JNE, HSQN_L_CC_RET_W1), hsi_cat5(hss_x86_mov_r64_r64(3, 0), hsqn_x86_sub_i8(3, 3), hsqn_x86_ld64(0, 5, 24), hss_x86_test_r8hi_i8(0, 3), HSI_EMPTY)), HSQN_CC_JNE, HSQN_L_CC_RET_W2), hsi_cat(hsqn_x86_sar_i8(0, 2), hsqn_x86_cmp_i8(0, 1))), HSQN_CC_JL, HSQN_L_CC_RET_W2), hsqn_x86_cmp_i32(0, 769)), HSQN_CC_JG, HSQN_L_CC_RET_W2), hss_x86_test_r8hi_i8(0, 1)), HSQN_CC_JE, HSQN_L_CC_RET_W2), hsi_cat5(hss_x86_shr_r64_1(0), hsqn_x86_st64(5, 0 - 24, 0), hsqn_x86_ld64(0, 5, 32), hss_x86_test_r8hi_i8(0, 3), HSI_EMPTY)), HSQN_CC_JNE, HSQN_L_CC_RET_W3), hsi_cat3(hsqn_x86_sar_i8(0, 2), hss_x86_mov_r64_r64(12, 0), hsqn_x86_cmp_i8(12, 2))), HSQN_CC_JL, HSQN_L_CC_RET_W3), hsi_cat(hss_x86_mov_r64_r64(7, 12), hsqn_x86_ld64(6, 3, 40))), HSQN_L_H_GCD), hsqn_x86_cmp_i8(0, 1)), HSQN_CC_JNE, HSQN_L_CC_RET_W4)
+-- Validate plants Tag-1 List; if empty -> OK; else alloc plen*24 bytes for enriched `[turn, sgn, c_local]`
+hsqn_emit_rt95_b(cb) = hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(cb, hsi_cat4(hsqn_x86_ld64(0, 5, 40), hss_x86_mov_r64_r64(8, 0), hsqn_x86_and_i8(8, 3), hsqn_x86_cmp_i8(8, 1))), HSQN_CC_JNE, HSQN_L_CC_RET_W5), hsi_cat5(hsqn_x86_dec(0), hsqn_x86_st64(5, 0 - 32, 0), hsqn_x86_ld64(8, 0, 0), hsqn_x86_st64(5, 0 - 40, 8), hss_x86_test_r64_r64(8))), HSQN_CC_JE, HSQN_L_CC_RET_OK), hsi_cat3(hss_x86_mov_r64_r64(7, 8), hsqn_x86_mov32(9, 24), hsqn_x86_imul(7, 9))), HSQN_L_ALLOC), hsi_cat(hsqn_x86_st64(5, 0 - 48, 0), hsqn_x86_st64_i32(5, 0 - 56, 0)))
+-- Enrich loop i = 0..plen-1: validate entry [x, y, val] (len 3 or 4), bounds |x|,|y| <= rad, call LORDER -> store enr[i]
+hsqn_emit_rt95_c1(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_CC_ELP), hsi_cat(hsqn_x86_ld64(1, 5, 0 - 56), hsqn_x86_cmp_r_m64(1, 5, 0 - 40))), HSQN_CC_JGE, HSQN_L_CC_P_OUT), hsi_cat6(hsqn_x86_ld64(8, 5, 0 - 32), hsqn_x86_ld64_idx8(8, 8, 1, 8), hss_x86_mov_r64_r64(9, 8), hsqn_x86_and_i8(9, 3), hsqn_x86_cmp_i8(9, 1), HSI_EMPTY)), HSQN_CC_JNE, HSQN_L_CC_RET_W5), hsi_cat3(hsqn_x86_dec(8), hsqn_x86_ld64(9, 8, 0), hsqn_x86_cmp_i8(9, 3))), HSQN_CC_JL, HSQN_L_CC_RET_W5), hsqn_x86_cmp_i8(9, 4)), HSQN_CC_JG, HSQN_L_CC_RET_W5), hsi_cat7(hsqn_x86_ld64(10, 8, 8), hsqn_x86_ld64(11, 8, 16), hsqn_x86_ld64(0, 8, 24), hss_x86_mov_r64_r64(2, 10), hsqn_x86_or(2, 11), hsqn_x86_or(2, 0), hss_x86_test_r8hi_i8(2, 3))), HSQN_CC_JNE, HSQN_L_CC_RET_W5), hsi_cat8(hsqn_x86_sar_i8(10, 2), hsqn_x86_sar_i8(11, 2), hsqn_x86_sar_i8(0, 2), hsqn_x86_st64(5, 0 - 88, 10), hsqn_x86_st64(5, 0 - 96, 11), hsi_cat3(hss_x86_test_r64_r64(10), hsqn_x86_jge_r8(3), hsqn_x86_neg(10)), hsqn_x86_cmp_r_m64(10, 5, 0 - 24), HSI_EMPTY)), HSQN_CC_JG, HSQN_L_CC_RET_W5), hsi_cat4(hss_x86_test_r64_r64(11), hsqn_x86_jge_r8(3), hsqn_x86_neg(11), hsqn_x86_cmp_r_m64(11, 5, 0 - 24))), HSQN_CC_JG, HSQN_L_CC_RET_W5), hsqn_x86_cmp_i8(9, 4)), HSQN_CC_JE, HSQN_L_CC_L4)
+-- Len==3: sgn = (val < 0 ? -1 : 1), turn = |val|; Len==4: validate 4th elem Tag-0, sgn = (s_raw < 0 ? -1 : 1), turn = |val|
+HSQN_CC_ABS_V = hsi_cat4(hss_x86_test_r64_r64(0), hsqn_x86_jge_r8(3), hsqn_x86_neg(0), hsqn_x86_st64(5, 0 - 72, 0))
+hsqn_emit_rt95_c2(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(cb, hsi_cat5(hsqn_x86_mov32(10, 1), hss_x86_test_r64_r64(0), hsqn_x86_jge_r8(7), hsqn_x86_mov_i32(10, 0 - 1), hsi_cat(hsqn_x86_st64(5, 0 - 80, 10), HSQN_CC_ABS_V))), HSQN_L_CC_SG_DN), HSQN_L_CC_L4), hsi_cat(hsqn_x86_ld64(10, 8, 32), hss_x86_test_r8hi_i8(10, 3))), HSQN_CC_JNE, HSQN_L_CC_RET_W5), hsi_cat6(hsqn_x86_sar_i8(10, 2), hsqn_x86_mov32(11, 1), hss_x86_test_r64_r64(10), hsqn_x86_jge_r8(7), hsqn_x86_mov_i32(11, 0 - 1), hsi_cat(hsqn_x86_st64(5, 0 - 80, 11), HSQN_CC_ABS_V))), HSQN_L_CC_SG_DN), hsi_cat4(hss_x86_mov_r64_r64(7, 3), hss_x86_mov_r64_r64(6, 12), hsqn_x86_ld64(2, 5, 0 - 88), hsqn_x86_ld64(1, 5, 0 - 96))), HSQN_L_H_LORDER), hsi_cat4(hsqn_x86_st64(5, 0 - 88, 0), hss_x86_mov_r64_r64(6, 0), hsqn_x86_ld64(0, 5, 0 - 72), HSI_EMPTY)), HSQN_L_H_MODPOS), hsi_cat8(hsqn_x86_ld64(1, 5, 0 - 56), hsqn_x86_mov32(8, 24), hsqn_x86_imul(1, 8), hsqn_x86_ld64(9, 5, 0 - 48), hss_x86_add_r64_r64(9, 1), hsi_cat5(hsqn_x86_st64(9, 0, 0), hsqn_x86_ld64(10, 5, 0 - 80), hsqn_x86_st64(9, 8, 10), hsqn_x86_ld64(10, 5, 0 - 88), hsqn_x86_st64(9, 16, 10)), hsi_cat3(hsqn_x86_ld64(1, 5, 0 - 56), hsqn_x86_inc(1), hsqn_x86_st64(5, 0 - 56, 1)), HSI_EMPTY)), HSQN_L_CC_ELP)
+-- Pairwise check: outer i=0..plen-1, inner j=i+1..plen-1:
+--   g = gcd(c1, c2); if (t1 - t2) mod g != 0 -> W6; if ((stage & 1)==0 || (c1==1 && c2==1)) && (s1 != s2) -> W6!
+HSQN_L_CC_PO_LP = 415
+hsqn_emit_rt95_d1(cb) = hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_L_CC_P_OUT), hsqn_x86_st64_i32(5, 0 - 56, 0)), HSQN_L_CC_PO_LP), hsi_cat(hsqn_x86_ld64(1, 5, 0 - 56), hsqn_x86_cmp_r_m64(1, 5, 0 - 40))), HSQN_CC_JGE, HSQN_L_CC_RET_OK), hsi_cat(hsqn_x86_inc(1), hsqn_x86_st64(5, 0 - 64, 1))), HSQN_L_CC_P_IN), hsi_cat(hsqn_x86_ld64(1, 5, 0 - 64), hsqn_x86_cmp_r_m64(1, 5, 0 - 40))), HSQN_CC_JGE, HSQN_L_CC_P_NX)
+-- Compute ptr_i ([rbp-88]) & ptr_j ([rbp-96]), call GCD(c1, c2), call MODPOS(t1 - t2, g)
+HSQN_CC_PTRS = hsi_cat8(hsqn_x86_ld64(8, 5, 0 - 56), hsqn_x86_mov32(9, 24), hsqn_x86_imul(8, 9), hsqn_x86_ld64(10, 5, 0 - 48), hss_x86_add_r64_r64(8, 10), hsqn_x86_st64(5, 0 - 88, 8), hsi_cat5(hsqn_x86_ld64(1, 5, 0 - 64), hsqn_x86_imul(1, 9), hss_x86_add_r64_r64(1, 10), hsqn_x86_st64(5, 0 - 96, 1), HSI_EMPTY), hsi_cat(hsqn_x86_ld64(7, 8, 16), hsqn_x86_ld64(6, 1, 16)))
+HSQN_CC_DIFF = hsi_cat6(hss_x86_mov_r64_r64(6, 0), hsqn_x86_ld64(8, 5, 0 - 88), hsqn_x86_ld64(9, 5, 0 - 96), hsqn_x86_ld64(0, 8, 0), hsqn_x86_ld64(10, 9, 0), hsqn_x86_sub(0, 10))
+-- Sign coupling check: if s1 == s2 -> OK; else if (stage & 1) == 0 -> W6; else if (c1 == 1 && c2 == 1) -> W6; else OK!
+HSQN_L_CC_SGN_C = 416
+hsqn_emit_rt95_d2(cb) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, HSQN_CC_PTRS), HSQN_L_H_GCD), HSQN_CC_DIFF), HSQN_L_H_MODPOS), hss_x86_test_r64_r64(0)), HSQN_CC_JNE, HSQN_L_CC_RET_W6), hsi_cat5(hsqn_x86_ld64(8, 5, 0 - 88), hsqn_x86_ld64(9, 5, 0 - 96), hsqn_x86_ld64(10, 8, 8), hsqn_x86_ld64(11, 9, 8), hsqn_x86_cmp(10, 11))), HSQN_CC_JE, HSQN_L_CC_P_OK), hss_x86_test_r8hi_i8(12, 1)), HSQN_CC_JE, HSQN_L_CC_RET_W6), hsqn_x86_cmp_m64_i8(8, 16, 1)), HSQN_CC_JNE, HSQN_L_CC_P_OK), hsqn_x86_cmp_m64_i8(9, 16, 1)), HSQN_CC_JE, HSQN_L_CC_RET_W6), HSQN_L_CC_P_OK), hsi_cat3(hsqn_x86_ld64(1, 5, 0 - 64), hsqn_x86_inc(1), hsqn_x86_st64(5, 0 - 64, 1))), HSQN_L_CC_P_IN), HSQN_L_CC_P_NX), hsi_cat3(hsqn_x86_ld64(1, 5, 0 - 56), hsqn_x86_inc(1), hsqn_x86_st64(5, 0 - 56, 1))), HSQN_L_CC_PO_LP)
+-- Return stubs: `[st, code]` allocated as 24-byte Tag-1 List
+hsqn_cc_ret_stub(cb, lid, st, cd) = hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_lbl(cb, lid), hsi_cat(hsqn_x86_st64_i32(5, 0 - 104, st * 4), hsqn_x86_st64_i32(5, 0 - 112, cd * 4))), HSQN_L_CC_RET_P)
+hsqn_emit_rt95_e(cb) = hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cc_ret_stub(hsqn_cc_ret_stub(hsqn_cc_ret_stub(hsqn_cc_ret_stub(hsqn_cc_ret_stub(hsqn_cc_ret_stub(hsqn_cc_ret_stub(cb, HSQN_L_CC_RET_W1, 3, 1), HSQN_L_CC_RET_W2, 3, 2), HSQN_L_CC_RET_W3, 3, 3), HSQN_L_CC_RET_W4, 3, 4), HSQN_L_CC_RET_W5, 3, 5), HSQN_L_CC_RET_W6, 3, 6), HSQN_L_CC_RET_OK, 1, 0), HSQN_L_CC_RET_P), hsqn_x86_mov32(7, 24)), HSQN_L_ALLOC), hsi_cat7(hsqn_x86_st64_i32(0, 0, 2), hsqn_x86_ld64(8, 5, 0 - 104), hsqn_x86_st64(0, 8, 8), hsqn_x86_ld64(9, 5, 0 - 112), hsqn_x86_st64(0, 16, 9), hsqn_x86_inc(0), HSQN_X86_FRAME_EPI))
+hsqn_emit_rt95(cb) = hsqn_emit_rt95_e(hsqn_emit_rt95_d2(hsqn_emit_rt95_d1(hsqn_emit_rt95_c2(hsqn_emit_rt95_c1(hsqn_emit_rt95_b(hsqn_emit_rt95_a(cb)))))))
+
+-- Unified C20 Runtime Block Assembler (`#86..#95` + shared leaf helpers + MR table)
+-- Zero external relocations: ONLY `alloc_off` and `wall_off` relative to `base_off`!
+hsqn_build_rt_cb(base_off, alloc_off, wall_off) = hsqn_emit_mr_tbl(hsqn_emit_h_lorder(hsqn_emit_h_modpos(hsqn_emit_h_ephi_ok(hsqn_emit_h_ram(hsqn_emit_h_egcd(hsqn_emit_h_powmod(hsqn_emit_h_gcd(hsqn_emit_rt95(hsqn_emit_rt94(hsqn_emit_rt93_ok(hsqn_emit_rt92(hsqn_emit_rt91(hsqn_emit_rt90(hsqn_emit_rt89(hsqn_emit_rt88(hsqn_emit_rt87(hsqn_emit_rt86(hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_new, HSQN_L_ALLOC, alloc_off - base_off), HSQN_L_WALL, wall_off - base_off)))))))))))))))))))
+
+-- Verify EVERY rel32 fixup in chunk buffer resolves to a defined label (`1` = zero dangling labels!)
+hsqn_chk_fx_one(ch, lbls) = [1, (hsqn_find_lbl(lbls, ch at [2])) at [0]] at [((ch at [0]) == 1)]
+hsqn_chk_fx_step(rem, lbls, ok) = [hsa_pop(rem), lbls, ok * hsqn_chk_fx_one(hsa_top(rem), lbls)]
+hsqn_chk_fx_done(rem, lbls, ok) = ((hsa_len(rem) == 0) + (1 - ok)) > 0
+-- choice hsqn_cb_labels_ok: verify every rel32 fixup label is defined before linking
+hsqn_cb_labels_ok(cb) = until(hsqn_chk_fx_step(cb at [0], cb at [2], 1), hsqn_chk_fx_done) at 2
+
+-- Extract absolute runtime offsets `[off86, off87, ..., off95]` from built chunk buffer
+hsqn_lbl_abs(lbls, base_off, lid) = base_off + ((hsqn_find_lbl(lbls, lid)) at [1])
+hsqn_cb_rt_offs(cb, base_off) = [hsqn_lbl_abs(hsqn_cb_lbls(cb), base_off, HSQN_L_RT86), hsqn_lbl_abs(hsqn_cb_lbls(cb), base_off, HSQN_L_RT87), hsqn_lbl_abs(hsqn_cb_lbls(cb), base_off, HSQN_L_RT88), hsqn_lbl_abs(hsqn_cb_lbls(cb), base_off, HSQN_L_RT89), hsqn_lbl_abs(hsqn_cb_lbls(cb), base_off, HSQN_L_RT90), hsqn_lbl_abs(hsqn_cb_lbls(cb), base_off, HSQN_L_RT91), hsqn_lbl_abs(hsqn_cb_lbls(cb), base_off, HSQN_L_RT92), hsqn_lbl_abs(hsqn_cb_lbls(cb), base_off, HSQN_L_RT93), hsqn_lbl_abs(hsqn_cb_lbls(cb), base_off, HSQN_L_RT94), hsqn_lbl_abs(hsqn_cb_lbls(cb), base_off, HSQN_L_RT95)]
+
+-- Public C15 Drop-In Runtime Block & Offset Table API
+hsqn_emit_rt_block(base_off, alloc_off, wall_off) = hsqn_link_cb(hsqn_build_rt_cb(base_off, alloc_off, wall_off))
+hsqn_rt_offs(base_off, alloc_off, wall_off)       = hsqn_cb_rt_offs(hsqn_build_rt_cb(base_off, alloc_off, wall_off), base_off)
+hsqn_rt_block_total_len                           = hsqn_cb_off(hsqn_build_rt_cb(0, 0, 0))
+
+-- Pure-HoneySpeak verifier for the unified C20 runtime block
+hsqn_offs_inc(os) = ((os at [0]) < (os at [1])) * ((os at [1]) < (os at [2])) * ((os at [2]) < (os at [3])) * ((os at [3]) < (os at [4])) * ((os at [4]) < (os at [5])) * ((os at [5]) < (os at [6])) * ((os at [6]) < (os at [7])) * ((os at [7]) < (os at [8])) * ((os at [8]) < (os at [9]))
+hsqn_verify_rt_block_at(b, os, base) = (hsi_len(b) > 1500) * (hsi_len(b) == hsqn_rt_block_total_len) * ((os at [0]) == base) * hsqn_offs_inc(os) * ((os at [9]) < (base + hsi_len(b)))
+hsqn_verify_rt_block = hsqn_cb_labels_ok(hsqn_build_rt_cb(1000, 0, 128)) * hsqn_verify_rt_block_at(hsqn_emit_rt_block(1000, 0, 128), hsqn_rt_offs(1000, 0, 128), 1000)
+
+-- =============================================================================
+-- SECTION 7: PURE-HONEYSPEAK ORDER-INDEPENDENT DECLARATIVE SOURCE LOWERER
+-- =============================================================================
+-- Lowers top-level Honey V1 declarative epistemic statements into canonical HoneySpeak calling
+-- `know_solve(...)` and `crystal_check(...)`:
+--   `number x`                                    -> registers variable x
+--   `know x = r mod m`                            -> appends `[m, r]` to x's premises
+--   `ask x mod q` (for declared number x)         -> `ask know_solve([[m1, r1], ...], q)`
+--   `crystal c on <blk>(<c>) size <sz> stage <st>` -> registers crystal c
+--   `plant c at [x, y] = v`                       -> appends `[x, y, v]` to c's plants
+--   `ask walls(c)` (for declared crystal c)       -> `ask crystal_check(<blk>(<c>), <sz>, <st>, [[x, y, v], ...])`
+-- Two-pass design guarantees 100% Honey V1 declarative order-independence (Law L1)!
+
+-- Format signed integer in canonical Honey V1 syntax (`0 - k` for negative ints!)
+hsqn_i2hny(v) = [text(v, 10), text(["0 - ", text(0 - v, 10)])] at [(v < 0)]
+
+-- Parse signed int token(s) from C14 token cons-list -> `[ok, val, rem]`
+hsqn_tk_neg(rm1)  = [[0, 0, rm1], [1, 0 - hsa_tk_int(hsa_top(rm1)), hsa_pop(rm1)]] at [(hsa_len(rm1) > 0) * (hsa_tk_kind(hsa_top(rm1)) == HSA_TK_INT)]
+hsqn_tk_zsub(rm2) = [[0, 0, rm2], [1, 0 - hsa_tk_int(hsa_top(rm2)), hsa_pop(rm2)]] at [(hsa_len(rm2) > 0) * (hsa_tk_kind(hsa_top(rm2)) == HSA_TK_INT)]
+hsqn_tk_int0(rm)  = [[1, hsa_tk_int(hsa_top(rm)), hsa_pop(rm)], hsqn_tk_zsub(hsa_pop(hsa_pop(rm)))] at [(hsa_tk_int(hsa_top(rm)) == 0) * (hsa_len(hsa_pop(rm)) > 0) * (hsa_tk_kind(hsa_top(hsa_pop(rm))) == HSA_TK_MINUS)]
+hsqn_tk_sint(rm)  = [[[0, 0, rm], hsqn_tk_int0(rm)] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_INT)], hsqn_tk_neg(hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_MINUS)]
+
+-- Declarative line classifier: 0=passthrough, 1=number, 2=know, 3=crystal, 4=plant
+hsqn_dl_kind(toks) = [[[[0, 1] at [(hsa_len(toks) > 0) * (hsa_tk_kind(hsa_top(toks)) == HSA_TK_ID) * (hsa_tk_txt(hsa_top(toks)) == "number")], 2] at [(hsa_len(toks) > 0) * (hsa_tk_kind(hsa_top(toks)) == HSA_TK_ID) * (hsa_tk_txt(hsa_top(toks)) == "know")], 3] at [(hsa_len(toks) > 0) * (hsa_tk_kind(hsa_top(toks)) == HSA_TK_ID) * (hsa_tk_txt(hsa_top(toks)) == "crystal")], 4] at [(hsa_len(toks) > 0) * (hsa_tk_kind(hsa_top(toks)) == HSA_TK_ID) * (hsa_tk_txt(hsa_top(toks)) == "plant")]
+
+-- Quick predicate: does `src` contain any declarative `number`/`know`/`crystal`/`plant` line?
+hsqn_hd_one(src, n, i, j, hit) = [[src, n, j + 1, hit], [src, n, j + 1, (hit + (hsqn_dl_kind(hsa_tokenize(hsa_sl(src, n, i, j))) > 0)) > 0]] at [(j > i)]
+hsqn_hd_step(src, n, i, hit)   = hsqn_hd_one(src, n, i, hsa_find_nl(src, n, i), hit)
+hsqn_hd_done(src, n, i, hit)   = ((i >= n) + hit) > 0
+-- choice hsqn_has_decl: bounded scan checking for declarative epistemic lines
+hsqn_has_decl(src) = until(hsqn_hd_step(src, length(src), 0, 0), hsqn_hd_done) at 3
+
+-- Number variable table `nt` = cons-list of `[name, premises_cons]` where each premise is `[m, r]`
+hsqn_nt_get_step(rem, nm, fnd, ps) = [hsa_pop(rem), nm, (fnd + ((hsa_top(rem) at [0]) == nm)) > 0, [ps, hsa_top(rem) at [1]] at [(1 - fnd) * ((hsa_top(rem) at [0]) == nm)]]
+hsqn_nt_get_done(rem, nm, fnd, ps) = ((hsa_len(rem) == 0) + fnd) > 0
+-- choice hsqn_nt_get: lookup number variable premises in declarative table
+hsqn_nt_get(nt, nm) = hsa_unp4(until(hsqn_nt_get_step(nt, nm, 0, HSA_EMPTY), hsqn_nt_get_done))
+
+hsqn_nt_add_step(rem, nm, m, r, hit, acc) = [hsa_pop(rem), nm, m, r, (hit + ((hsa_top(rem) at [0]) == nm)) > 0, hsa_push(acc, [hsa_top(rem), [nm, hsa_push(hsa_top(rem) at [1], [m, r])]] at [((hsa_top(rem) at [0]) == nm)])]
+hsqn_nt_add_done(rem, nm, m, r, hit, acc) = hsa_len(rem) == 0
+hsqn_nt_add_fin(res, nm, m, r) = [hsa_push(hsa_rev(res at [5]), [nm, hsa_push(HSA_EMPTY, [m, r])]), hsa_rev(res at [5])] at [(res at [4])]
+-- choice hsqn_nt_add: append [m, r] premise to variable in declarative table
+hsqn_nt_add(nt, nm, m, r) = hsqn_nt_add_fin(hsa_unp6(until(hsqn_nt_add_step(nt, nm, m, r, 0, HSA_EMPTY), hsqn_nt_add_done)), nm, m, r)
+hsqn_nt_decl(nt, nm) = [hsa_push(nt, [nm, HSA_EMPTY]), nt] at [(hsqn_nt_get(nt, nm) at [2])]
+
+-- Crystal table `ct` = cons-list of `[cname, blk_txt, sz, st, plants_cons]`
+hsqn_ct_get_step(rem, nm, fnd, ent) = [hsa_pop(rem), nm, (fnd + ((hsa_top(rem) at [0]) == nm)) > 0, [ent, hsa_top(rem)] at [(1 - fnd) * ((hsa_top(rem) at [0]) == nm)]]
+hsqn_ct_get_done(rem, nm, fnd, ent) = ((hsa_len(rem) == 0) + fnd) > 0
+-- choice hsqn_ct_get: lookup crystal entry in declarative table
+hsqn_ct_get(ct, nm) = hsa_unp4(until(hsqn_ct_get_step(ct, nm, 0, ["", "", 0, 0, HSA_EMPTY]), hsqn_ct_get_done))
+
+hsqn_ct_set_step(rem, nm, btxt, sz, st, hit, acc) = [hsa_pop(rem), nm, btxt, sz, st, (hit + ((hsa_top(rem) at [0]) == nm)) > 0, hsa_push(acc, [hsa_top(rem), [nm, btxt, sz, st, hsa_top(rem) at [4]]] at [((hsa_top(rem) at [0]) == nm)])]
+hsqn_ct_set_done(rem, nm, btxt, sz, st, hit, acc) = hsa_len(rem) == 0
+hsqn_ct_set_fin(r, nm, btxt, sz, st) = [hsa_push(hsa_rev(r at [6]), [nm, btxt, sz, st, HSA_EMPTY]), hsa_rev(r at [6])] at [(r at [5])]
+-- choice hsqn_ct_set: register or update crystal metadata preserving any earlier plants
+hsqn_ct_set(ct, nm, btxt, sz, st) = hsqn_ct_set_fin(hsa_unp7(until(hsqn_ct_set_step(ct, nm, btxt, sz, st, 0, HSA_EMPTY), hsqn_ct_set_done)), nm, btxt, sz, st)
+
+hsqn_ct_pl_step(rem, nm, pl, hit, acc) = [hsa_pop(rem), nm, pl, (hit + ((hsa_top(rem) at [0]) == nm)) > 0, hsa_push(acc, [hsa_top(rem), [hsa_top(rem) at [0], hsa_top(rem) at [1], hsa_top(rem) at [2], hsa_top(rem) at [3], hsa_push(hsa_top(rem) at [4], pl)]] at [((hsa_top(rem) at [0]) == nm)])]
+hsqn_ct_pl_done(rem, nm, pl, hit, acc) = hsa_len(rem) == 0
+hsqn_ct_pl_fin(r, nm, pl) = [hsa_push(hsa_rev(r at [4]), [nm, "", 0, 0, hsa_push(HSA_EMPTY, pl)]), hsa_rev(r at [4])] at [(r at [3])]
+-- choice hsqn_ct_add_plant: append [x, y, val] plant to crystal table entry
+hsqn_ct_add_plant(ct, nm, pl) = hsqn_ct_pl_fin(hsa_unp5(until(hsqn_ct_pl_step(ct, nm, pl, 0, HSA_EMPTY), hsqn_ct_pl_done)), nm, pl)
+
+-- Parse declarative statements for Pass 1
+hsqn_p1_num(nt, ct, rm) = [[nt, ct], [hsqn_nt_decl(nt, hsa_tk_txt(hsa_top(rm))), ct]] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID)]
+hsqn_p1_kn_m(nt, ct, nm, rv, rm) = [[nt, ct], [hsqn_nt_add(nt, nm, hsa_tk_int(hsa_top(rm)), rv), ct]] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_INT)]
+hsqn_p1_kn_md(nt, ct, nm, sr) = [[nt, ct], hsqn_p1_kn_m(nt, ct, nm, sr at [1], hsa_pop(sr at [2]))] at [(sr at [0]) * (hsa_len(sr at [2]) > 0) * (hsa_tk_kind(hsa_top(sr at [2])) == HSA_TK_MOD)]
+hsqn_p1_kn_eq(nt, ct, nm, rm) = [[nt, ct], hsqn_p1_kn_md(nt, ct, nm, hsqn_tk_sint(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ASSIGN)]
+hsqn_p1_know(nt, ct, rm) = [[nt, ct], hsqn_p1_kn_eq(nt, ct, hsa_tk_txt(hsa_top(rm)), hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID)]
+
+-- Parse block expression (`square(c)`..`twelve(c)` or `block(n, c)`) -> `[ok, txt, rem]`
+hsqn_p1_b1_f(w, sr) = [[0, "", sr at [2]], [1, text([w, "(", hsqn_i2hny(sr at [1]), ")"]), hsa_pop(sr at [2])]] at [(sr at [0]) * (hsa_len(sr at [2]) > 0) * (hsa_tk_kind(hsa_top(sr at [2])) == HSA_TK_RP)]
+hsqn_p1_b1(w, rm)   = [[0, "", rm], hsqn_p1_b1_f(w, hsqn_tk_sint(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_LP)]
+hsqn_p1_b2_f(nv, sr2) = [[0, "", sr2 at [2]], [1, text(["block(", hsqn_i2hny(nv), ", ", hsqn_i2hny(sr2 at [1]), ")"]), hsa_pop(sr2 at [2])]] at [(sr2 at [0]) * (hsa_len(sr2 at [2]) > 0) * (hsa_tk_kind(hsa_top(sr2 at [2])) == HSA_TK_RP)]
+hsqn_p1_b2_c(sr1)   = [[0, "", sr1 at [2]], hsqn_p1_b2_f(sr1 at [1], hsqn_tk_sint(hsa_pop(sr1 at [2])))] at [(sr1 at [0]) * (hsa_len(sr1 at [2]) > 0) * (hsa_tk_kind(hsa_top(sr1 at [2])) == HSA_TK_COMMA)]
+hsqn_p1_b2(rm)      = [[0, "", rm], hsqn_p1_b2_c(hsqn_tk_sint(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_LP)]
+hsqn_p1_blk(rm)     = [[0, "", rm], [hsqn_p1_b1(hsa_tk_txt(hsa_top(rm)), hsa_pop(rm)), hsqn_p1_b2(hsa_pop(rm))] at [(hsa_tk_txt(hsa_top(rm)) == "block")]] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID)]
+
+hsqn_p1_cr_st(nt, ct, cn, bt, sz, rm) = [[nt, ct], [nt, hsqn_ct_set(ct, cn, bt, sz, hsa_tk_int(hsa_top(hsa_pop(rm))))]] at [(hsa_len(rm) >= 2) * (hsa_tk_txt(hsa_top(rm)) == "stage") * (hsa_tk_kind(hsa_top(hsa_pop(rm))) == HSA_TK_INT)]
+hsqn_p1_cr_sz(nt, ct, cn, bt, rm) = [[nt, ct], hsqn_p1_cr_st(nt, ct, cn, bt, hsa_tk_int(hsa_top(hsa_pop(rm))), hsa_pop(hsa_pop(rm)))] at [(hsa_len(rm) >= 2) * (hsa_tk_txt(hsa_top(rm)) == "size") * (hsa_tk_kind(hsa_top(hsa_pop(rm))) == HSA_TK_INT)]
+hsqn_p1_cr_b(nt, ct, cn, br) = [[nt, ct], hsqn_p1_cr_sz(nt, ct, cn, br at [1], br at [2])] at [(br at [0])]
+hsqn_p1_cry(nt, ct, rm) = [[nt, ct], hsqn_p1_cr_b(nt, ct, hsa_tk_txt(hsa_top(rm)), hsqn_p1_blk(hsa_pop(hsa_pop(rm))))] at [(hsa_len(rm) >= 2) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID) * (hsa_tk_txt(hsa_top(hsa_pop(rm))) == "on")]
+
+hsqn_p1_pl_v(nt, ct, cn, x, y, sv) = [[nt, ct], [nt, hsqn_ct_add_plant(ct, cn, [x, y, sv at [1]])]] at [(sv at [0])]
+hsqn_p1_pl_eq(nt, ct, cn, x, y, rm) = [[nt, ct], hsqn_p1_pl_v(nt, ct, cn, x, y, hsqn_tk_sint(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ASSIGN)]
+hsqn_p1_pl_rb(nt, ct, cn, x, y, rm) = [[nt, ct], hsqn_p1_pl_eq(nt, ct, cn, x, y, hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_RB)]
+hsqn_p1_pl_y(nt, ct, cn, x, sy)     = [[nt, ct], hsqn_p1_pl_rb(nt, ct, cn, x, sy at [1], sy at [2])] at [(sy at [0])]
+hsqn_p1_pl_cm(nt, ct, cn, x, rm)    = [[nt, ct], hsqn_p1_pl_y(nt, ct, cn, x, hsqn_tk_sint(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_COMMA)]
+hsqn_p1_pl_x(nt, ct, cn, sx)        = [[nt, ct], hsqn_p1_pl_cm(nt, ct, cn, sx at [1], sx at [2])] at [(sx at [0])]
+hsqn_p1_pl_lb(nt, ct, cn, rm)       = [[nt, ct], hsqn_p1_pl_x(nt, ct, cn, hsqn_tk_sint(hsa_pop(rm)))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_LB)]
+hsqn_p1_plant(nt, ct, rm)           = [[nt, ct], hsqn_p1_pl_lb(nt, ct, hsa_tk_txt(hsa_top(rm)), hsa_pop(hsa_pop(rm)))] at [(hsa_len(rm) >= 2) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID) * (hsa_tk_kind(hsa_top(hsa_pop(rm))) == HSA_TK_AT)]
+
+hsqn_p1_disp(nt, ct, toks, k) = [[nt, ct], hsqn_p1_num(nt, ct, [HSA_EMPTY, hsa_pop(toks)] at [(k == 1)]), hsqn_p1_know(nt, ct, [HSA_EMPTY, hsa_pop(toks)] at [(k == 2)]), hsqn_p1_cry(nt, ct, [HSA_EMPTY, hsa_pop(toks)] at [(k == 3)]), hsqn_p1_plant(nt, ct, [HSA_EMPTY, hsa_pop(toks)] at [(k == 4)])] at [k]
+hsqn_p1_app(src, n, j, r) = [src, n, j + 1, r at [0], r at [1]]
+hsqn_p1_one(src, n, i, j, nt, ct) = [[src, n, j + 1, nt, ct], hsqn_p1_app(src, n, j, hsqn_p1_disp(nt, ct, hsa_tokenize(hsa_sl(src, n, i, j)), hsqn_dl_kind(hsa_tokenize(hsa_sl(src, n, i, j)))))] at [(j > i)]
+hsqn_p1_step(src, n, i, nt, ct) = hsqn_p1_one(src, n, i, hsa_find_nl(src, n, i), nt, ct)
+hsqn_p1_done(src, n, i, nt, ct) = i >= n
+-- choice hsqn_lower_pass1: collect all declarative number/know/crystal/plant records across source
+hsqn_lower_pass1(src) = hsa_unp5(until(hsqn_p1_step(src, length(src), 0, HSA_EMPTY, HSA_EMPTY), hsqn_p1_done))
+
+-- Format premises cons-list `[[m, r], ...]` -> `"[[m1, r1], [m2, r2]]"`
+hsqn_fp_item(p) = text(["[", hsqn_i2hny(p at [0]), ", ", hsqn_i2hny(p at [1]), "]"])
+hsqn_fp_step(rem, fst, acc) = [hsa_pop(rem), 0, [text([acc, ", ", hsqn_fp_item(hsa_top(rem))]), hsqn_fp_item(hsa_top(rem))] at [fst]]
+hsqn_fp_done(rem, fst, acc) = hsa_len(rem) == 0
+-- choice hsqn_fmt_prems: format know premise pairs into canonical HoneySpeak list literal
+hsqn_fmt_prems(ps) = text(["[", until(hsqn_fp_step(hsa_rev(ps), 1, ""), hsqn_fp_done) at 2, "]"])
+
+-- Format plants cons-list `[[x, y, v], ...]` -> `"[[x1, y1, v1], ...]"`
+hsqn_fl_item(p) = text(["[", hsqn_i2hny(p at [0]), ", ", hsqn_i2hny(p at [1]), ", ", hsqn_i2hny(p at [2]), "]"])
+hsqn_fl_step2(rem, fst, acc) = [hsa_pop(rem), 0, [text([acc, ", ", hsqn_fl_item(hsa_top(rem))]), hsqn_fl_item(hsa_top(rem))] at [fst]]
+hsqn_fl_done2(rem, fst, acc) = hsa_len(rem) == 0
+-- choice hsqn_fmt_plants: format crystal plantings into canonical HoneySpeak list literal
+hsqn_fmt_plants(ps) = text(["[", until(hsqn_fl_step2(hsa_rev(ps), 1, ""), hsqn_fl_done2) at 2, "]"])
+
+-- Pass 2: lower `ask x mod q` & `ask walls(c)`, drop `number`/`know`/`crystal`/`plant`, pass through everything else!
+hsqn_p2_ask_km(ln, ng, rm2) = [ln, text(["ask know_solve(", hsqn_fmt_prems(ng at [3]), ", ", hsqn_i2hny(hsa_tk_int(hsa_top(rm2))), ")"])] at [(ng at [2]) * (hsa_len(rm2) > 0) * (hsa_tk_kind(hsa_top(rm2)) == HSA_TK_INT)]
+hsqn_p2_ask_k(ln, nt, nm, rm) = [ln, hsqn_p2_ask_km(ln, hsqn_nt_get(nt, nm), hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_MOD)]
+
+hsqn_p2_ask_w2(ln, cg) = [ln, text(["ask crystal_check(", (cg at [3]) at [1], ", ", hsqn_i2hny((cg at [3]) at [2]), ", ", hsqn_i2hny((cg at [3]) at [3]), ", ", hsqn_fmt_plants((cg at [3]) at [4]), ")"])] at [(cg at [2])]
+hsqn_p2_ask_w1(ln, ct, rm) = [ln, hsqn_p2_ask_w2(ln, hsqn_ct_get(ct, hsa_tk_txt(hsa_top(rm))))] at [(hsa_len(rm) >= 2) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID) * (hsa_tk_kind(hsa_top(hsa_pop(rm))) == HSA_TK_RP)]
+hsqn_p2_ask_w(ln, ct, rm)  = [ln, hsqn_p2_ask_w1(ln, ct, hsa_pop(rm))] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_LP)]
+
+hsqn_p2_ask(ln, nt, ct, rm) = [ln, [hsqn_p2_ask_k(ln, nt, hsa_tk_txt(hsa_top(rm)), hsa_pop(rm)), hsqn_p2_ask_w(ln, ct, hsa_pop(rm))] at [(hsa_tk_txt(hsa_top(rm)) == "walls")]] at [(hsa_len(rm) > 0) * (hsa_tk_kind(hsa_top(rm)) == HSA_TK_ID)]
+
+-- Emit one line into `[has_out, out_txt]`
+hsqn_p2_append(out, ln) = [[1, ln], [1, text([out at [1], HSI_NL, ln])]] at [(out at [0])]
+hsqn_p2_line_t(ln, nt, ct, toks) = [[hsqn_p2_ask(ln, nt, ct, [HSA_EMPTY, hsa_pop(toks)] at [(hsa_len(toks) > 0) * (hsa_tk_kind(hsa_top(toks)) == HSA_TK_ASK)]), ln] at [1 - ((hsa_len(toks) > 0) * (hsa_tk_kind(hsa_top(toks)) == HSA_TK_ASK))], ""] at [(hsqn_dl_kind(toks) > 0)]
+hsqn_p2_keep(out, res, drop) = [hsqn_p2_append(out, res), out] at [drop]
+hsqn_p2_one(src, n, i, j, nt, ct, out) = [[src, n, j + 1, nt, ct, hsqn_p2_append(out, "")], [src, n, j + 1, nt, ct, hsqn_p2_keep(out, hsqn_p2_line_t(hsa_sl(src, n, i, j), nt, ct, hsa_tokenize(hsa_sl(src, n, i, j))), hsqn_dl_kind(hsa_tokenize(hsa_sl(src, n, i, j))) > 0)]] at [(j > i)]
+hsqn_p2_step(src, n, i, nt, ct, out) = hsqn_p2_one(src, n, i, hsa_find_nl(src, n, i), nt, ct, out)
+hsqn_p2_done(src, n, i, nt, ct, out) = i >= n
+-- choice hsqn_lower_pass2: rewrite declarative asks into canonical know_solve/crystal_check calls
+hsqn_lower_pass2(src, nt, ct) = (until(hsqn_p2_step(src, length(src), 0, nt, ct, [0, ""]), hsqn_p2_done) at 5) at [1]
+hsqn_lower_go(src, p1) = hsqn_lower_pass2(src, p1 at [3], p1 at [4])
+hsqn_lower_decl(src)   = [src, hsqn_lower_go(src, hsqn_lower_pass1(src))] at [hsqn_has_decl(src)]
+
+-- =============================================================================
+-- SECTION 8: STANDALONE LIVE x86-64 CPU SELFTEST & WALL ELF-64 EMITTER
+-- =============================================================================
+-- Emits standalone executable Linux x86-64 ELF-64 binaries embedding the EXACT `hsqn_emit_rt_block`
+-- (`#86..#95`) with a bump heap + `PRINT_I64` / `PRINT_LIST` / `WALL`:
+--   `mode = 0`: Full live parity test suite across ALL 10 routines `#86..#95` (exits 0, prints every result!)
+--   `mode = 1..10`: 10 planted wall tests verifying exact exit code `3` on every wall condition!
+HSQN_TL_MAIN      = 500
+HSQN_TL_PRI64     = 501
+HSQN_TL_PRNL      = 502
+HSQN_TL_PRLST     = 503
+HSQN_TL_PRL_LP    = 504
+HSQN_TL_PRL_SK    = 505
+HSQN_TL_PRL_DN    = 506
+HSQN_TL_PR_U64    = 507
+HSQN_TL_PR_DIV    = 508
+HSQN_TL_MKPAIR    = 510
+HSQN_TL_MK3       = 511
+HSQN_TL_MKLIST2   = 512
+HSQN_TL_MKLIST3   = 513
+HSQN_TL_MKLIST1   = 514
+HSQN_TL_MKLIST0   = 515
+
+-- Standalone bump allocator (identical ABI to C15 `HSB_R6_ALLOC`: rdi=bytes -> rax=8-aligned ptr, walls on overflow/neg)
+HSQN_ST_ALLOC = hsi_cat8(hsi_cat3(hss_x86_test_r64_r64(7), hsqn_x86_jge_r8(hsi_len(HSQN_X86_WALL_RAW)), HSQN_X86_WALL_RAW), hsqn_x86_add_i8(7, 7), hsqn_x86_and_i8(7, 0 - 8), hss_x86_mov_r64_r64(0, 14), hss_x86_add_r64_r64(14, 7), hsqn_x86_cmp_r_m64(14, 13, 0), hsi_cat(hsqn_x86_ja_r8(1), HSQN_X86_RET), HSQN_X86_WALL_RAW)
+
+-- Prefix layout: [0..4]=jmp main (5B), [5..5+len(ALLOC)-1]=ALLOC, [wall_off..wall_off+11]=WALL, [rt_off..]=hsqn_emit_rt_block!
+HSQN_ST_ALLOC_OFF = 5
+HSQN_ST_WALL_OFF  = HSQN_ST_ALLOC_OFF + hsi_len(HSQN_ST_ALLOC)
+HSQN_ST_RT_OFF    = HSQN_ST_WALL_OFF + hsi_len(HSQN_X86_WALL_RAW)
+HSQN_ST_RT_BIN    = hsqn_emit_rt_block(HSQN_ST_RT_OFF, HSQN_ST_ALLOC_OFF, HSQN_ST_WALL_OFF)
+HSQN_ST_RT_OFFS   = hsqn_rt_offs(HSQN_ST_RT_OFF, HSQN_ST_ALLOC_OFF, HSQN_ST_WALL_OFF)
+HSQN_ST_MAIN_BASE = HSQN_ST_RT_OFF + hsi_len(HSQN_ST_RT_BIN)
+
+-- Seed chunk buffer positioned at offset 0 with jmp MAIN + ALLOC + WALL + exact RT_BIN + all 10 RT labels!
+hsqn_st_seed_cb = hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_ext(hsqn_cb_lit(hsqn_cb_lit(hsqn_cb_lit(hsqn_cb_jmp(hsqn_cb_new, HSQN_TL_MAIN), HSQN_ST_ALLOC), HSQN_X86_WALL_RAW), HSQN_ST_RT_BIN), HSQN_L_ALLOC, HSQN_ST_ALLOC_OFF), HSQN_L_WALL, HSQN_ST_WALL_OFF), HSQN_L_RT86, HSQN_ST_RT_OFFS at [0]), HSQN_L_RT87, HSQN_ST_RT_OFFS at [1]), HSQN_L_RT88, HSQN_ST_RT_OFFS at [2]), HSQN_L_RT89, HSQN_ST_RT_OFFS at [3]), HSQN_L_RT90, HSQN_ST_RT_OFFS at [4]), HSQN_L_RT91, HSQN_ST_RT_OFFS at [5]), HSQN_L_RT92, HSQN_ST_RT_OFFS at [6]), HSQN_L_RT93, HSQN_ST_RT_OFFS at [7]), HSQN_L_RT94, HSQN_ST_RT_OFFS at [8]), HSQN_L_RT95, HSQN_ST_RT_OFFS at [9])
+
+-- Tiny I/O print helpers in selftest ELF:
+-- `PRI64`: prints raw signed i64 in `rax` to stdout (no newline). Preserves rbx, rbp, r12..r15.
+HSQN_ST_WR1 = hsi_cat4(hsqn_x86_mov32(7, 1), hsqn_x86_mov32(0, 1), HSS_X86_SYSCALL, HSI_EMPTY)
+hsqn_st_emit_pri64(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_TL_PRI64), hsi_cat3(hsqn_x86_sub_i8(4, 48), hss_x86_test_r64_r64(0), HSI_EMPTY)), HSQN_CC_JGE, HSQN_TL_PR_U64), hsi_cat7(hsqn_x86_push(0), hsqn_x86_stu8_imm(4, 8, 45), hsqn_x86_lea_d8(6, 4, 8), hsqn_x86_mov32(2, 1), HSQN_ST_WR1, hsqn_x86_pop(0), hsqn_x86_neg(0))), HSQN_TL_PR_U64), hsi_cat(hsqn_x86_lea_d8(8, 4, 32), hsqn_x86_mov32(9, 10))), HSQN_TL_PR_DIV), hsi_cat6(hss_x86_xor_r32_r32(2), hss_x86_div_r64(9), hsqn_x86_add_i8(2, 48), hsqn_x86_dec(8), hsqn_x86_stu8_d8(8, 0, 2), hss_x86_test_r64_r64(0))), HSQN_CC_JNE, HSQN_TL_PR_DIV), HSQN_TL_PRNL), hsi_cat7(hss_x86_mov_r64_r64(6, 8), hsqn_x86_lea_d8(2, 4, 32), hsqn_x86_sub(2, 8), HSQN_ST_WR1, hsqn_x86_add_i8(4, 48), HSQN_X86_RET, HSI_EMPTY))
+
+-- `PRCH(byte)` inline helper: write 1 ASCII char on stack
+hsqn_st_prch(ch) = hsi_cat6(hsqn_x86_sub_i8(4, 16), hsqn_x86_stu8_imm(4, 0, ch), hss_x86_mov_r64_r64(6, 4), hsqn_x86_mov32(2, 1), HSQN_ST_WR1, hsqn_x86_add_i8(4, 16))
+-- `PRLST`: prints Tag-1 List of Tag-0 ints in `rax` as `[a,b,...]\n`!
+hsqn_st_emit_prlst(cb) = hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_jmp(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_jcc(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_TL_PRLST), hsi_cat6(HSQN_X86_FRAME_PRO, hsqn_x86_sub_i8(4, 16), hss_x86_mov_r64_r64(3, 0), hsqn_x86_dec(3), hsqn_x86_ld64(12, 3, 0), hsi_cat(hsqn_st_prch(91), hsqn_x86_st64_i32(5, 0 - 24, 0)))), HSQN_TL_PRL_LP), hsi_cat(hsqn_x86_ld64(1, 5, 0 - 24), hsqn_x86_cmp(1, 12))), HSQN_CC_JGE, HSQN_TL_PRL_DN), hss_x86_test_r64_r64(1)), HSQN_CC_JE, HSQN_TL_PRL_SK), hsqn_st_prch(44)), HSQN_TL_PRL_SK), hsi_cat3(hsqn_x86_ld64(1, 5, 0 - 24), hsqn_x86_ld64_idx8(0, 3, 1, 8), hsqn_x86_sar_i8(0, 2))), HSQN_TL_PRI64), hsi_cat3(hsqn_x86_ld64(1, 5, 0 - 24), hsqn_x86_inc(1), hsqn_x86_st64(5, 0 - 24, 1))), HSQN_TL_PRL_LP), HSQN_TL_PRL_DN), hsi_cat3(hsqn_st_prch(93), hsqn_st_prch(10), HSQN_X86_FRAME_EPI))
+
+-- Tiny Tag-1 List constructors for selftest driver (`MKLIST0`, `MKLIST1(rdi)`, `MKPAIR(rdi, rsi)`, `MK3(rdi, rsi, rdx)`)
+hsqn_st_emit_lists(cb) = hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_lbl(cb, HSQN_TL_MKLIST0), hsqn_x86_mov32(7, 8)), HSQN_L_ALLOC), hsi_cat3(hsqn_x86_st64_i32(0, 0, 0), hsqn_x86_inc(0), HSQN_X86_RET)), HSQN_TL_MKLIST1), hsi_cat(hsqn_x86_push(7), hsqn_x86_mov32(7, 16))), HSQN_L_ALLOC), hsi_cat5(hsqn_x86_pop(8), hsqn_x86_st64_i32(0, 0, 1), hsqn_x86_st64(0, 8, 8), hsqn_x86_inc(0), HSQN_X86_RET)), HSQN_TL_MKPAIR), hsi_cat3(hsqn_x86_push(7), hsqn_x86_push(6), hsqn_x86_mov32(7, 24))), HSQN_L_ALLOC), hsi_cat7(hsqn_x86_pop(9), hsqn_x86_pop(8), hsqn_x86_st64_i32(0, 0, 2), hsqn_x86_st64(0, 8, 8), hsqn_x86_st64(0, 16, 9), hsqn_x86_inc(0), HSQN_X86_RET)), HSQN_TL_MK3), hsi_cat4(hsqn_x86_push(7), hsqn_x86_push(6), hsqn_x86_push(2), hsqn_x86_mov32(7, 32))), HSQN_L_ALLOC), hsi_cat8(hsqn_x86_pop(10), hsqn_x86_pop(9), hsqn_x86_pop(8), hsqn_x86_st64_i32(0, 0, 3), hsqn_x86_st64(0, 8, 8), hsqn_x86_st64(0, 16, 9), hsqn_x86_st64(0, 24, 10), hsi_cat(hsqn_x86_inc(0), HSQN_X86_RET)))
+
+-- Map 16 MiB RW heap -> r13, [r13+0]=r13+16MiB, r14=r13+4096
+HSQN_ST_HEAP_INIT = hsi_cat8(hss_x86_xor_r32_r32(7), hsqn_x86_mov32(6, 16777216), hsqn_x86_mov32(2, 3), hsqn_x86_mov32(10, 34), hsi_cat4(hsqn_x86_mov_i32(8, 0 - 1), hss_x86_xor_r32_r32(9), hsqn_x86_mov32(0, 9), HSS_X86_SYSCALL), hsi_cat3(hss_x86_test_r64_r64(0), hsqn_x86_jge_r8(hsi_len(HSQN_X86_WALL_RAW)), HSQN_X86_WALL_RAW), hsi_cat4(hss_x86_mov_r64_r64(13, 0), hsqn_x86_mov32(1, 16777216), hss_x86_add_r64_r64(1, 0), hsqn_x86_st64(13, 0, 1)), hsqn_x86_lea_d32(14, 13, 4096))
+
+-- Test emit macros for mode=0 driver:
+-- Print Tag-0 int in rax + '\n'
+hsqn_st_pr_t0(cb) = hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsqn_x86_sar_i8(0, 2)), HSQN_TL_PRI64), hsqn_st_prch(10))
+-- Test 1-arg Tag-0 -> Tag-0 routine
+hsqn_st_t1_i(cb, lid, v) = hsqn_st_pr_t0(hsqn_cb_call(hsqn_cb_lit(cb, hss_x86_mov_r64_imm64(0, v * 4)), lid))
+-- Test 1-arg Tag-0 -> Tag-1 List routine
+hsqn_st_t1_l(cb, lid, v) = hsqn_cb_call(hsqn_cb_call(hsqn_cb_lit(cb, hss_x86_mov_r64_imm64(0, v * 4)), lid), HSQN_TL_PRLST)
+-- Test 1-arg Tag-0 -> len(Tag-1 List)
+hsqn_st_t1_llen(cb, lid, v) = hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hss_x86_mov_r64_imm64(0, v * 4)), lid), hsi_cat(hsqn_x86_dec(0), hsqn_x86_ld64(0, 0, 0))), HSQN_TL_PRI64), hsqn_st_prch(10))
+-- Test 2-arg Tag-0 -> Tag-0 routine
+hsqn_st_t2_i(cb, lid, a, b) = hsqn_st_pr_t0(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(0, a * 4), hss_x86_mov_r64_imm64(1, b * 4))), lid))
+-- Test block(n, c): prints rank, index, rotations (3 lines) OR index only (1 line)
+hsqn_st_tblk_full(cb, n, c) = hsqn_cb_call(hsqn_cb_call(hsqn_cb_lit(hsqn_st_pr_t0(hsqn_cb_call(hsqn_cb_lit(hsqn_st_pr_t0(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(0, n * 4), hss_x86_mov_r64_imm64(1, c * 4))), HSQN_L_RT90), hss_x86_mov_r64_r64(12, 0)), HSQN_L_RT91)), hss_x86_mov_r64_r64(0, 12)), HSQN_L_RT92)), hss_x86_mov_r64_r64(0, 12)), HSQN_L_RT93), HSQN_TL_PRLST)
+hsqn_st_tblk_idx(cb, n, c) = hsqn_st_pr_t0(hsqn_cb_call(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(0, n * 4), hss_x86_mov_r64_imm64(1, c * 4))), HSQN_L_RT90), HSQN_L_RT92))
+
+-- Test know_solve on 2 pairs `[[m1, r1], [m2, r2]]` mod q
+hsqn_st_tknow2(cb, m1, r1, m2, r2, q) = hsqn_cb_call(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(7, m1 * 4), hss_x86_mov_r64_imm64(6, r1 * 4))), HSQN_TL_MKPAIR), hsi_cat3(hsqn_x86_push(0), hss_x86_mov_r64_imm64(7, m2 * 4), hss_x86_mov_r64_imm64(6, r2 * 4))), HSQN_TL_MKPAIR), hsi_cat(hss_x86_mov_r64_r64(6, 0), hsqn_x86_pop(7))), HSQN_TL_MKPAIR), hss_x86_mov_r64_imm64(1, q * 4)), HSQN_L_RT94), HSQN_TL_PRLST)
+-- Test know_solve on 3 pairs `[[m1, r1], [m2, r2], [m3, r3]]` mod q
+hsqn_st_tknow3(cb, m1, r1, m2, r2, m3, r3, q) = hsqn_cb_call(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(7, m1 * 4), hss_x86_mov_r64_imm64(6, r1 * 4))), HSQN_TL_MKPAIR), hsi_cat3(hsqn_x86_push(0), hss_x86_mov_r64_imm64(7, m2 * 4), hss_x86_mov_r64_imm64(6, r2 * 4))), HSQN_TL_MKPAIR), hsi_cat3(hsqn_x86_push(0), hss_x86_mov_r64_imm64(7, m3 * 4), hss_x86_mov_r64_imm64(6, r3 * 4))), HSQN_TL_MKPAIR), hsi_cat3(hss_x86_mov_r64_r64(2, 0), hsqn_x86_pop(6), hsqn_x86_pop(7))), HSQN_TL_MK3), hss_x86_mov_r64_imm64(1, q * 4)), HSQN_L_RT94), HSQN_TL_PRLST)
+
+-- Test crystal_check(block(n,c), sz, st, plants) with 0, 1, or 2 plants (pushes right-to-left: plants, stage, size, blk)
+hsqn_st_tcry_go(cb, n, c, sz, st) = hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat7(hsqn_x86_push(0), hss_x86_mov_r64_imm64(0, st * 4), hsqn_x86_push(0), hss_x86_mov_r64_imm64(0, sz * 4), hsqn_x86_push(0), hss_x86_mov_r64_imm64(0, n * 4), hss_x86_mov_r64_imm64(1, c * 4))), HSQN_L_RT90), hsqn_x86_push(0)), HSQN_L_RT95), hsqn_x86_add_i8(4, 32)), HSQN_TL_PRLST)
+hsqn_st_tcry0(cb, n, c, sz, st) = hsqn_st_tcry_go(hsqn_cb_call(cb, HSQN_TL_MKLIST0), n, c, sz, st)
+hsqn_st_tcry1(cb, n, c, sz, st, x1, y1, v1) = hsqn_st_tcry_go(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat3(hss_x86_mov_r64_imm64(7, x1 * 4), hss_x86_mov_r64_imm64(6, y1 * 4), hss_x86_mov_r64_imm64(2, v1 * 4))), HSQN_TL_MK3), hss_x86_mov_r64_r64(7, 0)), HSQN_TL_MKLIST1), n, c, sz, st)
+hsqn_st_tcry2(cb, n, c, sz, st, x1, y1, v1, x2, y2, v2) = hsqn_st_tcry_go(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat3(hss_x86_mov_r64_imm64(7, x1 * 4), hss_x86_mov_r64_imm64(6, y1 * 4), hss_x86_mov_r64_imm64(2, v1 * 4))), HSQN_TL_MK3), hsi_cat4(hsqn_x86_push(0), hss_x86_mov_r64_imm64(7, x2 * 4), hss_x86_mov_r64_imm64(6, y2 * 4), hss_x86_mov_r64_imm64(2, v2 * 4))), HSQN_TL_MK3), hsi_cat(hss_x86_mov_r64_r64(6, 0), hsqn_x86_pop(7))), HSQN_TL_MKPAIR), n, c, sz, st)
+
+-- Mode 0 test suite sections (split cleanly so every definition stays concise & readable)
+hsqn_st_suite_ip1(cb) = hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(cb, HSQN_L_RT86, 0 - 5), HSQN_L_RT86, 0), HSQN_L_RT86, 1), HSQN_L_RT86, 2), HSQN_L_RT86, 3), HSQN_L_RT86, 4), HSQN_L_RT86, 37), HSQN_L_RT86, 41)
+hsqn_st_suite_ip2(cb) = hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(hsqn_st_t1_i(cb, HSQN_L_RT86, 561), HSQN_L_RT86, 1105), HSQN_L_RT86, 1729), HSQN_L_RT86, 41041), HSQN_L_RT86, 341550071728321), HSQN_L_RT86, 998244353), HSQN_L_RT86, 1000000007), HSQN_L_RT86, 2305843009213693951)
+hsqn_st_suite_pr(cb)  = hsqn_st_t1_llen(hsqn_st_t1_l(hsqn_st_t1_l(hsqn_st_t1_l(hsqn_st_t1_l(cb, HSQN_L_RT87, 0), HSQN_L_RT87, 1), HSQN_L_RT87, 2), HSQN_L_RT87, 50), HSQN_L_RT87, 1000)
+hsqn_st_suite_fa(cb)  = hsqn_st_t1_l(hsqn_st_t1_l(hsqn_st_t1_l(hsqn_st_t1_l(hsqn_st_t1_l(hsqn_st_t1_l(cb, HSQN_L_RT88, 1), HSQN_L_RT88, 12), HSQN_L_RT88, 360), HSQN_L_RT88, 561), HSQN_L_RT88, 1000000007), HSQN_L_RT88, 2305843009213693951)
+hsqn_st_suite_mo(cb)  = hsqn_st_t2_i(hsqn_st_t2_i(hsqn_st_t2_i(hsqn_st_t2_i(hsqn_st_t2_i(cb, HSQN_L_RT89, 2, 7), HSQN_L_RT89, 3, 7), HSQN_L_RT89, 2, 15), HSQN_L_RT89, 1, 13), HSQN_L_RT89, 2, 1000000007)
+hsqn_st_suite_b1(cb)  = hsqn_st_tblk_full(hsqn_st_tblk_full(hsqn_st_tblk_full(hsqn_st_tblk_full(hsqn_st_tblk_full(hsqn_st_tblk_full(cb, 4, 2), 3, 2), 5, 2), 8, 2), 10, 2), 12, 2)
+hsqn_st_suite_b2(cb)  = hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(cb, 4, 3), 4, 4), 4, 5), 4, 0 - 2), 4, 100000), 3, 3), 3, 4), 3, 5)
+hsqn_st_suite_b3(cb)  = hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(cb, 3, 0 - 3), 5, 3), 5, 6), 5, 0 - 2), 8, 3), 8, 5), 10, 3), 10, 4)
+hsqn_st_suite_b4(cb)  = hsqn_st_tblk_idx(hsqn_st_tblk_full(hsqn_st_tblk_full(hsqn_st_tblk_full(hsqn_st_tblk_full(hsqn_st_tblk_idx(hsqn_st_tblk_idx(hsqn_st_tblk_idx(cb, 10, 0 - 2), 12, 3), 12, 100), 6, 3), 7, 2), 9, 2), 15, 2), 20, 2)
+hsqn_st_suite_kn(cb)  = hsqn_st_tknow2(hsqn_st_tknow3(hsqn_st_tknow2(hsqn_st_tknow2(hsqn_st_tknow2(cb, 3, 2, 5, 3, 15), 3, 2, 5, 3, 30), 4, 1, 6, 2, 12), 3, 2, 5, 3, 7, 2, 105), 5, 0 - 1, 7, 0 - 2, 35)
+hsqn_st_suite_c1(cb)  = hsqn_st_tcry0(hsqn_st_tcry0(hsqn_st_tcry1(hsqn_st_tcry2(hsqn_st_tcry2(hsqn_st_tcry1(cb, 4, 2, 5, 3, 0, 0, 0), 4, 2, 5, 3, 1, 0, 1, 0, 1, 5), 4, 2, 5, 3, 1, 0, 1, 0, 1, 2), 4, 2, 5, 5, 0, 0, 0), 4, 2, 4, 3), 4, 2, 5, 1)
+hsqn_st_suite_c2(cb)  = hsqn_st_tcry1(hsqn_st_tcry2(hsqn_st_tcry1(hsqn_st_tcry2(hsqn_st_tcry2(hsqn_st_tcry2(hsqn_st_tcry2(hsqn_st_tcry1(cb, 4, 2, 3, 3, 2, 0, 0), 4, 2, 5, 2, 1, 0, 1, 0, 1, 0 - 1), 4, 2, 5, 2, 1, 0, 1, 0, 1, 1), 3, 2, 5, 5, 1, 0, 0, 0, 1, 2), 3, 2, 5, 5, 1, 0, 0, 0, 1, 1), 3, 2, 5, 7, 0, 0, 0), 5, 2, 5, 3, 1, 0, 0, 0, 1, 0), 5, 2, 5, 31, 0, 0, 0)
+
+hsqn_st_mode0_body(cb) = hsqn_cb_lit(hsqn_st_suite_c2(hsqn_st_suite_c1(hsqn_st_suite_kn(hsqn_st_suite_b4(hsqn_st_suite_b3(hsqn_st_suite_b2(hsqn_st_suite_b1(hsqn_st_suite_mo(hsqn_st_suite_fa(hsqn_st_suite_pr(hsqn_st_suite_ip2(hsqn_st_suite_ip1(cb)))))))))))), HSQN_X86_EXIT0_RAW)
+
+-- Planted wall test modes 1..10 (each MUST exit 3 via HSQN_L_WALL!)
+hsqn_st_wall_body(cb, m) = [hsqn_st_mode0_body(cb), hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(0, 24), hss_x86_mov_r64_imm64(1, 8))), HSQN_L_RT90), HSQN_X86_EXIT0_RAW), hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(0, 12), hss_x86_mov_r64_imm64(1, 0 - 8))), HSQN_L_RT90), HSQN_X86_EXIT0_RAW), hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(0, 16), hss_x86_mov_r64_imm64(1, 4))), HSQN_L_RT90), HSQN_X86_EXIT0_RAW), hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(0, 8), hss_x86_mov_r64_imm64(1, 8))), HSQN_L_RT90), HSQN_X86_EXIT0_RAW), hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(0, 484), hss_x86_mov_r64_imm64(1, 8))), HSQN_L_RT90), HSQN_X86_EXIT0_RAW), hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(0, 24), hss_x86_mov_r64_imm64(1, 36))), HSQN_L_RT89), HSQN_X86_EXIT0_RAW), hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hsi_cat(hss_x86_mov_r64_imm64(0, 8), hss_x86_mov_r64_imm64(1, 4))), HSQN_L_RT89), HSQN_X86_EXIT0_RAW), hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hss_x86_mov_r64_imm64(0, 0)), HSQN_L_RT88), HSQN_X86_EXIT0_RAW), hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hss_x86_mov_r64_imm64(0, 0 - 4)), HSQN_L_RT87), HSQN_X86_EXIT0_RAW), hsqn_cb_lit(hsqn_cb_call(hsqn_cb_lit(cb, hss_x86_mov_r64_imm64(0, 168)), HSQN_L_RT91), HSQN_X86_EXIT0_RAW)] at [hsi_cl(m, 10) * (m >= 0) * (m <= 10)]
+
+hsqn_st_build_cb(m) = hsqn_st_wall_body(hsqn_cb_lit(hsqn_cb_lbl(hsqn_st_emit_lists(hsqn_st_emit_prlst(hsqn_st_emit_pri64(hsqn_st_seed_cb))), HSQN_TL_MAIN), HSQN_ST_HEAP_INIT), m)
+hsqn_emit_selftest_elf(mode) = [HSI_EMPTY, hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsqn_link_cb(hsqn_st_build_cb([0, mode] at [(mode >= 0) * (mode <= 10)])))] at [(mode >= 0) * (mode <= 10)]
+hsqn_verify_selftest_elf(b)  = hss_verify_elf64(b, HSS_EM_X86_64) * (hsi_len(b) > (HSS_HDR_LEN + 2000)) * (hsi_byte_at(b, HSS_HDR_LEN) == 233)
+
+-- 8 KiB chunk slicers for NUL-safe multi-chunk binary emission under Honey V1
+HSQN_CHUNK_SZ = 8192
+hsqn_chunk_end(n, k) = hsi_min2((k + 1) * HSQN_CHUNK_SZ, n)
+hsqn_chunk_len(b, k) = (hsqn_chunk_end(b at [1], k) - (k * HSQN_CHUNK_SZ)) * ((b at [1]) > (k * HSQN_CHUNK_SZ))
+hsqn_chunk_val_g(v, n, e, ln) = [0, (v div hsi_pow256((n - e) * (ln > 0))) mod hsi_pow256(ln * (ln > 0))] at [(ln > 0)]
+hsqn_chunk_val(b, k) = hsqn_chunk_val_g([0, b at [0]] at [(hsqn_chunk_len(b, k) > 0)], b at [1], hsqn_chunk_end(b at [1], k), hsqn_chunk_len(b, k))

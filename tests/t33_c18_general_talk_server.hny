@@ -1,0 +1,102 @@
+-- TEST 33: HONEYSPEAKC LAYER C18 GENERAL COMPILED `--talk` PERSISTENT DAEMON ENGINE (`वार्ताकोशः` v1.5.0)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/tests/t33_c18_general_talk_server.hny
+-- Prediction Sheet: tests/37_c18_general_talk_server.pred.md (.pred.sha256)
+-- Gate (minimal): ./hsc_gate.sh tests/t33_c18_general_talk_server.hny --libs 0 --extra src/hsc_ir.hny --extra src/hsc_silicon.hny --extra src/hsc_ast_parser.hny --extra src/hsc_runtime_talk.hny --orders 12 --assert-pass
+-- Gate (all 19):  ./hsc_gate.sh tests/t33_c18_general_talk_server.hny --libs 19 --orders 12 --assert-pass
+-- Strict `t33_c18_` prefix, ZERO `until()` loops, ZERO `\` escapes.
+
+-- =============================================================================
+-- 1. P1: GENERAL `--talk` ABI CONSTANTS, `talk_ctx` LAYOUT & BACKWARD COMPATIBILITY
+-- =============================================================================
+t33_c18_ver_ok  = (HSR_VERSION == "v1.4.0") * (hsr_version == "v1.4.0") * (HSR_GEN_TALK_VERSION == "v1.5.0") * hsr_is_cmd("वार्ताकोशः") * hsr_is_cmd("vārtākośaḥ")
+t33_c18_lb_ok   = (HSR_LB_ALLOC == 1) * (HSR_LB_TEXT2 == 12) * (HSR_LB_READ2 == 47) * (HSR_LB_BIG_TEXT == 61) * (HSR_LB_DEREF_CELL == 71) * (HSR_LB_ARENA_MARK == 82) * (HSR_LB_ARENA_RESET == 83) * (HSR_LB_ARENA_USED == 84) * (HSR_LB_TALK_FRAME == 85)
+t33_c18_ctx_ok  = (HSR_GCTX_SZ == 262144) * ((HSR_GCTX_RX_BUF + HSR_GCTX_RX_CAP) == HSR_GCTX_LINE_BUF) * ((HSR_GCTX_LINE_BUF + HSR_GCTX_LINE_MAX + 1) == HSR_GCTX_OUT_BUF) * ((HSR_GCTX_OUT_BUF + HSR_GCTX_OUT_INIT) == HSR_GCTX_SZ) * (HSR_GCTX_ARGS_OFF == 72) * (HSR_GCTX_MAX_ARGS == 64) * ((HSR_GCTX_ARGS_OFF + (8 * HSR_GCTX_MAX_ARGS)) <= HSR_GCTX_RX_BUF)
+t33_c18_tab_ok  = (HSR_GFN_ENT_SZ == 40) * (HSR_GL_FNTAB == 1000000) * (HSR_G_V0 == (HSS_X86_VADDR + HSS_HDR_LEN)) * (HSR_G_V0 == 4194424)
+t33_c18_p1_ok   = t33_c18_ver_ok * t33_c18_lb_ok * t33_c18_ctx_ok * t33_c18_tab_ok
+
+ask ["T33_GEN_META_ABI_PASS", t33_c18_p1_ok]
+
+-- =============================================================================
+-- 2. P2: LIBRARY-READY PARSER, PRE-WARM SAFETY ANALYZER & DISPATCH TABLE EMITTER
+-- =============================================================================
+-- 2A. Pure 0-ask library source vs source with `ask` statements
+t33_c18_lib_src = text(["TBL = [10, 20, 30]", HSI_NL, "K = 10 + 32", HSI_NL, "S = ", HSI_DQ, "इति", HSI_DQ, HSI_NL, "fib(n) = [fib(n - 1) + fib(n - 2), n] at [n <= 1]", HSI_NL, "सन्धि(a, b) = text([a, b])", HSI_NL])
+t33_c18_ask_src = text([t33_c18_lib_src, "ask fib(5)", HSI_NL])
+t33_c18_pg_lib  = hsr_parse_talk_program(t33_c18_lib_src, 0)
+t33_c18_pg_ask  = hsr_parse_talk_program(t33_c18_ask_src, 0)
+t33_c18_prs_ok  = hsa_prog_ok(t33_c18_pg_lib) * (hsa_prog_nfuncs(t33_c18_pg_lib) == 5) * (hsa_prog_nasks(t33_c18_pg_lib) == 0) * hsa_prog_ok(t33_c18_pg_ask) * (hsa_prog_nfuncs(t33_c18_pg_ask) == 5) * (hsa_prog_nasks(t33_c18_pg_ask) == 1)
+
+-- 2B. Pre-warm safety analyzer on 0-arg constants, >=1-arg functions, and unsafe 0-arg defs
+t33_c18_fs_lib  = hsa_prog_funcs(t33_c18_pg_lib)
+t33_c18_f0      = hsa_top(t33_c18_fs_lib)
+t33_c18_f1      = hsa_top(hsa_pop(t33_c18_fs_lib))
+t33_c18_f2      = hsa_top(hsa_pop(hsa_pop(t33_c18_fs_lib)))
+t33_c18_f3      = hsa_top(hsa_pop(hsa_pop(hsa_pop(t33_c18_fs_lib))))
+t33_c18_f4      = hsa_top(hsa_pop(hsa_pop(hsa_pop(hsa_pop(t33_c18_fs_lib)))))
+t33_c18_pw_ok   = (hsr_fdef_prewarm_safe(t33_c18_f0) == 1) * (hsr_fdef_prewarm_safe(t33_c18_f1) == 1) * (hsr_fdef_prewarm_safe(t33_c18_f2) == 1) * (hsr_fdef_prewarm_safe(t33_c18_f3) == 0) * (hsr_fdef_prewarm_safe(t33_c18_f4) == 0)
+
+-- 2C. Dispatch table binary emitter byte-for-byte verification (incl. UTF-8 Devanagari function name!)
+t33_c18_offs    = hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(HSA_EMPTY, 5000), 4000), 3000), 2000), 1000)
+t33_c18_tab_off = 8000
+t33_c18_ftb     = hsr_emit_fntab_bin(t33_c18_fs_lib, t33_c18_offs, t33_c18_tab_off)
+-- Expected size: 8 + 5*40 + (3+1) + (1+1) + (1+1) + (3+1) + (length("सन्धि")+1)
+t33_c18_exp_len = 8 + (5 * 40) + 4 + 2 + 2 + 4 + (length("सन्धि") + 1)
+-- Helper: read u64 LE from binary stream `b` at byte offset `pos`
+t33_c18_u64_at(b, pos) = hsi_byte_at(b, pos) + (256 * hsi_byte_at(b, pos + 1)) + (65536 * hsi_byte_at(b, pos + 2)) + (16777216 * hsi_byte_at(b, pos + 3)) + (4294967296 * (hsi_byte_at(b, pos + 4) + (256 * hsi_byte_at(b, pos + 5)) + (65536 * hsi_byte_at(b, pos + 6)) + (16777216 * hsi_byte_at(b, pos + 7))))
+t33_c18_nm0_va  = HSR_G_V0 + t33_c18_tab_off + 8 + (5 * 40)
+t33_c18_nm4_off = 8 + (5 * 40) + 4 + 2 + 2 + 4
+t33_c18_ft_ok   = (hsi_len(t33_c18_ftb) == t33_c18_exp_len) * (t33_c18_u64_at(t33_c18_ftb, 0) == 5) * (t33_c18_u64_at(t33_c18_ftb, 8) == t33_c18_nm0_va) * (t33_c18_u64_at(t33_c18_ftb, 16) == 3) * (t33_c18_u64_at(t33_c18_ftb, 24) == 0) * (t33_c18_u64_at(t33_c18_ftb, 32) == (HSR_G_V0 + 1000)) * (t33_c18_u64_at(t33_c18_ftb, 40) == 1) * (t33_c18_u64_at(t33_c18_ftb, 168) == (HSR_G_V0 + t33_c18_tab_off + t33_c18_nm4_off)) * (t33_c18_u64_at(t33_c18_ftb, 176) == length("सन्धि")) * (t33_c18_u64_at(t33_c18_ftb, 184) == 2) * (t33_c18_u64_at(t33_c18_ftb, 192) == (HSR_G_V0 + 5000)) * (t33_c18_u64_at(t33_c18_ftb, 200) == 0) * (hsi_byte_at(t33_c18_ftb, 208) == 84) * (hsi_byte_at(t33_c18_ftb, 209) == 66) * (hsi_byte_at(t33_c18_ftb, 210) == 76) * (hsi_byte_at(t33_c18_ftb, 211) == 0)
+
+t33_c18_p2_ok = t33_c18_prs_ok * t33_c18_pw_ok * t33_c18_ft_ok
+ask ["T33_GEN_PARSER_FNTAB_PASS", t33_c18_p2_ok]
+
+-- =============================================================================
+-- 3. P3: GENERAL `--talk` x86-64 ENGINE EMITTER & COMPLETE FIXUP CLOSURE
+-- =============================================================================
+t33_c18_eng1 = hsr_emit_gen_talk_engine(12, 1024, 1)
+t33_c18_eng0 = hsr_emit_gen_talk_engine(12, 1024, 0)
+-- Link a mock standalone container (stubbing external runtime labels + FNTAB) to verify entry bytes & verifier
+t33_c18_stub_lbls = hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(hsa_push(t33_c18_eng1 at [2], [HSR_LB_ALLOC, 0]), [HSR_LB_TEXT2, 0]), [HSR_LB_READ2, 0]), [HSR_LB_BIG_TEXT, 0]), [HSR_LB_DEREF_CELL, 0]), [HSR_LB_ARENA_MARK, 0]), [HSR_LB_ARENA_RESET, 0]), [HSR_LB_ARENA_USED, 0]), [HSR_LB_TALK_FRAME, 0])
+t33_c18_mock_cb   = [t33_c18_eng1 at [0], t33_c18_eng1 at [1], hsa_push(t33_c18_stub_lbls, [HSR_GL_FNTAB, t33_c18_eng1 at [1]])]
+t33_c18_mock_pay  = hsi_cat(hsr_link_cb(t33_c18_mock_cb), hsi_zeros(2500))
+t33_c18_mock_elf  = hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, t33_c18_mock_pay)
+
+t33_c18_p3_ok = hsr_verify_gen_engine_link(12, 1024, 1) * hsr_verify_gen_engine_link(12, 1024, 0) * ((hsr_cb_off(t33_c18_eng1)) == (hsr_cb_off(t33_c18_eng0) + 10)) * (hsr_cb_off(t33_c18_eng1) > 1500) * hsr_verify_gen_talk_elf(t33_c18_mock_elf) * (hsr_g_cache_sz(10) == 65536) * (hsr_g_cache_sz(5000) == 81920) * (hsr_g_prim_sz(10, 1024) == 1048576)
+
+ask ["T33_GEN_ENGINE_PASS", t33_c18_p3_ok]
+
+-- =============================================================================
+-- 4. P4: PLANTED FAULTS & EPISTEMIC SOUNDNESS GUARDS
+-- =============================================================================
+-- 4A. Empty / 0-function program rejected
+t33_c18_emp_pg = hsr_parse_talk_program("", 0)
+t33_c18_ask_only = hsr_parse_talk_program("ask 42", 0)
+t33_c18_f_emp  = (hsa_prog_ok(t33_c18_emp_pg) == 0) * (hsa_prog_ok(t33_c18_ask_only) == 0)
+
+-- 4B. Unlabelled `until()` strictly rejected with HSA_ERR_STEPPING
+t33_c18_bad_u  = hsr_parse_talk_program("walk(x) = until(step(x), done)", 0)
+t33_c18_f_stp  = (hsa_prog_ok(t33_c18_bad_u) == 0) * (hsa_prog_err(t33_c18_bad_u) == HSA_ERR_STEPPING)
+
+-- 4C. Unsafe 0-arg defs strictly excluded from pre-warming (`div 0`, `mod 0`, `here`, `read_file`, `write_file`)
+t33_c18_usrc   = text(["b1 = 1 div 0", HSI_NL, "b2 = 5 mod 0", HSI_NL, "b3 = here at [0]", HSI_NL, "b4 = read_file(", HSI_DQ, "x", HSI_DQ, ")", HSI_NL, "b5 = write_file(", HSI_DQ, "a", HSI_DQ, ", ", HSI_DQ, "b", HSI_DQ, ")", HSI_NL, "b6 = 7 div (0 - 2)", HSI_NL])
+t33_c18_upg    = hsr_parse_talk_program(t33_c18_usrc, 0)
+t33_c18_ufs    = hsa_prog_funcs(t33_c18_upg)
+t33_c18_u0     = hsa_top(t33_c18_ufs)
+t33_c18_u1     = hsa_top(hsa_pop(t33_c18_ufs))
+t33_c18_u2     = hsa_top(hsa_pop(hsa_pop(t33_c18_ufs)))
+t33_c18_u3     = hsa_top(hsa_pop(hsa_pop(hsa_pop(t33_c18_ufs))))
+t33_c18_u4     = hsa_top(hsa_pop(hsa_pop(hsa_pop(hsa_pop(t33_c18_ufs)))))
+t33_c18_u5     = hsa_top(hsa_pop(hsa_pop(hsa_pop(hsa_pop(hsa_pop(t33_c18_ufs))))))
+-- Note: `7 div (0 - 2)` is `HSA_ND_BIN(DIV, 7, HSA_ND_BIN(SUB, 0, 2))` before opt -> optimize first!
+t33_c18_upg_o  = hsr_opt_prog(t33_c18_upg)
+t33_c18_u5_o   = hsa_top(hsa_pop(hsa_pop(hsa_pop(hsa_pop(hsa_pop(hsa_prog_funcs(t33_c18_upg_o)))))))
+t33_c18_f_pw   = hsa_prog_ok(t33_c18_upg) * (hsr_fdef_prewarm_safe(t33_c18_u0) == 0) * (hsr_fdef_prewarm_safe(t33_c18_u1) == 0) * (hsr_fdef_prewarm_safe(t33_c18_u2) == 0) * (hsr_fdef_prewarm_safe(t33_c18_u3) == 0) * (hsr_fdef_prewarm_safe(t33_c18_u4) == 0) * (hsr_fdef_prewarm_safe(t33_c18_u5_o) == 0)
+
+-- 4D. Corrupted / truncated general `--talk` ELF rejected
+t33_c18_ef1    = hss_corrupt_byte(t33_c18_mock_elf, 0, 0)
+t33_c18_ef2    = hss_corrupt_byte(t33_c18_mock_elf, HSS_HDR_LEN, 144)
+t33_c18_ef3    = hss_trunc(t33_c18_mock_elf, 200)
+t33_c18_f_elf  = (hsr_verify_gen_talk_elf(t33_c18_ef1) == 0) * (hsr_verify_gen_talk_elf(t33_c18_ef2) == 0) * (hsr_verify_gen_talk_elf(t33_c18_ef3) == 0)
+
+t33_c18_p4_ok  = t33_c18_f_emp * t33_c18_f_stp * t33_c18_f_pw * t33_c18_f_elf
+ask ["T33_GEN_FAULTS_PASS", t33_c18_p4_ok]

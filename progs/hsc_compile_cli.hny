@@ -14,7 +14,7 @@ hcc_run_pg(outp, pg)  = [hcc_fail_c(pg at [3]), hcc_emit_c(outp, hsb_compile_pro
 hcc_exit_c(outp, res) = [(res at [0]) == 0, 0] at [0]
 
 -- Note: print status line first, then wall (exit 3) if compile failed so CLI callers detect non-zero exit!
-hcc_do(src, outp, aa) = hcc_do_pg(outp, hsa_parse_program_ex(src, aa))
+hcc_do(src, outp, aa) = hcc_do_pg(outp, hsa_parse_program_ex(hsqn_lower_decl(src), aa))
 hcc_do_pg(outp, pg)   = [[0, pg at [3], text(["COMPILE_ERR ", text(pg at [3], 10), text([10])])], hcc_do_c(outp, hsb_compile_program(pg))] at [(pg at [0])]
 hcc_do_c(outp, res)   = [[0, (res at [2]) + 4, text(["COMPILE_ERR ", text((res at [2]) + 4, 10), text([10])])], hcc_do_w(outp, res at [1])] at [(res at [0])]
 hcc_do_w(outp, bin)   = hcc_do_w2(bin at [1], write_file(outp, bytes(bin at [0], bin at [1])))

@@ -1,0 +1,45 @@
+-- HONEYSPEAKC LAYER C18 GENERAL `--talk` PERSISTENT SERVER COMPILER CLI (`वार्तासंकलकः` / `vārtāsaṃkalakaḥ`)
+-- File: /home/kingchipo/AGDEV/honeyspeakc/progs/hsc_talk_compile_cli.hny
+-- Version: v1.5.0
+--
+-- Pure-HoneySpeak standalone compiler driver over UNMODIFIED Layers C1 + C5 + C14 + C18 + C15
+-- (`src/hsc_{ir,silicon,ast_parser,runtime_talk,native_x86}.hny`).
+-- Compiles ANY HoneySpeak program or library stack into a standalone bare-metal Linux x86-64
+-- persistent flat-RAM `--talk` server ELF (pre-warmed 0-arg constants + turn-scoped arena + SYS_munmap!).
+-- Usage: hsc_talk_compile.elf <in.hny> <out.elf> [allow_until=0] [prim_kb=1024] [reset_on=1]
+-- Strict `htc_talk_` / `HTC_TALK_` prefix (0 collisions across 19 HSC + 46 HS + HoneySwarm libs!).
+
+HTC_TALK_VERSION = "v1.5.0"
+
+-- Collect exact function code offsets `[fn0_off, fn1_off, ...]` from C15's 64-bucket `ltbl`
+htc_talk_co_step(i, n, ltbl, rtb, acc) = [i + 1, n, ltbl, rtb, hsa_push(acc, (hsb_find_lbl_t(ltbl, rtb, HSB_LB_FN_BASE + i)) at [1])]
+htc_talk_co_done(i, n, ltbl, rtb, acc) = i >= n
+-- choice htc_talk_collect_offs: bounded walk collecting compiled function offsets for dispatch table
+htc_talk_collect_offs(n, ltbl, rtb) = hsa_rev(until(htc_talk_co_step(0, n, ltbl, rtb, HSA_EMPTY), htc_talk_co_done) at 4) -- choice htc_talk_collect_offs: bounded walk collecting compiled function offsets for dispatch table
+
+-- Link pipeline: General `--talk` Engine + User Fns + HSB_RT_BLOCK + `.rodata` + Function Dispatch Table
+htc_talk_wrap(ls_r, pad_b, ro_bin, fpad_b, fntab_bin) = [[0, HSI_EMPTY, ls_r at [4]], [1, hss_elf64_wrap(HSS_EM_X86_64, 0, HSS_X86_VADDR, hsi_cat6(hsb_fold_bins(ls_r at [1]), HSB_RT_BLOCK, pad_b, ro_bin, fpad_b, fntab_bin)), HSB_ERR_OK]] at [((ls_r at [4]) == HSB_ERR_OK)]
+htc_talk_link_ft(secs, rtb, pad_b, ro_bin, ltbl1, fs, fpad_n, tab_off) = htc_talk_wrap(hsb_link_secs(secs, hsb_lt_put(ltbl1, HSR_GL_FNTAB, tab_off), rtb), pad_b, ro_bin, hsi_zeros(fpad_n), hsr_emit_fntab_bin(fs, htc_talk_collect_offs(hsa_len(fs), ltbl1, rtb), tab_off))
+htc_talk_link_ro(secs, rtb, pad_b, ro, fs) = htc_talk_link_ft(secs, rtb, pad_b, hsb_fold_bins(hsa_rev(ro at [1])), ro at [3], fs, (8 - ((ro at [2]) mod 8)) mod 8, (ro at [2]) + ((8 - ((ro at [2]) mod 8)) mod 8))
+htc_talk_link_pad(ef_r, rtb, pad_n, fs) = htc_talk_link_ro(ef_r at [2], rtb, hsi_zeros(pad_n), hsb_emit_rodata((ef_r at [6]) at [0], rtb + hsi_len(HSB_RT_BLOCK) + pad_n, ef_r at [4]), fs)
+htc_talk_link_rt(ef_r, fs) = [[0, HSI_EMPTY, ef_r at [8]], htc_talk_link_pad(ef_r, ef_r at [3], (8 - (((ef_r at [3]) + hsi_len(HSB_RT_BLOCK)) mod 8)) mod 8, fs)] at [((ef_r at [8]) == HSB_ERR_OK)]
+htc_talk_compile_eng(fs, ftab, eng) = htc_talk_link_rt(hsb_emit_fns(fs, hsa_push(HSA_EMPTY, eng at [0]), eng at [1], hsb_lt_merge(eng at [2], HSB_LTBL_EMPTY), HSB_LB_BR_BASE, [HSA_EMPTY, HSB_LB_STR_BASE], ftab), fs)
+htc_talk_compile_fs(fs, prim_kb, rst_on) = htc_talk_compile_eng(fs, hsb_build_ftab(fs), hsr_emit_gen_talk_engine(hsa_len(fs), prim_kb, rst_on))
+htc_talk_compile_opt(pg1, prim_kb, rst_on) = [[0, HSI_EMPTY, HSB_ERR_PARSE], htc_talk_compile_fs(hsa_prog_funcs(pg1), prim_kb, rst_on)] at [hsa_prog_ok(pg1)]
+htc_talk_compile_program_ex(pg, prim_kb, rst_on) = htc_talk_compile_opt(hsr_opt_prog(pg), prim_kb, rst_on)
+htc_talk_compile_program(pg) = htc_talk_compile_program_ex(pg, 1024, 1)
+
+-- CLI Driver: <in.hny> <out.elf> [allow_until=0] [prim_kb=1024] [reset_on=1]
+htc_talk_arg_au = [0, arg(3) != 0] at [(argc() >= 3)]
+htc_talk_arg_pk = [1024, arg(4)] at [(argc() >= 4) * (arg(4) >= 128)]
+htc_talk_arg_ro = [1, arg(5) != 0] at [(argc() >= 5)]
+
+htc_talk_wchk(nb, wr, fn_cnt, pk, ro) = [[0, 10, text(["TALK_COMPILE_ERR 10", text([10])])], [1, 0, text(["TALK_COMPILE_OK ", text(nb, 10), " ", text(fn_cnt, 10), " ", text(pk, 10), " ", text(ro, 10), text([10])])]] at [(wr == nb)]
+htc_talk_welf(outp, bin, fn_cnt, pk, ro) = [[0, 11, text(["TALK_COMPILE_ERR 11", text([10])])], htc_talk_wchk(bin at [1], write_file(outp, bytes(bin at [0], bin at [1])), fn_cnt, pk, ro)] at [hsr_verify_gen_talk_elf(bin)]
+htc_talk_do_c(outp, res, fn_cnt, pk, ro) = [[0, (res at [2]) + 4, text(["TALK_COMPILE_ERR ", text((res at [2]) + 4, 10), text([10])])], htc_talk_welf(outp, res at [1], fn_cnt, pk, ro)] at [(res at [0])]
+htc_talk_do_pg(outp, pg, pk, ro) = [[0, pg at [3], text(["TALK_COMPILE_ERR ", text(pg at [3], 10), text([10])])], htc_talk_do_c(outp, htc_talk_compile_program_ex(pg, pk, ro), hsa_len(hsa_prog_funcs(pg)), pk, ro)] at [(pg at [0])]
+htc_talk_run(ac) = [[0, 12, text(["TALK_COMPILE_ERR usage: <in.hny> <out.elf> [allow_until] [prim_kb] [reset_on]", text([10])])], htc_talk_do_pg(arg_str(2), hsr_parse_talk_program(read_file(arg_str(1)), htc_talk_arg_au), htc_talk_arg_pk, htc_talk_arg_ro)] at [(ac >= 2)]
+
+htc_talk_main = htc_talk_run(argc())
+ask bytes(htc_talk_main at [2])
+ask bytes([1 div 0, ""] at [(htc_talk_main at [0])])

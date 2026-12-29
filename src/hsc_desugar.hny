@@ -1,6 +1,6 @@
--- HONEYSPEAKC LAYER C16: BILINGUAL SANSKRIT FRONTEND, CANONICAL LOWERER & DIAGNOSTICS (`संस्कारकः` / `saṃskārakaḥ`)
+-- HONEYSPEAKC LAYER C16: BILINGUAL SANSKRIT FRONTEND, CANONICAL LOWERER, DIAGNOSTICS & MODULE LINKER (`संस्कारकः` / `saṃskārakaḥ`)
 -- File: /home/kingchipo/AGDEV/honeyspeakc/src/hsc_desugar.hny
--- Version: v0.1.0
+-- Version: v0.1.0 (v0.2.0 Module Resolution & Linker)
 --
 -- 100% Pure HoneySpeak / Honey V1 (ZERO Rust, ZERO C, ZERO C++, ZERO Python, ZERO JavaScript!)
 -- Depends ONLY on Layer C1 (`src/hsc_ir.hny`) + Layer C14 (`src/hsc_ast_parser.hny`).
@@ -14,9 +14,13 @@
 --      - `कार्यम्`/`kāryam`, `पृच्छ`/`pṛccha`, `विभज्य`/`vibhajya`, `शेषः`/`śeṣaḥ`, `अनन्तरम्`/`anantaram`
 --      - All 13 Sanskrit builtin aliases (`whole`, `ratio`, `total`, `holding`, `along`, `here`, `zero`,
 --        `lift`, `length`, `divisors`, `sign`, `min`, `max`) with automatic Law-L1 `min`/`max` polyfill
---      - Import directive extraction (`उपयोगः "mod"` / `upayogaḥ "mod"` / `use "mod"` -> `hsd_extract_imports`)
+--      - Import directive extraction (`उपयोगः "mod"` / `upayogaḥ "mod"` / `use "mod"` -> `hsd_extract_imports`, `hsd_extract_imports_loc`)
 --   4. Human-grade bilingual `file:line:col` diagnostic engine (`hsd_diagnose(fname, src)`) with exact
---      1-based line:col, raw source excerpt & caret `^` pointer across 7 error/warning classes.
+--      1-based line:col, raw source excerpt & caret `^` pointer across `E001–E007`, `W008–W009`, `E010–E012`.
+--   5. Pure recursive topological `उपयोगः`/`upayogaḥ`/`use` module linker (`hsd_link_modules`, `hsd_cand_paths`,
+--      `hsd_dirname`, `hsd_has_ext_hny`, `hsd_norm_path`, `hsd_emit_mod_list`) with diamond deduplication,
+--      cycle detection (`E010`), missing-module errors (`E011`), cross-module duplicate symbol check (`E012`),
+--      non-root `ask` stripping, single `min`/`max` polyfill, and `Deva == IAST` SHA-256 identity.
 -- Every unavoidable variable-length scan/parse `until()` has preceding + inline `-- choice <sym>: <why>`.
 -- Strict symbol prefix: ALL top-level identifiers use `hsd_` or `HSD_`.
 -- Pure library ONLY: zero top-level `ask`, `flow on`, `state`, `crystal`, `number`, `know`, `plant`, or `file`.
@@ -24,9 +28,11 @@
 -- =============================================================================
 -- SECTION 1: VERSION, CONSTANTS, TAGS & ZERO-STEPPING HELPERS
 -- =============================================================================
-HSD_VERSION     = "v0.1.0"
-hsd_version     = HSD_VERSION
-HSD_BUILTIN_CNT = 13
+HSD_VERSION        = "v0.1.0"
+hsd_version        = HSD_VERSION
+HSD_V2_VERSION     = "v0.2.0"
+hsd_linker_version = HSD_V2_VERSION
+HSD_BUILTIN_CNT    = 13
 
 -- Token kinds (`[kind, txt, lno, col]`)
 HSD_TK_EOF    = 0
@@ -118,7 +124,10 @@ HSD_DIAG_DUP_DEF         = 6
 HSD_DIAG_UNLAB_UNTIL     = 7
 HSD_DIAG_DIVMOD_PREC     = 8
 HSD_DIAG_UNARY_NEG       = 9
-HSD_DIAG_BAD_CHAR        = 10
+HSD_ERR_CYCLE            = 10
+HSD_ERR_MOD_MISSING      = 11
+HSD_ERR_MOD_DUP          = 12
+HSD_DIAG_BAD_CHAR        = 13
 
 -- Safe accessors & zero-stepping formatters (`Nothing stepped.`)
 hsd_u(v)    = text(v * (v >= 0), 10)
@@ -761,3 +770,220 @@ hsd_diag_has_code(d, code) = until(hsd_dhc_step(d at [2], code, 0), hsd_dhc_done
 -- Combined syntax checker (`hsd_check_syntax`): runs both diagnostics & full desugaring -> `[ok, report]`
 hsd_cs_comb(fname, diag, ds) = [[0, [hsd_diag_text(diag), text(["दोषः/ERROR [", fname, ":1:1] (E000): Syntax/lowering failed / वाक्यदोषः", HSI_NL])] at [(hsd_diag_errs(diag) == 0)]], [1, text(["SYNTAX_OK [", fname, "] (errors=0, warnings=", hsd_u(hsd_diag_warns(diag)), ")", HSI_NL, ["", hsd_diag_text(diag)] at [(hsd_diag_warns(diag) > 0)]])]] at [(hsd_diag_errs(diag) == 0) * hsd_desugar_ok(ds)]
 hsd_check_syntax(fname, src) = hsd_cs_comb(fname, hsd_diagnose(fname, src), hsd_desugar_ex(src))
+
+-- =============================================================================
+-- SECTION 9: MODULE RESOLUTION, PURE PATH HELPERS & RECURSIVE TOPOLOGICAL LINKER
+-- =============================================================================
+-- 9A. Default Library Search Dirs & Pure Cons/String Utilities (ZERO `read_file`!)
+HSD_DEF_LIB_DIR_0  = "/home/kingchipo/AGDEV/honeyspeak/src/unified"
+HSD_DEF_LIB_DIR_1  = "/home/kingchipo/AGDEV/honeyspeak/src"
+HSD_DEF_LIB_DIR_2  = "/home/kingchipo/AGDEV/honeyspeakc/src"
+HSD_DEF_LIB_DIRS   = [HSD_DEF_LIB_DIR_0, HSD_DEF_LIB_DIR_1, HSD_DEF_LIB_DIR_2]
+HSD_DEF_LIB_DIRS_C = hsa_push(hsa_push(hsa_push(HSA_EMPTY, HSD_DEF_LIB_DIR_2), HSD_DEF_LIB_DIR_1), HSD_DEF_LIB_DIR_0)
+
+-- Safe conversion from fixed Honey list `[e0, e1, ...]` to forward cons-list
+hsd_a2c_get(L, i) = ([[0], L] at [(length(L) > 0)]) at [i * (i >= 0) * (i < length(L))]
+hsd_a2c_step(L, n, i, acc) = [L, n, i + 1, hsa_push(acc, hsd_a2c_get(L, i))]
+hsd_a2c_done(L, n, i, acc) = i >= n
+-- choice hsd_arr_to_cons: convert fixed Honey list to cons-list
+hsd_arr_to_cons(L) = hsa_rev(until(hsd_a2c_step(L, length(L), 0, HSA_EMPTY), hsd_a2c_done) at 3) -- choice hsd_arr_to_cons: convert fixed Honey list to cons-list
+
+-- Indexed element getter on a cons-list (0-based, returns `dflt` if out of range)
+hsd_cn_step(rem, k) = [hsa_pop(rem), k - 1]
+hsd_cn_done(rem, k) = ((k <= 0) + (hsa_len(rem) == 0)) > 0
+hsd_cn_fin(r, dflt) = [dflt, hsa_top(r)] at [(hsa_len(r) > 0)]
+-- choice hsd_cons_nth: bounded nth element access on cons-list
+hsd_cons_nth(c, k, dflt) = [dflt, hsd_cn_fin(until(hsd_cn_step(c, k * (k >= 0) * (k < hsa_len(c))), hsd_cn_done) at 0, dflt)] at [(k >= 0) * (k < hsa_len(c))] -- choice hsd_cons_nth: bounded nth element access on cons-list
+
+-- Join forward cons-list of strings with separator `sep` (e.g. `" -> "` or `", "`)
+hsd_js_step(rem, sep, acc) = [hsa_pop(rem), sep, hsa_push([hsa_push(acc, sep), acc] at [(hsa_len(acc) == 0)], hsa_top(rem))]
+hsd_js_done(rem, sep, acc) = hsa_len(rem) == 0
+-- choice hsd_join_sep: join forward cons-list of strings with separator
+hsd_join_sep(s, sep) = hsd_join_rev(until(hsd_js_step(s, sep, HSA_EMPTY), hsd_js_done) at 2) -- choice hsd_join_sep: join forward cons-list of strings with separator
+
+-- Concatenate two forward cons-lists `a` then `b` -> forward cons-list
+hsd_concat_cons(a, b) = hsa_rev(hsd_append_to_rev(hsa_rev(a), b))
+
+-- Check exact string membership in cons-list (reuses `hsa_find_str`, 0 extra `until`)
+hsd_str_in_cons(s, nm) = (hsa_find_str(s, nm) >= 0)
+
+-- Bounded substring containment check (for bilingual diagnostic assertions)
+hsd_cnt_step(h, nh, nd, nn, i, hit) = [h, nh, nd, nn, i + 1, (hit + (hsa_sl(h, nh, i, i + nn) == nd)) > 0]
+hsd_cnt_done(h, nh, nd, nn, i, hit) = (hit + ((i + nn) > nh)) > 0
+-- choice hsd_str_contains: bounded substring check for diagnostics and verification
+hsd_str_contains(hay, ndl) = [until(hsd_cnt_step(hay, length(hay), ndl, length(ndl), [length(hay) + 1, 0] at [(length(ndl) > 0) * (length(ndl) <= length(hay))], 0), hsd_cnt_done) at 5, 1] at [(length(ndl) == 0)] -- choice hsd_str_contains: bounded substring check for diagnostics and verification
+
+-- 9B. Import Location Extractor: `[mod_name, line, col]` for `उपयोगः`/`upayogaḥ`/`use`
+hsd_eil_tk1(toks) = hsa_top(hsa_pop(toks))
+hsd_eil_ok(toks)  = (hsa_len(toks) == 2) * (hsd_tk_k(hsa_top(toks)) == HSD_TK_USE) * (hsd_tk_k(hsd_eil_tk1(toks)) == HSD_TK_STR)
+hsd_eil_rec(tk1)  = [hsd_tk_t(tk1), hsd_tk_l(tk1), hsd_tk_c(tk1)]
+hsd_eil_one(st, acc) = [acc, hsa_push(acc, hsd_eil_rec(hsd_eil_tk1(st at [2])))] at [hsd_eil_ok(st at [2])]
+hsd_eil_step(rem, acc) = [hsa_pop(rem), hsd_eil_one(hsa_top(rem), acc)]
+hsd_eil_done(rem, acc) = hsa_len(rem) == 0
+-- choice hsd_extract_imports_loc: extract ordered `[mod_name, line, col]` import entries
+hsd_extract_imports_loc_stmts(stmts) = hsa_rev(until(hsd_eil_step(stmts, HSA_EMPTY), hsd_eil_done) at 1) -- choice hsd_extract_imports_loc: extract ordered `[mod_name, line, col]` import entries
+hsd_extract_imports_loc(src) = hsd_extract_imports_loc_stmts(hsd_fold_lines(src))
+
+-- 9C. Pure Path Helpers (`hsd_has_ext_hny`, `hsd_dirname`, `hsd_join_path`, `hsd_norm_path`, `hsd_cand_paths`)
+-- O(1) `.hny` suffix check (0 `until()`, `Nothing stepped.`)
+hsd_has_ext_hny(name) = (length(name) >= 4) * (hsa_b(name, length(name), length(name) - 4) == 46) * (hsa_b(name, length(name), length(name) - 3) == 104) * (hsa_b(name, length(name), length(name) - 2) == 110) * (hsa_b(name, length(name), length(name) - 1) == 121)
+
+-- O(1) leading `/` check (0 `until()`)
+hsd_is_abs_path(p) = (length(p) > 0) * (hsa_b(p, length(p), 0) == 47)
+
+-- Directory portion before last `/`, or `"."` if none (`"/foo"` -> `"/"`)
+hsd_dn_step(p, n, i, last) = [p, n, i + 1, [last, i] at [(hsa_b(p, n, i) == 47)]]
+hsd_dn_done(p, n, i, last) = i >= n
+-- choice hsd_last_slash: scan path bytes for index of final `/` separator
+hsd_last_slash(p) = until(hsd_dn_step(p, length(p), 0, HSI_M1), hsd_dn_done) at 3 -- choice hsd_last_slash: scan path bytes for index of final `/` separator
+hsd_dirname_at(p, ls) = [".", ["/", hsa_sl(p, length(p), 0, ls)] at [(ls > 0)]] at [(ls >= 0)]
+hsd_dirname(path) = hsd_dirname_at(path, hsd_last_slash(path))
+
+-- Join directory + relative path (avoids duplicate `//`)
+hsd_join_path(dir, rel) = [rel, [text([dir, "/", rel]), text([dir, rel])] at [(hsa_b(dir, length(dir), length(dir) - 1) == 47)]] at [(length(dir) > 0)]
+
+-- Canonical path normalization: collapses `//`, `/./`, leading `./`, and `x/..` segments
+hsd_np_sl_step(p, n, i) = [p, n, i + 1]
+hsd_np_sl_done(p, n, i) = ((i >= n) + (hsa_b(p, n, i) == 47)) > 0
+-- choice hsd_find_slash: find next `/` separator in path string
+hsd_find_slash(p, n, i0) = until(hsd_np_sl_step(p, n, i0), hsd_np_sl_done) at 2 -- choice hsd_find_slash: find next `/` separator in path string
+
+hsd_np_top_s(stk) = ["", hsa_top(stk)] at [(hsa_len(stk) > 0)]
+hsd_np_dd(stk, is_abs) = [[stk, hsa_push(stk, "..")] at [(1 - is_abs)], hsa_pop(stk)] at [(hsa_len(stk) > 0) * (hsd_np_top_s(stk) != "..")]
+hsd_np_seg(stk, is_abs, seg) = [[hsa_push(stk, seg), hsd_np_dd(stk, is_abs)] at [(seg == "..")], stk] at [((length(seg) == 0) + (seg == ".")) > 0]
+hsd_np_go(p, n, j, is_abs, stk, seg) = [p, n, j + 1, is_abs, hsd_np_seg(stk, is_abs, seg)]
+hsd_np_j(p, n, i, j, is_abs, stk) = hsd_np_go(p, n, j, is_abs, stk, hsa_sl(p, n, i, j))
+hsd_np_step(p, n, i, is_abs, stk) = hsd_np_j(p, n, i, hsd_find_slash(p, n, i), is_abs, stk)
+hsd_np_done(p, n, i, is_abs, stk) = i >= n
+-- choice hsd_norm_path: canonicalize path segments (`//`, `.`, `..`) for exact diamond deduplication
+hsd_np_run(p, is_abs) = until(hsd_np_step(p, length(p), 0, is_abs, HSA_EMPTY), hsd_np_done) at 4 -- choice hsd_norm_path: canonicalize path segments (`//`, `.`, `..`) for exact diamond deduplication
+hsd_np_join(stk, is_abs) = [[".", hsd_join_sep(hsa_rev(stk), "/")] at [(hsa_len(stk) > 0)], ["/", text(["/", hsd_join_sep(hsa_rev(stk), "/")])] at [(hsa_len(stk) > 0)]] at [is_abs]
+hsd_norm_path(path) = hsd_np_join(hsd_np_run(path, hsd_is_abs_path(path)), hsd_is_abs_path(path))
+
+-- Ordered candidate file paths to probe (probes `<base>.hny` before `<base>` when no `.hny` suffix)
+hsd_cp_push_one(acc, base, has_ext) = [hsa_push(hsa_push(acc, text([base, ".hny"])), base), hsa_push(acc, base)] at [has_ext]
+hsd_cp_dir_ok(d, cur_dir, seen) = (length(d) > 0) * (d != cur_dir) * (1 - hsd_str_in_cons(seen, d))
+hsd_cp_d_step(rem, cur_dir, mod_name, has_ext, seen, acc) = [hsa_pop(rem), cur_dir, mod_name, has_ext, [seen, hsa_push(seen, hsa_top(rem))] at [hsd_cp_dir_ok(hsa_top(rem), cur_dir, seen)], [acc, hsd_cp_push_one(acc, hsd_join_path(hsa_top(rem), mod_name), has_ext)] at [hsd_cp_dir_ok(hsa_top(rem), cur_dir, seen)]]
+hsd_cp_d_done(rem, cur_dir, mod_name, has_ext, seen, acc) = hsa_len(rem) == 0
+-- choice hsd_cand_dirs_loop: append candidate module paths for each search directory
+hsd_cp_dirs(lib_dirs_c, cur_dir, mod_name, has_ext, acc0) = until(hsd_cp_d_step(lib_dirs_c, cur_dir, mod_name, has_ext, HSA_EMPTY, acc0), hsd_cp_d_done) at 5 -- choice hsd_cand_dirs_loop: append candidate module paths for each search directory
+
+hsd_cp_rel(cur_dir, mod_name, lib_dirs_c, has_ext) = hsa_rev(hsd_cp_dirs(lib_dirs_c, cur_dir, mod_name, has_ext, [HSA_EMPTY, hsd_cp_push_one(HSA_EMPTY, hsd_join_path(cur_dir, mod_name), has_ext)] at [(length(cur_dir) > 0)]))
+hsd_cp_abs(mod_name, has_ext) = hsa_rev(hsd_cp_push_one(HSA_EMPTY, mod_name, has_ext))
+hsd_cand_paths_c(cur_dir, mod_name, lib_dirs_c) = [hsd_cp_rel(cur_dir, mod_name, lib_dirs_c, hsd_has_ext_hny(mod_name)), hsd_cp_abs(mod_name, hsd_has_ext_hny(mod_name))] at [hsd_is_abs_path(mod_name)]
+hsd_cand_paths(cur_dir, mod_name, lib_dirs) = hsd_cand_paths_c(cur_dir, mod_name, hsd_arr_to_cons(lib_dirs))
+
+-- Format deduplicated searched directory list for `E011` diagnostics
+hsd_sd_step(rem, cur_dir, seen, acc) = [hsa_pop(rem), cur_dir, [seen, hsa_push(seen, hsa_top(rem))] at [hsd_cp_dir_ok(hsa_top(rem), cur_dir, seen)], [acc, hsa_push(acc, hsa_top(rem))] at [hsd_cp_dir_ok(hsa_top(rem), cur_dir, seen)]]
+hsd_sd_done(rem, cur_dir, seen, acc) = hsa_len(rem) == 0
+-- choice hsd_searched_dirs: collect deduplicated list of searched directories for E011 diagnostic
+hsd_sd_rel(cur_dir, lib_dirs_c) = hsd_join_sep(hsa_rev(until(hsd_sd_step(lib_dirs_c, cur_dir, HSA_EMPTY, [HSA_EMPTY, hsa_push(HSA_EMPTY, cur_dir)] at [(length(cur_dir) > 0)]), hsd_sd_done) at 3), ", ") -- choice hsd_searched_dirs: collect deduplicated list of searched directories for E011 diagnostic
+hsd_searched_dirs_str(cur_dir, mod_name, lib_dirs_c) = [hsd_sd_rel(cur_dir, lib_dirs_c), hsd_dirname(mod_name)] at [hsd_is_abs_path(mod_name)]
+
+-- 9D. Bilingual Linker Diagnostics (`E010` cycle, `E011` missing module, `E012` cross-module duplicate symbol)
+hsd_cc_top_s(rem) = ["", hsa_top(rem)] at [(hsa_len(rem) > 0)]
+hsd_cc_step(rem, tgt, acc, hit) = [hsa_pop(rem), tgt, hsa_push(acc, hsd_cc_top_s(rem)), (hsd_cc_top_s(rem) == tgt)]
+hsd_cc_done(rem, tgt, acc, hit) = (hit + (hsa_len(rem) == 0)) > 0
+-- choice hsd_cycle_list: extract active cycle chain from DFS recursion stack
+hsd_cycle_list(in_stk, tgt) = until(hsd_cc_step(in_stk, tgt, hsa_push(HSA_EMPTY, tgt), 0), hsd_cc_done) at 2 -- choice hsd_cycle_list: extract active cycle chain from DFS recursion stack
+hsd_fmt_cycle_chain(in_stk, tgt) = hsd_join_sep(hsd_cycle_list(in_stk, tgt), " -> ")
+
+hsd_mk_cycle_diag(fname, plines, lno, col, chain) = hsd_fmt_diag(fname, plines, hsd_mk_diag(HSD_SEV_ERR, HSD_ERR_CYCLE, lno, col, text(["Circular module import: ", chain]), text(["चक्रीयः भाग-उपयोगः: ", chain])))
+hsd_mk_missing_diag(fname, plines, lno, col, mod_name, searched) = hsd_fmt_diag(fname, plines, hsd_mk_diag(HSD_SEV_ERR, HSD_ERR_MOD_MISSING, lno, col, text(["Module '", mod_name, "' not found (searched: ", searched, ")"]), text(["भागः '", mod_name, "' न लब्धः (अन्विष्टम्: ", searched, ")"])))
+hsd_mk_dup_diag(fname, plines, lno, col, sym, prev_mod, prev_lno) = hsd_fmt_diag(fname, plines, hsd_mk_diag(HSD_SEV_ERR, HSD_ERR_MOD_DUP, lno, col, text(["Duplicate top-level symbol '", sym, "' across linked modules (first defined in '", prev_mod, "' at line ", hsd_u(prev_lno), ")"]), text(["संबद्धेषु भागेषु पुनरुक्तं नाम '", sym, "' (प्रथमं '", prev_mod, "' पङ्क्तौ ", hsd_u(prev_lno), ")"])))
+
+-- 9E. Shared Pure Module Emitter (`hsd_emit_mod_list`): lowers topologically ordered modules into canonical Honey V1
+-- 64-bucket hash table lookup `[sym, mod_dname, lno]` -> `[found, prev_mod, prev_lno]`
+hsd_hd_match(ent, nm) = ((ent at [0]) == nm)
+hsd_hd_step(rem, nm, hit, pmod, plno) = [hsa_pop(rem), nm, [hit, 1] at [(1 - hit) * hsd_hd_match(hsa_top(rem), nm)], [pmod, (hsa_top(rem)) at [1]] at [(1 - hit) * hsd_hd_match(hsa_top(rem), nm)], [plno, (hsa_top(rem)) at [2]] at [(1 - hit) * hsd_hd_match(hsa_top(rem), nm)]]
+hsd_hd_done(rem, nm, hit, pmod, plno) = (hit + (hsa_len(rem) == 0)) > 0
+-- choice hsd_ht_find_def: lookup top-level symbol across linked modules in 64-bucket HT
+hsd_hd_run(ht, nm) = hsd_unp5(until(hsd_hd_step(hsa_ht64_get(ht, hsa_str_h64(nm)), nm, 0, "", 0), hsd_hd_done)) -- choice hsd_ht_find_def: lookup top-level symbol across linked modules in 64-bucket HT
+hsd_hd_fin(r) = [r at [2], r at [3], r at [4]]
+hsd_ht_find_def(ht, nm) = hsd_hd_fin(hsd_hd_run(ht, nm))
+
+-- First error diagnostic code from a diagnostic list (skips warnings)
+hsd_fec_step(rem, code) = [hsa_pop(rem), [code, (hsa_top(rem)) at [1]] at [(code == 0) * (((hsa_top(rem)) at [0]) == HSD_SEV_ERR)]]
+hsd_fec_done(rem, code) = ((code > 0) + (hsa_len(rem) == 0)) > 0
+-- choice hsd_first_err_code: find first error code in diagnostic list
+hsd_fec_run(dl) = until(hsd_fec_step(dl, 0), hsd_fec_done) at 1 -- choice hsd_first_err_code: find first error code in diagnostic list
+hsd_fec_fin(c) = [1, c] at [(c > 0)]
+hsd_first_err_code(dl) = hsd_fec_fin(hsd_fec_run(dl))
+
+-- Per-module statement lowering loop (strips non-root `ask` & resolved `use`, tracks global `min`/`max` & `E012`)
+HSD_ST_SKIP  = [1, 1, HSA_EMPTY, "--"]
+HSD_SC_EMPTY = [HSA_EMPTY, HSA_EMPTY, HSA_EMPTY]
+
+hsd_lk_flags_upd(fl, r) = [((fl at [0]) + (r at [3])) > 0, ((fl at [1]) + (r at [4])) > 0, ((fl at [2]) + ((r at [5]) == "min")) > 0, ((fl at [3]) + ((r at [5]) == "max")) > 0]
+hsd_lk_def_tk(toks, act) = [[[0, "", 1, 1], hsa_top(toks)] at [(act == 4) * (hsa_len(toks) >= 1)], [[0, "", 1, 1], hsa_top(hsa_pop(toks))] at [(hsa_len(toks) >= 2)]] at [(act == 3)]
+hsd_lk_push_ln(lines, s) = [lines, hsa_push(lines, text([s, HSI_NL]))] at [(length(s) > 0)]
+
+hsd_lk_def_chk2(rem1, ctx, def_ht, lines, fl, r, tk, prev) = [[rem1, ctx, hsa_ht64_put(def_ht, hsa_str_h64(r at [5]), [r at [5], ctx at [0], hsd_tk_l(tk)]), hsd_lk_push_ln(lines, r at [1]), hsd_lk_flags_upd(fl, r), 0, ""], [rem1, ctx, def_ht, lines, fl, HSD_ERR_MOD_DUP, hsd_mk_dup_diag(ctx at [0], [HSA_EMPTY, ctx at [1]] at [(prev at [0])], hsd_tk_l(tk), hsd_tk_c(tk), r at [5], prev at [1], prev at [2])]] at [(prev at [0])]
+hsd_lk_def_chk(rem1, ctx, def_ht, lines, fl, r, tk, is_def) = [[rem1, ctx, def_ht, hsd_lk_push_ln(lines, r at [1]), hsd_lk_flags_upd(fl, r), 0, ""], hsd_lk_def_chk2(rem1, ctx, def_ht, lines, fl, r, tk, hsd_ht_find_def([HSA_HT64_EMPTY, def_ht] at [is_def], r at [5]))] at [is_def]
+
+hsd_lk_syn_fb(ctx, lno) = text(["दोषः/ERROR [", ctx at [0], ":", hsd_u(lno), ":1] (E000): Syntax/lowering failed / वाक्यदोषः", HSI_NL])
+hsd_lk_res(rem1, ctx, def_ht, lines, fl, st, act, r) = [[rem1, ctx, def_ht, lines, fl, 999, hsd_lk_syn_fb(ctx, st at [0])], hsd_lk_def_chk(rem1, ctx, def_ht, lines, fl, r, hsd_lk_def_tk(st at [2], act), ((act == 3) + (act == 4) > 0) * (length(r at [5]) > 0))] at [(r at [0])]
+
+hsd_lk_st_skip(act, st, is_root) = (((act == 2) * (1 - is_root)) + ((act == 5) * hsd_eil_ok(st at [2]))) > 0
+hsd_lk_st_one(rem1, ctx, def_ht, lines, fl, st, act, sk) = [hsd_lk_res(rem1, ctx, def_ht, lines, fl, st, act, hsd_desugar_stmt([HSD_ST_SKIP, st] at [(1 - sk)])), [rem1, ctx, def_ht, lines, fl, 0, ""]] at [sk]
+hsd_lk_st_go(rem1, ctx, def_ht, lines, fl, st, act) = hsd_lk_st_one(rem1, ctx, def_ht, lines, fl, st, act, hsd_lk_st_skip(act, st, ctx at [2]))
+hsd_lk_step(rem, ctx, def_ht, lines, fl, ec, ed) = hsd_lk_st_go(hsa_pop(rem), ctx, def_ht, lines, fl, hsa_top(rem), hsd_st_act((hsa_top(rem)) at [2], (hsa_top(rem)) at [3]))
+hsd_lk_done(rem, ctx, def_ht, lines, fl, ec, ed) = ((ec > 0) + (hsa_len(rem) == 0)) > 0
+-- choice hsd_lk_run_stmts: lower all statements of one linked module with cross-module symbol check
+hsd_lk_run_stmts(stmts, ctx, def_ht, lines, fl) = hsd_unp7(until(hsd_lk_step(stmts, ctx, def_ht, lines, fl, 0, ""), hsd_lk_done)) -- choice hsd_lk_run_stmts: lower all statements of one linked module with cross-module symbol check
+
+-- Format syntax/lex error diagnostic for a failing module
+hsd_syn_d2(dg, fb) = [[fb, 1], [hsd_diag_text(dg), hsd_first_err_code(hsd_diag_list(dg))]] at [(hsd_diag_errs(dg) > 0)]
+hsd_syn_diag(dname, sc, fb) = hsd_syn_d2(hsd_diag_from_sc(dname, sc), fb)
+
+hsd_em_after_st(rem1, dname, sc, r, syn) = [[rem1, r at [2], r at [3], r at [4], r at [5], r at [6]], [rem1, r at [2], r at [3], r at [4], syn at [1], syn at [0]]] at [((r at [5]) == 999)]
+hsd_em_run_st(rem1, dname, sc, r) = hsd_em_after_st(rem1, dname, sc, r, hsd_syn_diag(dname, [HSD_SC_EMPTY, sc] at [((r at [5]) == 999)], r at [6]))
+hsd_em_lex_err(rem1, def_ht, lines, fl, syn) = [rem1, def_ht, lines, fl, syn at [1], syn at [0]]
+hsd_em_mod_sc(rem1, m, def_ht, lines, fl, sc, has_le) = [hsd_em_run_st(rem1, m at [1], sc, hsd_lk_run_stmts([HSA_EMPTY, sc at [0]] at [(1 - has_le)], [m at [1], sc at [2], m at [3]], def_ht, lines, fl)), hsd_em_lex_err(rem1, def_ht, lines, fl, hsd_syn_diag(m at [1], [HSD_SC_EMPTY, sc] at [has_le], ""))] at [has_le]
+hsd_em_mod(rem1, m, def_ht, lines, fl, sc) = hsd_em_mod_sc(rem1, m, def_ht, lines, fl, sc, (hsa_len(sc at [1]) > 0))
+hsd_em_step(rem, def_ht, lines, fl, ec, ed) = hsd_em_mod(hsa_pop(rem), hsa_top(rem), def_ht, lines, fl, hsd_scan_file((hsa_top(rem)) at [2]))
+hsd_em_done(rem, def_ht, lines, fl, ec, ed) = ((ec > 0) + (hsa_len(rem) == 0)) > 0
+-- choice hsd_emit_mod_list: lower and link topologically ordered modules into canonical Honey V1
+hsd_em_run(mod_order_fwd) = hsd_unp6(until(hsd_em_step(mod_order_fwd, HSA_HT64_EMPTY, HSA_EMPTY, [0, 0, 0, 0], 0, ""), hsd_em_done)) -- choice hsd_emit_mod_list: lower and link topologically ordered modules into canonical Honey V1
+hsd_em_fin(r) = [[0, "", r at [5], r at [4]], [1, text([hsd_dp_pfx((r at [3]) at [0], (r at [3]) at [1], (r at [3]) at [2], (r at [3]) at [3]), hsd_join_rev(r at [2])]), "", 0]] at [((r at [4]) == 0)]
+hsd_emit_mod_list(mod_order_fwd) = hsd_em_fin(hsd_em_run(mod_order_fwd))
+
+-- 9F. Shared DFS Frame Helpers & Pure In-Memory Recursive Module Linker (`hsd_link_modules`)
+-- DFS frame record: `[key, dname, src, plines, rem_imps, is_root, cur_dir]`
+hsd_mk_dfs_frame_sc(key, dname, src, is_root, sc) = [key, dname, src, sc at [2], hsd_extract_imports_loc_stmts(sc at [0]), is_root, hsd_dirname(dname)]
+hsd_mk_dfs_frame(key, dname, src, is_root) = hsd_mk_dfs_frame_sc(key, dname, src, is_root, hsd_scan_file(src))
+
+hsd_dfs_pop_done(frames, in_stk, done_ht, order_rev, extra, fr) = [hsa_pop(frames), hsa_pop(in_stk), hsa_ht64_put(done_ht, hsa_str_h64(fr at [0]), fr at [0]), hsa_push(order_rev, [fr at [0], fr at [1], fr at [2], fr at [5]]), extra, 0, ""]
+
+-- Shared DFS child transition (used by BOTH in-memory `hsd_link_modules` AND disk `hsc_desugar_cli.hny`)
+hsd_dfs_apply_cas(frames1, in_stk, done_ht, order_rev, extra, f_dname, f_plines, imp, ckey, cdname, csrc, searched, cas) = [[frames1, in_stk, done_ht, order_rev, extra, 0, ""], [frames1, in_stk, done_ht, order_rev, extra, HSD_ERR_MOD_MISSING, hsd_mk_missing_diag(f_dname, [HSA_EMPTY, f_plines] at [(cas == 1)], imp at [1], imp at [2], imp at [0], searched)], [frames1, in_stk, done_ht, order_rev, extra, HSD_ERR_CYCLE, hsd_mk_cycle_diag(f_dname, [HSA_EMPTY, f_plines] at [(cas == 2)], imp at [1], imp at [2], hsd_fmt_cycle_chain([HSA_EMPTY, in_stk] at [(cas == 2)], ckey))], [frames1, in_stk, done_ht, order_rev, extra, 0, ""], [hsa_push(frames1, hsd_mk_dfs_frame(ckey, cdname, ["", csrc] at [(cas == 4)], 0)), hsa_push(in_stk, ckey), done_ht, order_rev, extra, 0, ""]] at [cas]
+hsd_dfs_apply_c(frames1, in_stk, done_ht, order_rev, extra, f_dname, f_plines, imp, found, ckey, cdname, csrc, searched, is_cyc, is_dn) = hsd_dfs_apply_cas(frames1, in_stk, done_ht, order_rev, extra, f_dname, f_plines, imp, ckey, cdname, csrc, searched, (1 * (1 - found)) + (2 * is_cyc) + (3 * is_dn) + (4 * found * (1 - is_cyc) * (1 - is_dn)))
+hsd_dfs_apply_child(frames1, in_stk, done_ht, order_rev, extra, f_dname, f_plines, imp, found, ckey, cdname, csrc, searched) = hsd_dfs_apply_c(frames1, in_stk, done_ht, order_rev, extra, f_dname, f_plines, imp, found, ckey, cdname, csrc, searched, found * hsd_str_in_cons(in_stk, ckey), found * (1 - hsd_str_in_cons(in_stk, ckey)) * hsa_has_fn_ht(done_ht, ckey))
+
+-- In-memory module table lookup (matches `"mod"` and `"mod.hny"` identically to canonical table key)
+hsd_mod_name_eq(entry, q) = ((entry == q) + ((1 - hsd_has_ext_hny(q)) * (entry == text([q, ".hny"]))) + ((1 - hsd_has_ext_hny(entry)) * (q == text([entry, ".hny"])))) > 0
+hsd_ml_step(rem, q, hit, key, src) = [hsa_pop(rem), q, [hit, 1] at [(1 - hit) * hsd_mod_name_eq((hsa_top(rem)) at [0], q)], [key, (hsa_top(rem)) at [0]] at [(1 - hit) * hsd_mod_name_eq((hsa_top(rem)) at [0], q)], [src, (hsa_top(rem)) at [1]] at [(1 - hit) * hsd_mod_name_eq((hsa_top(rem)) at [0], q)]]
+hsd_ml_done(rem, q, hit, key, src) = (hit + (hsa_len(rem) == 0)) > 0
+-- choice hsd_mod_lookup: search in-memory module table for requested module
+hsd_ml_run(tbl, q) = hsd_unp5(until(hsd_ml_step(tbl, q, 0, "", ""), hsd_ml_done)) -- choice hsd_mod_lookup: search in-memory module table for requested module
+hsd_ml_fin(r) = [r at [2], r at [3], r at [4]]
+hsd_mod_lookup(tbl, q) = hsd_ml_fin(hsd_ml_run(tbl, q))
+
+-- Pure iterative DFS over in-memory `mod_table_c` (0 filesystem I/O, 0 recursion, Law L1!)
+hsd_dfs_adv(frames, fr) = hsa_push(hsa_pop(frames), [fr at [0], fr at [1], fr at [2], fr at [3], hsa_pop(fr at [4]), fr at [5], fr at [6]])
+hsd_dfs_imp2(frames1, in_stk, done_ht, order_rev, tbl, fr, imp, lk) = hsd_dfs_apply_child(frames1, in_stk, done_ht, order_rev, tbl, fr at [1], fr at [3], imp, lk at [0], lk at [1], lk at [1], lk at [2], "<mod_table>")
+hsd_dfs_imp(frames, in_stk, done_ht, order_rev, tbl, fr, has_imp, imp) = hsd_dfs_imp2(hsd_dfs_adv(frames, fr), in_stk, done_ht, order_rev, tbl, fr, imp, hsd_mod_lookup([HSA_EMPTY, tbl] at [has_imp], imp at [0]))
+hsd_dfs_fr(frames, in_stk, done_ht, order_rev, tbl, fr, has_imp) = [hsd_dfs_pop_done(frames, in_stk, done_ht, order_rev, tbl, fr), hsd_dfs_imp(frames, in_stk, done_ht, order_rev, tbl, fr, has_imp, [["", 1, 1], hsa_top(fr at [4])] at [has_imp])] at [has_imp]
+hsd_dfs_step(frames, in_stk, done_ht, order_rev, tbl, ec, ed) = hsd_dfs_fr(frames, in_stk, done_ht, order_rev, tbl, hsa_top(frames), (hsa_len((hsa_top(frames)) at [4]) > 0))
+hsd_dfs_done(frames, in_stk, done_ht, order_rev, tbl, ec, ed) = ((ec > 0) + (hsa_len(frames) == 0)) > 0
+-- choice hsd_dfs_link_mem: iterative DFS topological module graph resolver over in-memory mod_table
+hsd_dfs_mem_run(fr0, root_key, tbl) = hsd_unp7(until(hsd_dfs_step(hsa_push(HSA_EMPTY, fr0), hsa_push(HSA_EMPTY, root_key), HSA_HT64_EMPTY, HSA_EMPTY, tbl, 0, ""), hsd_dfs_done)) -- choice hsd_dfs_link_mem: iterative DFS topological module graph resolver over in-memory mod_table
+hsd_dfs_mem_fin(r) = [[0, "", r at [6], r at [5]], hsd_emit_mod_list(hsa_rev([HSA_EMPTY, r at [3]] at [((r at [5]) == 0)]))] at [((r at [5]) == 0)]
+
+-- Public in-memory module linker entrypoints -> `[ok, linked_canonical_hny, err_diag_text, err_code]`
+hsd_link_modules_c(root_name, root_src, mod_table_c) = hsd_dfs_mem_fin(hsd_dfs_mem_run(hsd_mk_dfs_frame(root_name, root_name, root_src, 1), root_name, hsa_push(mod_table_c, [root_name, root_src])))
+hsd_link_modules(root_name, root_src, mod_table) = hsd_link_modules_c(root_name, root_src, hsd_arr_to_cons(mod_table))
+hsd_link_ok(r)   = r at [0]
+hsd_link_out(r)  = r at [1]
+hsd_link_diag(r) = r at [2]
+hsd_link_err(r)  = r at [3]

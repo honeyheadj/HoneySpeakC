@@ -36,7 +36,7 @@ S3="$OUT_DIR/hsc_compile_s3.elf"
 FINAL="$OUT_DIR/hsc_compile.elf"
 CLI_DRV="$ROOT/progs/hsc_compile_cli.hny"
 
-echo "=== [1/19] Pre-Run Prediction Sheets (23, 25, 27-35) & Zero-Slow-Stepping Audit ==="
+echo "=== [1/19] Pre-Run Prediction Sheets (23, 25, 27-38) & Zero-Slow-Stepping Audit ==="
 (cd "$ROOT" && sha256sum -c tests/23_self_host_bootstrap.pred.sha256)
 (cd "$ROOT" && sha256sum -c tests/25_self_host_v080_full.pred.sha256)
 (cd "$ROOT" && sha256sum -c tests/27_v090_gcd_witness_graphify.pred.sha256)
@@ -48,15 +48,18 @@ echo "=== [1/19] Pre-Run Prediction Sheets (23, 25, 27-35) & Zero-Slow-Stepping 
 (cd "$ROOT" && sha256sum -c tests/33_c17_unified_silicon.pred.sha256)
 (cd "$ROOT" && sha256sum -c tests/34_c18_runtime_talk_arena.pred.sha256)
 (cd "$ROOT" && sha256sum -c tests/35_c19_epistemic_sovereignty.pred.sha256)
-for sp in "$CLI_DRV" "$ROOT/progs/treeshaker.hny" "$ROOT/progs/graphify.hny" "$ROOT/progs/hsc_silicon_cli.hny" "$ROOT/progs/hsc_desugar_cli.hny" "$ROOT/progs/hsc_unified_silicon_cli.hny" "$ROOT/progs/hsc_talk_demo.hny" "$ROOT/progs/hsc_check_cli.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_native_x86.hny" "$ROOT/src/hsc_desugar.hny" "$ROOT/src/hsc_unified_silicon.hny" "$ROOT/src/hsc_epistemic_engine.hny"; do
+(cd "$ROOT" && sha256sum -c tests/36_c16_module_linker.pred.sha256)
+(cd "$ROOT" && sha256sum -c tests/37_c18_general_talk_server.pred.sha256)
+(cd "$ROOT" && sha256sum -c tests/38_c20_native_epistemic_codegen.pred.sha256)
+for sp in "$CLI_DRV" "$ROOT/progs/treeshaker.hny" "$ROOT/progs/graphify.hny" "$ROOT/progs/hsc_silicon_cli.hny" "$ROOT/progs/hsc_desugar_cli.hny" "$ROOT/progs/hsc_unified_silicon_cli.hny" "$ROOT/progs/hsc_talk_demo.hny" "$ROOT/progs/hsc_talk_compile_cli.hny" "$ROOT/progs/hsc_check_cli.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_epistemic_native.hny" "$ROOT/src/hsc_native_x86.hny" "$ROOT/src/hsc_desugar.hny" "$ROOT/src/hsc_unified_silicon.hny" "$ROOT/src/hsc_epistemic_engine.hny"; do
   SA_OUT="$("$ROOT/audit_stepping.sh" --strict --c7-check "$sp")"
   echo "$SA_OUT"
   grep -q 'unlabelled_until=0 c7_verified=1 status=CLEAN' <<< "$SA_OUT" || die "stepping audit not CLEAN: $sp"
 done
 
-echo "=== [2/19] Single-Source Stage 0 -> Stage 1 -> Stage 2 -> Stage 3 Fixed-Point Bootstrap (C1+C5+C14+C18+C15) ==="
+echo "=== [2/19] Single-Source Stage 0 -> Stage 1 -> Stage 2 -> Stage 3 Fixed-Point Bootstrap (C1+C5+C14+C18+C20+C15) ==="
 mkdir -p "$OUT_DIR"
-cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_native_x86.hny" "$CLI_DRV" > "$TMPD/ss_raw.hny"
+cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_epistemic_native.hny" "$ROOT/src/hsc_native_x86.hny" "$CLI_DRV" > "$TMPD/ss_raw.hny"
 PROG="$TMPD/ss_prog.hny"
 if [[ -x "$ROOT/out/hsc_treeshake.elf" ]]; then
   "$ROOT/out/hsc_treeshake.elf" "$TMPD/ss_raw.hny" 'hcc_main' "$PROG" "$TMPD/ss.st" >/dev/null
@@ -194,7 +197,7 @@ awk_shake() {
 
 SWARM_BUNDLE="$(ls -1 "$HSW_ROOT"/state/compiled/swarm[0-9]*.hny 2>/dev/null | sort -V | tail -n 1 || true)"
 [[ -f "$SWARM_BUNDLE" ]] || die "unified HoneySwarm bundle not found under $HSW_ROOT/state/compiled/"
-cat "$SWARM_BUNDLE" "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_native_x86.hny" > "$TMPD/u5m.hny"
+cat "$SWARM_BUNDLE" "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_epistemic_native.hny" "$ROOT/src/hsc_native_x86.hny" > "$TMPD/u5m.hny"
 U5M_SZ="$(stat -c '%s' "$TMPD/u5m.hny")"
 E5='[todeva(jn(fromany("इति"), fromany("अपि"), 1)), hsb_cmd_id_v6("यन्त्रसंकलकः"), hcr_term_id("वाहकः")]'
 awk_shake "$TMPD/u5m.hny" "$E5" "$TMPD/ts_awk.hny" "$TMPD/ts_awk.st"
@@ -566,7 +569,7 @@ echo "[OK] Target 8c v1.0.0 BigInt (10^30, 256^1608, Garner CRT, neg div/mod, gc
 
 echo "=== [13/19] Target 9: Unified Native Bare-Metal Silicon Compiler (progs/hsc_silicon_cli.hny -> hsc_silicon.elf) & 100% SHA-256 Parity ==="
 SIL_ELF="$OUT_DIR/hsc_silicon.elf"
-cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_treeshake.hny" "$ROOT/src/hsc_jump_lower.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_crt_clocks.hny" "$ROOT/src/hsc_geometry.hny" "$ROOT/src/hsc_epistemic_abi.hny" "$ROOT/src/hsc_model_physics.hny" "$ROOT/src/hsc_scout_silicon.hny" "$ROOT/src/hsc_witness_compiler.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_native_x86.hny" "$ROOT/progs/hsc_silicon_cli.hny" > "$TMPD/sil_bundle.hny"
+cat "$ROOT/src/hsc_ir.hny" "$ROOT/src/hsc_treeshake.hny" "$ROOT/src/hsc_jump_lower.hny" "$ROOT/src/hsc_spirv.hny" "$ROOT/src/hsc_silicon.hny" "$ROOT/src/hsc_netlist.hny" "$ROOT/src/hsc_parser.hny" "$ROOT/src/hsc_crt_clocks.hny" "$ROOT/src/hsc_geometry.hny" "$ROOT/src/hsc_epistemic_abi.hny" "$ROOT/src/hsc_model_physics.hny" "$ROOT/src/hsc_scout_silicon.hny" "$ROOT/src/hsc_witness_compiler.hny" "$ROOT/src/hsc_ast_parser.hny" "$ROOT/src/hsc_runtime_talk.hny" "$ROOT/src/hsc_epistemic_native.hny" "$ROOT/src/hsc_native_x86.hny" "$ROOT/progs/hsc_silicon_cli.hny" > "$TMPD/sil_bundle.hny"
 "$TMPD/ts_nat.elf" "$TMPD/sil_bundle.hny" 'bytes(hscli_main())' "$TMPD/sil_shaken.hny" "$TMPD/sil_shaken.st" >/dev/null
 t0="$(now_ms)"
 SIL_CMSG="$("$FINAL" "$TMPD/sil_shaken.hny" "$SIL_ELF" 1)"
@@ -845,7 +848,9 @@ fi
 
 check_rwall "range_rev"     "ask [5..3]"
 check_rwall "range_big"     "ask [0..70000]"
-check_rwall "square_bad"    "ask square(3)"
+check_rwall "square_bad"    "ask square(1)"
+check_rwall "hex_neg2"      "ask hexagonal(0 - 2)"
+check_rwall "blk6_2"        "ask block(6, 2)"
 check_rwall "hex_odd_h"     "ask holding(hexagonal(2), [4, 3], 0)"
 check_rwall "hold3_len"     "ask holding(square(2), [2, 2], [1, 2, 3])"
 check_rwall "file_short"    "ask file(\"$TMPD/f8.bin\", [16, 1], 0)"

@@ -1,0 +1,79 @@
+-- TEST SUITE T34: HoneySpeakC Layer C20 (`src/hsc_epistemic_native.hny`)
+-- Bare-Metal x86-64 Native Quasicrystal, Prime/Number-Theory & Epistemic (`know`/`crystal`) Codegen (#86..#95)
+-- Prediction sheet: tests/38_c20_native_epistemic_codegen.pred.md (SHA-256 sealed pre-run)
+-- Strict prefix: ALL top-level symbols use `t34_` or `T34_`.
+-- Zero unlabelled `until()`, zero Rust/C/Python/JS, Law L1 `--orders 12 --assert-pass`.
+
+-- =============================================================================
+-- P1: LAYER C20 METADATA, ROUTINE IDS #86..#95, ABI & RUNTIME BLOCK INTEGRITY
+-- =============================================================================
+T34_P1_META = (HSQN_VERSION == "v1.5.0") * (hsqn_version == "v1.5.0") * (HSQN_CMD_ID == 21) * hsqn_is_cmd("सङ्ख्यायन्त्रम्") * hsqn_is_cmd("saṅkhyāyantram") * (1 - hsqn_is_cmd("other"))
+T34_P1_IDS  = (HSQN_LB_IS_PRIME == 86) * (HSQN_LB_PRIMES == 87) * (HSQN_LB_FACTORS == 88) * (HSQN_LB_MOD_ORDER == 89) * (HSQN_LB_BLOCK_MK == 90) * (HSQN_LB_BLOCK_RANK == 91) * (HSQN_LB_BLOCK_INDEX == 92) * (HSQN_LB_BLOCK_ROTATIONS == 93) * (HSQN_LB_KNOW_SOLVE == 94) * (HSQN_LB_CRYSTAL_CHECK == 95) * (HSQN_LB_RT15_MAX == 95)
+T34_P1_ABI  = (HSQN_ST_DECIDED == 1) * (HSQN_ST_CHOICE == 2) * (HSQN_ST_WALL == 3) * (HSQN_CW_BAD_BLK == 1) * (HSQN_CW_BAD_SIZE == 2) * (HSQN_CW_BAD_STAGE == 3) * (HSQN_CW_RAMIFIED == 4) * (HSQN_CW_BAD_PLANT == 5) * (HSQN_CW_CONFLICT == 6) * (HSQN_BLK_KIND == 9) * (HSQN_BLK_BYTES == 56)
+
+T34_RT_B4K  = hsqn_emit_rt_block(4096, 0, 128)
+T34_RT_O4K  = hsqn_rt_offs(4096, 0, 128)
+T34_P1_RT   = hsqn_verify_rt_block * (hsqn_rt_block_total_len > 1500) * (hsi_len(T34_RT_B4K) == hsqn_rt_block_total_len) * hsqn_cb_labels_ok(hsqn_build_rt_cb(4096, 0, 128)) * ((T34_RT_O4K at [0]) == 4096) * hsqn_offs_inc(T34_RT_O4K) * ((T34_RT_O4K at [9]) < (4096 + hsi_len(T34_RT_B4K)))
+T34_META_RT_PASS = T34_P1_META * T34_P1_IDS * T34_P1_ABI * T34_P1_RT
+
+-- =============================================================================
+-- P2: PURE-HONEYSPEAK ORDER-INDEPENDENT DECLARATIVE SOURCE LOWERER
+-- =============================================================================
+T34_SRC_KNOW   = text(["number x", HSI_NL, "know x = 2 mod 3", HSI_NL, "know x = 3 mod 5", HSI_NL, "ask x mod 15", HSI_NL, "ask x mod 30"])
+T34_LOW_KNOW   = hsqn_lower_decl(T34_SRC_KNOW)
+T34_EXP_KNOW   = text(["ask know_solve([[3, 2], [5, 3]], 15)", HSI_NL, "ask know_solve([[3, 2], [5, 3]], 30)"])
+
+T34_SRC_CRY    = text(["crystal c on square(2) size 5 stage 3", HSI_NL, "plant c at [1, 0] = 1", HSI_NL, "plant c at [0, 1] = -1", HSI_NL, "ask walls(c)"])
+T34_LOW_CRY    = hsqn_lower_decl(T34_SRC_CRY)
+T34_EXP_CRY    = "ask crystal_check(square(2), 5, 3, [[1, 0, 1], [0, 1, 0 - 1]])"
+
+T34_SRC_REORD  = text(["ask x mod 15", HSI_NL, "know x = 3 mod 5", HSI_NL, "know x = 2 mod 3", HSI_NL, "number x"])
+T34_LOW_REORD  = hsqn_lower_decl(T34_SRC_REORD)
+T34_EXP_REORD  = "ask know_solve([[5, 3], [3, 2]], 15)"
+
+T34_SRC_BLK6   = text(["plant b at [0, 0] = 0", HSI_NL, "crystal b on block(6, 3) size 5 stage 5", HSI_NL, "ask walls(b)"])
+T34_LOW_BLK6   = hsqn_lower_decl(T34_SRC_BLK6)
+T34_EXP_BLK6   = "ask crystal_check(block(6, 3), 5, 5, [[0, 0, 0]])"
+
+T34_SRC_MULTI  = text(["number x", HSI_NL, "number y", HSI_NL, "know x = -1 mod 5", HSI_NL, "know y = 2 mod 7", HSI_NL, "ask x mod 5", HSI_NL, "ask y mod 7"])
+T34_LOW_MULTI  = hsqn_lower_decl(T34_SRC_MULTI)
+T34_EXP_MULTI  = text(["ask know_solve([[5, 0 - 1]], 5)", HSI_NL, "ask know_solve([[7, 2]], 7)"])
+
+T34_SRC_PLAIN  = text(["f(x) = x + 1", HSI_NL, "ask f(5)"])
+T34_P2_DETECT  = hsqn_has_decl(T34_SRC_KNOW) * hsqn_has_decl(T34_SRC_CRY) * hsqn_has_decl(T34_SRC_REORD) * hsqn_has_decl(T34_SRC_BLK6) * (1 - hsqn_has_decl(T34_SRC_PLAIN))
+T34_P2_EXACT   = (T34_LOW_KNOW == T34_EXP_KNOW) * (T34_LOW_CRY == T34_EXP_CRY) * (T34_LOW_REORD == T34_EXP_REORD) * (T34_LOW_BLK6 == T34_EXP_BLK6) * (T34_LOW_MULTI == T34_EXP_MULTI)
+T34_P2_PARSE   = hsa_prog_ok(hsa_parse_program(T34_LOW_KNOW)) * hsa_prog_ok(hsa_parse_program(T34_LOW_CRY)) * hsa_prog_ok(hsa_parse_program(T34_LOW_REORD)) * hsa_prog_ok(hsa_parse_program(T34_LOW_BLK6)) * hsa_prog_ok(hsa_parse_program(T34_LOW_MULTI))
+T34_P2_IDEM    = (hsqn_lower_decl(T34_LOW_KNOW) == T34_LOW_KNOW) * (hsqn_lower_decl(T34_LOW_CRY) == T34_LOW_CRY) * (hsqn_lower_decl(T34_SRC_PLAIN) == T34_SRC_PLAIN)
+T34_DECL_LOWER_PASS = T34_P2_DETECT * T34_P2_EXACT * T34_P2_PARSE * T34_P2_IDEM
+
+-- =============================================================================
+-- P3: STANDALONE LIVE x86-64 CPU SELFTEST & WALL ELF-64 EMITTERS
+-- =============================================================================
+T34_ELF0       = hsqn_emit_selftest_elf(0)
+T34_P3_M0      = hsqn_verify_selftest_elf(T34_ELF0) * (hsi_len(T34_ELF0) > 2500) * ((hsqn_chunk_len(T34_ELF0, 0) + hsqn_chunk_len(T34_ELF0, 1)) == hsi_len(T34_ELF0))
+T34_P3_W1_5    = hsqn_verify_selftest_elf(hsqn_emit_selftest_elf(1)) * hsqn_verify_selftest_elf(hsqn_emit_selftest_elf(2)) * hsqn_verify_selftest_elf(hsqn_emit_selftest_elf(3)) * hsqn_verify_selftest_elf(hsqn_emit_selftest_elf(4)) * hsqn_verify_selftest_elf(hsqn_emit_selftest_elf(5))
+T34_P3_W6_10   = hsqn_verify_selftest_elf(hsqn_emit_selftest_elf(6)) * hsqn_verify_selftest_elf(hsqn_emit_selftest_elf(7)) * hsqn_verify_selftest_elf(hsqn_emit_selftest_elf(8)) * hsqn_verify_selftest_elf(hsqn_emit_selftest_elf(9)) * hsqn_verify_selftest_elf(hsqn_emit_selftest_elf(10))
+T34_ELF_EMIT_PASS = T34_P3_M0 * T34_P3_W1_5 * T34_P3_W6_10
+
+-- =============================================================================
+-- P4: PLANTED FAULTS & NEGATIVE VERIFIER CHECKS
+-- =============================================================================
+T34_BAD_MAGIC  = hss_corrupt_byte(T34_ELF0, 0, 0)
+T34_BAD_MACH   = hss_corrupt_byte(T34_ELF0, 18, 243)
+T34_BAD_TRUNC  = hss_trunc(T34_ELF0, 100)
+T34_BAD_MODE   = hsqn_emit_selftest_elf(99)
+T34_BAD_CB     = hsqn_cb_call(hsqn_cb_new, 9999)
+
+T34_P4_ELF_FLT = (1 - hsqn_verify_selftest_elf(T34_BAD_MAGIC)) * (1 - hsqn_verify_selftest_elf(T34_BAD_MACH)) * (1 - hsqn_verify_selftest_elf(T34_BAD_TRUNC))
+T34_P4_MODE    = (hsi_len(T34_BAD_MODE) == 0) * (1 - hsqn_verify_selftest_elf(T34_BAD_MODE))
+T34_P4_LBL     = (1 - hsqn_cb_labels_ok(T34_BAD_CB))
+T34_P4_PLAIN   = (1 - hsqn_has_decl(T34_SRC_PLAIN)) * (hsqn_lower_decl(T34_SRC_PLAIN) == T34_SRC_PLAIN)
+T34_PLANTED_FAULTS_PASS = T34_P4_ELF_FLT * T34_P4_MODE * T34_P4_LBL * T34_P4_PLAIN
+
+T34_ALL_PASS   = T34_META_RT_PASS * T34_DECL_LOWER_PASS * T34_ELF_EMIT_PASS * T34_PLANTED_FAULTS_PASS
+
+ask T34_META_RT_PASS
+ask T34_DECL_LOWER_PASS
+ask T34_ELF_EMIT_PASS
+ask T34_PLANTED_FAULTS_PASS
+ask T34_ALL_PASS

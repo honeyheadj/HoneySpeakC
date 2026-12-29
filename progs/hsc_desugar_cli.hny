@@ -1,12 +1,14 @@
 -- HONEYSPEAKC LAYER C16 BARE-METAL CLI DRIVER (`संस्कारकः` / `saṃskārakaḥ`)
 -- File: /home/kingchipo/AGDEV/honeyspeakc/progs/hsc_desugar_cli.hny
--- Version: v0.1.0
+-- Version: v0.2.0 (Real Recursive Disk-Resolving `उपयोगः`/`upayogaḥ`/`use` Module Linker)
 -- Thin pure-HoneySpeak CLI driver over UNMODIFIED Layers C1 + C14 + C16
 -- (`src/hsc_ir.hny` + `src/hsc_ast_parser.hny` + `src/hsc_desugar.hny`).
 -- Compiled by `out/hsc_compile.elf` into standalone bare-metal Linux x86-64 ELF-64.
 --
 -- Usage:
 --   hsc_desugar.elf --desugar <in.hny> [out.hny | -o out.hny]
+--   hsc_desugar.elf --resolve <in.hny> [out.hny | -o out.hny] [--lib-dir <dir>]...
+--   hsc_desugar.elf --desugar --resolve <in.hny> [out.hny | -o out.hny] [--lib-dir <dir>]...
 --   hsc_desugar.elf --diag <in.hny> [display_name]
 --   hsc_desugar.elf --check-syntax <in.hny> [display_name]
 --   hsc_desugar.elf --imports <in.hny>
@@ -14,9 +16,9 @@
 --   hsc_desugar.elf --version
 --   hsc_desugar.elf <in.hny>
 --
--- Strict `hsdc_` / `HSDC_` prefix, ZERO `until()` loops, ZERO `\` escapes.
+-- Strict `hsdc_` / `HSDC_` prefix, every `until()` annotated with `-- choice`, ZERO `\` escapes.
 
-HSDC_USAGE = text(["Usage: hsc_desugar.elf [--desugar|--diag|--check-syntax|--imports|--fold|--version] <in.hny> [out.hny]", HSI_NL])
+HSDC_USAGE = text(["Usage: hsc_desugar.elf [--desugar|--resolve|--diag|--check-syntax|--imports|--fold|--version] <in.hny> [-o out.hny] [--lib-dir <dir>]...", HSI_NL])
 
 hsdc_arg(k) = ["", arg_str(k)] at [(k >= 1) * (k <= argc())]
 
@@ -24,32 +26,80 @@ hsdc_arg(k) = ["", arg_str(k)] at [(k >= 1) * (k <= argc())]
 hsdc_ds_fail_d(fname, d, errs) = [0, [text(["DESUGAR_ERR ", hsd_u(errs), HSI_NL]), hsd_diag_text(d)] at [(hsd_diag_errs(d) > 0)]]
 hsdc_ds_fail(fname, src, errs) = hsdc_ds_fail_d(fname, hsd_diagnose(fname, src), errs)
 
--- Write desugared output to file or return on stdout
+-- Write desugared/resolved output to file or return on stdout (side-effect safe: empty `outp` never writes)
 hsdc_ds_w2(nb, wr) = [[0, text(["DESUGAR_WRITE_ERR", HSI_NL])], [1, text(["DESUGAR_OK ", hsd_u(nb), HSI_NL])]] at [(wr == nb)]
 hsdc_ds_out(txt, outp) = [[1, txt], hsdc_ds_w2(length(txt), write_file(outp, txt))] at [(length(outp) > 0)]
-hsdc_ds_res(fname, src, outp, ds) = [hsdc_ds_fail(fname, src, hsd_desugar_errs(ds)), hsdc_ds_out(hsd_desugar_out(ds), outp)] at [hsd_desugar_ok(ds)]
+hsdc_ds_res(fname, src, outp, ds) = [hsdc_ds_fail(fname, src, hsd_desugar_errs(ds)), hsdc_ds_out(hsd_desugar_out(ds), ["", outp] at [hsd_desugar_ok(ds)])] at [hsd_desugar_ok(ds)]
 hsdc_cmd_desugar_s(in_path, outp, src) = hsdc_ds_res(in_path, src, outp, hsd_desugar_ex(src))
-hsdc_cmd_desugar(in_path, outp) = hsdc_cmd_desugar_s(in_path, outp, read_file(in_path))
+hsdc_cmd_desugar(in_path, outp) = [[0, ""], hsdc_cmd_desugar_s(in_path, outp, read_file(in_path))] at [(length(in_path) > 0)]
 
 -- Resolve optional output path for `--desugar <in> [out | -o out]`
 hsdc_ds_outp(ac) = ["", [hsdc_arg(3), hsdc_arg(4)] at [(ac >= 4) * (hsdc_arg(3) == "-o")]] at [(ac >= 3)]
 
 -- `--diag <in.hny> [display_name]`
 hsdc_diag_res(d) = [(hsd_diag_errs(d) == 0), hsd_diag_text(d)]
-hsdc_cmd_diag(in_path, dname) = hsdc_diag_res(hsd_diagnose([in_path, dname] at [(length(dname) > 0)], read_file(in_path)))
+hsdc_cmd_diag(in_path, dname) = [[0, ""], hsdc_diag_res(hsd_diagnose([in_path, dname] at [(length(dname) > 0)], read_file(in_path)))] at [(length(in_path) > 0)]
 
 -- `--check-syntax <in.hny> [display_name]`
-hsdc_cmd_check(in_path, dname) = hsd_check_syntax([in_path, dname] at [(length(dname) > 0)], read_file(in_path))
+hsdc_cmd_check(in_path, dname) = [[0, ""], hsd_check_syntax([in_path, dname] at [(length(dname) > 0)], read_file(in_path))] at [(length(in_path) > 0)]
 
--- `--imports <in.hny>` & `--fold <in.hny>`
-hsdc_cmd_imports(in_path) = [1, hsd_extract_imports_text(read_file(in_path))]
-hsdc_cmd_fold(in_path)    = [1, hsd_fold_source(read_file(in_path))]
-hsdc_cmd_ver              = [1, text(["hsc_desugar ", HSD_VERSION, " (HoneySpeakC Layer C16)", HSI_NL])]
+-- `--imports <in.hny>`, `--fold <in.hny>`, `--version`
+hsdc_cmd_imports(in_path) = [[0, ""], [1, hsd_extract_imports_text(read_file(in_path))]] at [(length(in_path) > 0)]
+hsdc_cmd_fold(in_path)    = [[0, ""], [1, hsd_fold_source(read_file(in_path))]] at [(length(in_path) > 0)]
+hsdc_cmd_ver              = [1, text(["hsc_desugar ", HSD_V2_VERSION, " (HoneySpeakC Layer C16 + Module Linker)", HSI_NL])]
 
--- Command dispatcher -> `[ok_0_or_1, stdout_text]`
-hsdc_disp_flag(ac, a1) = [[[[[[[0, HSDC_USAGE], hsdc_cmd_ver] at [(a1 == "--version")], hsdc_cmd_desugar(hsdc_arg(2), hsdc_ds_outp(ac))] at [(a1 == "--desugar") * (ac >= 2)], hsdc_cmd_diag(hsdc_arg(2), hsdc_arg(3))] at [(a1 == "--diag") * (ac >= 2)], hsdc_cmd_check(hsdc_arg(2), hsdc_arg(3))] at [(a1 == "--check-syntax") * (ac >= 2)], hsdc_cmd_imports(hsdc_arg(2))] at [(a1 == "--imports") * (ac >= 2)], hsdc_cmd_fold(hsdc_arg(2))] at [(a1 == "--fold") * (ac >= 2)]
-hsdc_is_flag(a1) = (length(a1) >= 2) * (hsa_b(a1, length(a1), 0) == 45) * (hsa_b(a1, length(a1), 1) == 45)
-hsdc_dispatch(ac, a1) = [[0, HSDC_USAGE], [hsdc_cmd_desugar(a1, ""), hsdc_disp_flag(ac, a1)] at [hsdc_is_flag(a1)]] at [(ac >= 1)]
+-- =============================================================================
+-- RECURSIVE DISK-RESOLVING MODULE LINKER (`--resolve`)
+-- =============================================================================
+-- Probe ordered candidate paths on disk using safe `read_file` (`""` when missing) -> `[found, path, txt]`
+hsdc_pr_one(rem, cand, txt) = [[hsa_pop(rem), 0, "", ""], [HSA_EMPTY, 1, cand, txt]] at [(length(txt) > 0)]
+hsdc_pr_step(rem, found, path, txt) = hsdc_pr_one(rem, hsa_top(rem), read_file(hsa_top(rem)))
+hsdc_pr_done(rem, found, path, txt) = (found + (hsa_len(rem) == 0)) > 0
+-- choice hsdc_probe_cands: probe candidate module file paths on disk in search order
+hsdc_pr_run(cands) = hsd_unp4(until(hsdc_pr_step(cands, 0, "", ""), hsdc_pr_done)) -- choice hsdc_probe_cands: probe candidate module file paths on disk in search order
+hsdc_pr_fin(r) = [r at [1], r at [2], r at [3]]
+hsdc_probe_cands(cands) = hsdc_pr_fin(hsdc_pr_run(cands))
+
+-- Iterative DFS on disk sharing `hsd_dfs_pop_done`, `hsd_dfs_apply_child`, and `hsd_emit_mod_list`
+hsdc_dfs_imp3(frames1, in_stk, done_ht, order_rev, lib_dirs_c, fr, imp, pr, has_imp) = hsd_dfs_apply_child(frames1, in_stk, done_ht, order_rev, lib_dirs_c, fr at [1], [HSA_EMPTY, fr at [3]] at [has_imp], imp, [1, pr at [0]] at [has_imp], ["", hsd_norm_path(pr at [1])] at [has_imp * (pr at [0])], pr at [1], pr at [2], ["", hsd_searched_dirs_str(["", fr at [6]] at [has_imp * (1 - (pr at [0]))], imp at [0], [HSA_EMPTY, lib_dirs_c] at [has_imp * (1 - (pr at [0]))])] at [has_imp * (1 - (pr at [0]))])
+hsdc_dfs_imp2(frames1, in_stk, done_ht, order_rev, lib_dirs_c, fr, imp, has_imp, cands) = hsdc_dfs_imp3(frames1, in_stk, done_ht, order_rev, lib_dirs_c, fr, imp, hsdc_probe_cands([HSA_EMPTY, cands] at [has_imp]), has_imp)
+hsdc_dfs_imp(frames, in_stk, done_ht, order_rev, lib_dirs_c, fr, has_imp, imp) = hsdc_dfs_imp2(hsd_dfs_adv(frames, fr), in_stk, done_ht, order_rev, lib_dirs_c, fr, imp, has_imp, hsd_cand_paths_c(["", fr at [6]] at [has_imp], imp at [0], [HSA_EMPTY, lib_dirs_c] at [has_imp]))
+hsdc_dfs_fr(frames, in_stk, done_ht, order_rev, lib_dirs_c, fr, has_imp) = [hsd_dfs_pop_done(frames, in_stk, done_ht, order_rev, lib_dirs_c, fr), hsdc_dfs_imp(frames, in_stk, done_ht, order_rev, lib_dirs_c, fr, has_imp, [["", 1, 1], hsa_top(fr at [4])] at [has_imp])] at [has_imp]
+hsdc_dfs_step(frames, in_stk, done_ht, order_rev, lib_dirs_c, ec, ed) = hsdc_dfs_fr(frames, in_stk, done_ht, order_rev, lib_dirs_c, hsa_top(frames), (hsa_len((hsa_top(frames)) at [4]) > 0))
+hsdc_dfs_done(frames, in_stk, done_ht, order_rev, lib_dirs_c, ec, ed) = ((ec > 0) + (hsa_len(frames) == 0)) > 0
+-- choice hsdc_dfs_disk: iterative DFS recursive module resolver over disk files
+hsdc_dfs_run(fr0, root_key, lib_dirs_c) = hsd_unp7(until(hsdc_dfs_step(hsa_push(HSA_EMPTY, fr0), hsa_push(HSA_EMPTY, root_key), HSA_HT64_EMPTY, HSA_EMPTY, lib_dirs_c, 0, ""), hsdc_dfs_done)) -- choice hsdc_dfs_disk: iterative DFS recursive module resolver over disk files
+
+hsdc_res_emit(outp, r) = [[0, hsd_link_diag(r)], hsdc_ds_out(hsd_link_out(r), ["", outp] at [hsd_link_ok(r)])] at [hsd_link_ok(r)]
+hsdc_res_fin(outp, dr) = [[0, dr at [6]], hsdc_res_emit(["", outp] at [((dr at [5]) == 0)], hsd_emit_mod_list(hsa_rev([HSA_EMPTY, dr at [3]] at [((dr at [5]) == 0)])))] at [((dr at [5]) == 0)]
+hsdc_res_go(in_path, outp, root_src, lib_dirs_c) = hsdc_res_fin(outp, hsdc_dfs_run(hsd_mk_dfs_frame(hsd_norm_path(in_path), in_path, root_src, 1), hsd_norm_path(in_path), lib_dirs_c))
+hsdc_res_miss_root(in_path) = [0, text(["दोषः/ERROR [", in_path, ":1:1] (E011): Root file '", in_path, "' not found or empty / मूलसञ्चिका '", in_path, "' न लब्धा रिक्ता वा", HSI_NL])]
+hsdc_cmd_resolve_s(in_path, outp, user_dirs_c, root_src) = [hsdc_res_miss_root(in_path), hsdc_res_go(in_path, ["", outp] at [(length(root_src) > 0)], root_src, hsd_concat_cons(user_dirs_c, hsa_push(HSD_DEF_LIB_DIRS_C, hsd_dirname(in_path))))] at [(length(root_src) > 0)]
+hsdc_cmd_resolve(in_path, outp, user_dirs_c) = [[0, ""], hsdc_cmd_resolve_s(in_path, outp, user_dirs_c, read_file(in_path))] at [(length(in_path) > 0)]
+
+-- CLI argument parsing for `--resolve` (and `--desugar --resolve`)
+hsdc_is_flag(a) = (length(a) >= 2) * (hsa_b(a, length(a), 0) == 45) * (hsa_b(a, length(a), 1) == 45)
+hsdc_is_dash(a) = (length(a) >= 1) * (hsa_b(a, length(a), 0) == 45)
+
+hsdc_hr_step(i, ac, hit) = [i + 1, ac, (hit + (hsdc_arg(i) == "--resolve")) > 0]
+hsdc_hr_done(i, ac, hit) = (hit + (i > ac)) > 0
+-- choice hsdc_has_resolve: scan CLI arguments for --resolve flag
+hsdc_has_resolve(ac) = until(hsdc_hr_step(1, ac, 0), hsdc_hr_done) at 2 -- choice hsdc_has_resolve: scan CLI arguments for --resolve flag
+
+hsdc_pa_act(a, i, ac, inp, outp) = [[[[[0, 5] at [(1 - hsdc_is_dash(a)) * (length(inp) > 0) * (length(outp) == 0)], 4] at [(1 - hsdc_is_dash(a)) * (length(inp) == 0)], 3] at [(((a == "--lib-dir") + (a == "-I")) > 0) * ((i + 1) <= ac)], 2] at [(((a == "-o") + (a == "--out")) > 0) * ((i + 1) <= ac)], 1] at [((a == "--resolve") + (a == "--desugar")) > 0]
+hsdc_pa_disp(i, ac, inp, outp, dirs, bad, a, k) = [[i + 1, ac, inp, outp, dirs, 1], [i + 1, ac, inp, outp, dirs, bad], [i + 2, ac, inp, hsdc_arg(i + 1), dirs, bad], [i + 2, ac, inp, outp, hsa_push(dirs, hsdc_arg(i + 1)), bad], [i + 1, ac, a, outp, dirs, bad], [i + 1, ac, inp, a, dirs, bad]] at [k]
+hsdc_pa_step(i, ac, inp, outp, dirs, bad) = hsdc_pa_disp(i, ac, inp, outp, dirs, bad, hsdc_arg(i), hsdc_pa_act(hsdc_arg(i), i, ac, inp, outp))
+hsdc_pa_done(i, ac, inp, outp, dirs, bad) = (bad + (i > ac)) > 0
+-- choice hsdc_parse_res_args: parse --resolve, -o, --lib-dir and positional paths from CLI argv
+hsdc_pa_run(ac) = hsd_unp6(until(hsdc_pa_step(1, ac, "", "", HSA_EMPTY, 0), hsdc_pa_done)) -- choice hsdc_parse_res_args: parse --resolve, -o, --lib-dir and positional paths from CLI argv
+hsdc_run_resolve_pa(pa) = [[0, HSDC_USAGE], hsdc_cmd_resolve(["", pa at [2]] at [((pa at [5]) == 0)], ["", pa at [3]] at [((pa at [5]) == 0)], hsa_rev(pa at [4]))] at [((pa at [5]) == 0) * (length(pa at [2]) > 0)]
+hsdc_run_resolve(ac) = hsdc_run_resolve_pa(hsdc_pa_run(ac))
+
+-- Command dispatcher -> `[ok_0_or_1, stdout_text]` (all inactive branches guarded with empty paths!)
+hsdc_disp_flag(ac, a1) = [[[[[[[0, HSDC_USAGE], hsdc_cmd_ver] at [(a1 == "--version")], hsdc_cmd_desugar(["", hsdc_arg(2)] at [(a1 == "--desugar") * (ac >= 2)], ["", hsdc_ds_outp(ac)] at [(a1 == "--desugar") * (ac >= 2)])] at [(a1 == "--desugar") * (ac >= 2)], hsdc_cmd_diag(["", hsdc_arg(2)] at [(a1 == "--diag") * (ac >= 2)], hsdc_arg(3))] at [(a1 == "--diag") * (ac >= 2)], hsdc_cmd_check(["", hsdc_arg(2)] at [(a1 == "--check-syntax") * (ac >= 2)], hsdc_arg(3))] at [(a1 == "--check-syntax") * (ac >= 2)], hsdc_cmd_imports(["", hsdc_arg(2)] at [(a1 == "--imports") * (ac >= 2)])] at [(a1 == "--imports") * (ac >= 2)], hsdc_cmd_fold(["", hsdc_arg(2)] at [(a1 == "--fold") * (ac >= 2)])] at [(a1 == "--fold") * (ac >= 2)]
+hsdc_dispatch_std(ac, a1) = [[0, HSDC_USAGE], [hsdc_cmd_desugar(["", a1] at [(ac >= 1) * (1 - hsdc_is_flag(a1))], ""), hsdc_disp_flag([0, ac] at [(ac >= 1) * hsdc_is_flag(a1)], a1)] at [hsdc_is_flag(a1)]] at [(ac >= 1)]
+hsdc_dispatch_m(ac, a1, is_res) = [hsdc_dispatch_std([0, ac] at [(1 - is_res)], ["", a1] at [(1 - is_res)]), hsdc_run_resolve([0, ac] at [is_res])] at [is_res]
+hsdc_dispatch(ac, a1) = hsdc_dispatch_m(ac, a1, hsdc_has_resolve(ac))
 
 -- Memoized entrypoint: flush full output/report first, then exit 3 (wall) iff ok == 0
 hsdc_main = hsdc_dispatch(argc(), hsdc_arg(1))
